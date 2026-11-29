@@ -74,9 +74,14 @@ export function TeacherPollControlPanel({
 
   return (
     <div className="w-[240px] sm:w-[260px] bg-[#0d0f1a]/95 backdrop-blur-md border border-[#2d334d] rounded-xl shadow-2xl p-2 text-white flex flex-col gap-1.5 animate-in fade-in duration-150">
-      {/* Compact Header */}
-      <div className="flex items-center justify-between border-b border-[#1f2336] pb-1">
+      {/* Compact Draggable Header */}
+      <div
+        data-poll-drag-handle="true"
+        className="flex items-center justify-between border-b border-[#1f2336] pb-1 cursor-grab active:cursor-grabbing select-none"
+        title="Drag to move anywhere on presentation"
+      >
         <div className="flex items-center gap-1 min-w-0">
+          <span className="material-symbols-outlined text-gray-400 text-xs">drag_indicator</span>
           <span className="material-symbols-outlined text-blue-400 text-sm">how_to_vote</span>
           <h4 className="text-[11px] font-bold text-gray-100 truncate">
             {isRevealed ? "Poll Results" : "Live Poll"}

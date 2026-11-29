@@ -20,6 +20,7 @@ export type TeacherPollCreationModalProps = {
   }) => Promise<void> | void;
   launching?: boolean;
   error?: string | null;
+  embedded?: boolean;
 };
 
 export function TeacherPollCreationModal({
@@ -28,6 +29,7 @@ export function TeacherPollCreationModal({
   onPublish,
   launching = false,
   error = null,
+  embedded = false,
 }: TeacherPollCreationModalProps) {
   const [questionText, setQuestionText] = useState("");
   const [options, setOptions] = useState<string[]>([
@@ -74,28 +76,32 @@ export function TeacherPollCreationModal({
     });
   };
 
-  return (
-    <div className="fixed z-50 bottom-20 right-3 sm:right-6 pointer-events-none animate-in fade-in duration-150">
+  const card = (
+    <div
+      className="pointer-events-auto w-[min(264px,calc(100vw-1.5rem))] bg-[#10131e]/95 backdrop-blur-md border border-[#2d334d] rounded-xl shadow-2xl overflow-hidden flex flex-col text-white animate-in zoom-in-95 duration-150"
+      role="dialog"
+      aria-label="Create Live Poll"
+    >
+      {/* Compact Draggable Header */}
       <div
-        className="pointer-events-auto w-[min(264px,calc(100vw-1.5rem))] bg-[#10131e]/95 backdrop-blur-md border border-[#2d334d] rounded-xl shadow-2xl overflow-hidden flex flex-col text-white animate-in zoom-in-95 duration-150"
-        role="dialog"
-        aria-label="Create Live Poll"
+        data-poll-drag-handle="true"
+        className="flex items-center justify-between px-3 py-2 border-b border-[#232738] bg-[#151928] cursor-grab active:cursor-grabbing select-none"
+        title="Drag to move anywhere on presentation"
       >
-        {/* Compact Header */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-[#232738] bg-[#151928]">
-          <div className="flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-blue-400 text-base">how_to_vote</span>
-            <h3 className="text-xs font-bold text-gray-100">Quick Poll</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-[#232738] transition cursor-pointer"
-            title="Cancel"
-          >
-            <span className="material-symbols-outlined text-sm">close</span>
-          </button>
+        <div className="flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-gray-400 text-xs">drag_indicator</span>
+          <span className="material-symbols-outlined text-blue-400 text-base">how_to_vote</span>
+          <h3 className="text-xs font-bold text-gray-100">Quick Poll</h3>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-[#232738] transition cursor-pointer"
+          title="Cancel"
+        >
+          <span className="material-symbols-outlined text-sm">close</span>
+        </button>
+      </div>
 
         {/* Compact Form Body */}
         <form onSubmit={handleSubmit} className="p-2.5 flex flex-col gap-2">
@@ -213,6 +219,13 @@ export function TeacherPollCreationModal({
           </div>
         </form>
       </div>
+  );
+
+  if (embedded) return card;
+
+  return (
+    <div className="fixed z-50 bottom-20 right-3 sm:right-6 pointer-events-none animate-in fade-in duration-150">
+      {card}
     </div>
   );
 }

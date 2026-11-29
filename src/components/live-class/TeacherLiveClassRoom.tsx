@@ -58,6 +58,7 @@ import { ChromaKeyPanel } from "@/components/live-class/ChromaKeyPanel";
 import { BroadcastQuizCanvasOverlay } from "@/components/live-class/BroadcastQuizCanvasOverlay";
 import { TeacherPollCreationModal } from "@/components/live-class/TeacherPollCreationModal";
 import { TeacherPollControlPanel } from "@/components/live-class/TeacherPollControlPanel";
+import { DraggableStagePollBox } from "@/components/live-class/DraggableStagePollBox";
 import { WhiteboardDiagnosticsHUD } from "@/components/live-class/WhiteboardDiagnosticsHUD";
 import { whiteboardPerf } from "@/lib/whiteboard/whiteboard-perf";
 
@@ -788,6 +789,7 @@ export function TeacherLiveClassRoom({
   const [shapeSubjectTab, setShapeSubjectTab] = useState<ShapeCategory>("general");
   const [chemSubcategory, setChemSubcategory] = useState<ChemSubcategory>("bonds");
   const [pollOpen, setPollOpen] = useState(false);
+  const [pollStagePos, setPollStagePos] = useState<{ x: number; y: number } | null>(null);
   // "Class Status": everything that must be working, in one place.
   const [statusOpen, setStatusOpen] = useState(false);
   // The leaderboard the teacher just published — the teacher sees the same popup as the students.
@@ -4577,6 +4579,60 @@ export function TeacherLiveClassRoom({
               </div>
             </div>
           )}
+
+          {/* Live Poll Creation & Active/Results Overlay inside Presentation Area (Lower Center, Draggable) */}
+          {pollOpen && pollModalTab !== "ranks" && (
+            <DraggableStagePollBox
+              stageWidth={stageDimensions.width}
+              stageHeight={stageDimensions.height}
+              pos={pollStagePos}
+              setPos={setPollStagePos}
+            >
+              {activeQuiz && activeQuiz.status !== "CLOSED" ? (
+                <TeacherPollControlPanel
+                  activeQuiz={activeQuiz}
+                  quizMetrics={quizMetrics}
+                  onReveal={(opt) => revealQuiz(opt)}
+                  onDismiss={() => {
+                    closeQuiz();
+                    setPollOpen(false);
+                  }}
+                  onNewPoll={() => {
+                    closeQuiz();
+                  }}
+                  onClosePanel={() => setPollOpen(false)}
+                />
+              ) : (
+                <TeacherPollCreationModal
+                  embedded
+                  isOpen={pollOpen}
+                  onClose={() => setPollOpen(false)}
+                  launching={launchingQuiz}
+                  error={quizError}
+                  onPublish={async (pollData) => {
+                    if (!wbSession) return;
+                    setQuizError(null);
+                    setLaunchingQuiz(true);
+                    try {
+                      const data = await postJson(`/api/whiteboard/sessions/${wbSession.id}/quiz`, {
+                        questionText: pollData.questionText || undefined,
+                        isQuickQuiz: !pollData.questionText,
+                        options: pollData.options,
+                        correctOption: pollData.correctOption || undefined,
+                        timeLimitSec: pollData.timeLimitSec,
+                      });
+                      setActiveQuiz(data.quiz);
+                      setQuizMetrics({ counts: {}, totalResponses: 0 });
+                    } catch (err) {
+                      setQuizError(err instanceof Error ? err.message : "Could not publish poll.");
+                    } finally {
+                      setLaunchingQuiz(false);
+                    }
+                  }}
+                />
+              )}
+            </DraggableStagePollBox>
+          )}
         </div>
       </main>
 
@@ -4932,21 +4988,21 @@ export function TeacherLiveClassRoom({
                     />
                   ))}
                 </div>
-                {/* Highlighter thickness: four presets + any width in between.
-                    The ink stays translucent at every size (see strokePath). */}
+                {/* Highlighter thickness: vertical layout for S / Medium / L / XL + slider */}
                 <div className="flex flex-col gap-1.5 pt-1 border-t border-[#2d2e3b]">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-col gap-1">
                     {HIGHLIGHTER_SIZES.map((h) => (
                       <button
                         key={h.label}
                         type="button"
                         onClick={() => setSize(h.size)}
                         title={`${h.label} highlighter`}
-                        className={`flex-1 h-9 rounded-lg border flex items-center justify-center transition ${
-                          size === h.size ? "border-blue-500 bg-blue-600/20" : "border-[#2d2e3b] hover:border-gray-500"
+                        className={`w-full h-8 px-2.5 rounded-lg border flex items-center justify-between gap-2 transition ${
+                          size === h.size ? "border-blue-500 bg-blue-600/20 text-white" : "border-[#2d2e3b] text-gray-300 hover:border-gray-500"
                         }`}
                       >
-                        <span className="block rounded-full" style={{ width: 26, height: Math.max(3, Math.round(h.size * 0.9)), backgroundColor: color, opacity: 0.55 }} />
+                        <span className="text-[10px] font-bold">{h.label}</span>
+                        <span className="block rounded-full" style={{ width: 28, height: Math.max(3, Math.round(h.size * 0.9)), backgroundColor: color, opacity: 0.55 }} />
                       </button>
                     ))}
                   </div>
@@ -5018,7 +5074,7 @@ export function TeacherLiveClassRoom({
 
                 <div className="border-t border-[#2d2e3b] pt-2">
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-1">Eraser Size</span>
-                  <div className="mt-1.5 flex gap-1.5">
+                  <div className="mt-1.5 flex flex-col gap-1">
                     {ERASER_SIZES.map((sz) => (
                       <button
                         key={sz.id}
@@ -5027,17 +5083,17 @@ export function TeacherLiveClassRoom({
                           setEraserRadius(sz.radius);
                           if (tool !== "stroke-eraser" && tool !== "object-eraser") setTool("stroke-eraser");
                         }}
-                        className={`flex-1 flex flex-col items-center gap-1 py-1.5 rounded-lg text-[10px] font-bold transition ${
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition ${
                           eraserRadius === sz.radius
                             ? "bg-blue-600 text-white ring-1 ring-blue-400"
                             : "bg-white/5 text-gray-300 hover:bg-white/10"
                         }`}
                       >
+                        <span>{sz.id}</span>
                         <span
                           className="rounded-full bg-current"
                           style={{ width: Math.min(18, sz.radius / 3), height: Math.min(18, sz.radius / 3) }}
                         />
-                        {sz.id}
                       </button>
                     ))}
                   </div>
@@ -5700,75 +5756,28 @@ export function TeacherLiveClassRoom({
         />
       )}
 
-      {pollOpen && (
-        pollModalTab === "ranks" ? (
-          <PollModal
-            onClose={() => setPollOpen(false)}
-            sessionId={wbSession.id}
-            activeQuiz={activeQuiz}
-            quizMetrics={quizMetrics}
-            form={quizForm}
-            setForm={setQuizForm}
-            error={quizError}
-            launching={launchingQuiz}
-            onLaunch={launchQuiz}
-            onReveal={(opt) => revealQuiz(opt)}
-            onClose2={closeQuiz}
-            pollModalTab={pollModalTab}
-            setPollModalTab={setPollModalTab}
-            pollType={pollType}
-            setPollType={setPollType}
-            onLeaderboardPublished={(lb) => {
-              setPollOpen(false);
-              setShownLeaderboard(lb);
-            }}
-          />
-        ) : activeQuiz && activeQuiz.status !== "CLOSED" ? (
-          <div className="fixed z-50 bottom-20 right-3 lg:right-[calc(var(--live-panel-w)+0.75rem)] pointer-events-none">
-            <div className="pointer-events-auto">
-              <TeacherPollControlPanel
-                activeQuiz={activeQuiz}
-                quizMetrics={quizMetrics}
-                onReveal={(opt) => revealQuiz(opt)}
-                onDismiss={() => {
-                  closeQuiz();
-                  setPollOpen(false);
-                }}
-                onNewPoll={() => {
-                  closeQuiz();
-                }}
-                onClosePanel={() => setPollOpen(false)}
-              />
-            </div>
-          </div>
-        ) : (
-          <TeacherPollCreationModal
-            isOpen={pollOpen}
-            onClose={() => setPollOpen(false)}
-            launching={launchingQuiz}
-            error={quizError}
-            onPublish={async (pollData) => {
-              if (!wbSession) return;
-              setQuizError(null);
-              setLaunchingQuiz(true);
-              try {
-                const data = await postJson(`/api/whiteboard/sessions/${wbSession.id}/quiz`, {
-                  questionText: pollData.questionText || undefined,
-                  isQuickQuiz: !pollData.questionText,
-                  options: pollData.options,
-                  correctOption: pollData.correctOption || undefined,
-                  timeLimitSec: pollData.timeLimitSec,
-                });
-                setActiveQuiz(data.quiz);
-                setQuizMetrics({ counts: {}, totalResponses: 0 });
-              } catch (err) {
-                setQuizError(err instanceof Error ? err.message : "Could not publish poll.");
-              } finally {
-                setLaunchingQuiz(false);
-              }
-            }}
-          />
-        )
+      {pollOpen && pollModalTab === "ranks" && (
+        <PollModal
+          onClose={() => setPollOpen(false)}
+          sessionId={wbSession.id}
+          activeQuiz={activeQuiz}
+          quizMetrics={quizMetrics}
+          form={quizForm}
+          setForm={setQuizForm}
+          error={quizError}
+          launching={launchingQuiz}
+          onLaunch={launchQuiz}
+          onReveal={(opt) => revealQuiz(opt)}
+          onClose2={closeQuiz}
+          pollModalTab={pollModalTab}
+          setPollModalTab={setPollModalTab}
+          pollType={pollType}
+          setPollType={setPollType}
+          onLeaderboardPublished={(lb) => {
+            setPollOpen(false);
+            setShownLeaderboard(lb);
+          }}
+        />
       )}
 
       {shownLeaderboard && (
