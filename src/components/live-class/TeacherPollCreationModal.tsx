@@ -75,62 +75,53 @@ export function TeacherPollCreationModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed z-50 bottom-20 right-3 sm:right-6 pointer-events-none animate-in fade-in duration-150">
       <div
-        className="w-full max-w-md bg-[#10131e] border border-[#272b3c] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-white animate-in zoom-in-95 duration-150"
+        className="pointer-events-auto w-[min(264px,calc(100vw-1.5rem))] bg-[#10131e]/95 backdrop-blur-md border border-[#2d334d] rounded-xl shadow-2xl overflow-hidden flex flex-col text-white animate-in zoom-in-95 duration-150"
         role="dialog"
-        aria-modal="true"
+        aria-label="Create Live Poll"
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#232738] bg-[#151928]">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-blue-400 text-xl">how_to_vote</span>
-            <h3 className="text-sm font-bold text-gray-100">Create Live Poll</h3>
+        {/* Compact Header */}
+        <div className="flex items-center justify-between px-3 py-2 border-b border-[#232738] bg-[#151928]">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-blue-400 text-base">how_to_vote</span>
+            <h3 className="text-xs font-bold text-gray-100">Quick Poll</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-[#232738] transition"
+            className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-[#232738] transition cursor-pointer"
             title="Cancel"
           >
-            <span className="material-symbols-outlined text-lg">close</span>
+            <span className="material-symbols-outlined text-sm">close</span>
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
+        {/* Compact Form Body */}
+        <form onSubmit={handleSubmit} className="p-2.5 flex flex-col gap-2">
           {(localError || error) && (
-            <p className="text-xs font-semibold text-rose-300 bg-rose-950/40 border border-rose-900/50 rounded-xl px-3 py-2">
+            <p className="text-[10px] font-semibold text-rose-300 bg-rose-950/40 border border-rose-900/50 rounded-lg px-2 py-1">
               {localError || error}
             </p>
           )}
 
-          {/* 1. Question Input */}
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold text-gray-300 uppercase tracking-wider block">
-              Question
-            </label>
-            <textarea
-              rows={2}
-              value={questionText}
-              onChange={(e) => setQuestionText(e.target.value)}
-              placeholder="Type your question statement (optional for board question)..."
-              className="w-full bg-[#171a29] border border-[#2d3248] rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-none transition"
-            />
-          </div>
+          {/* Optional 1-line Question Input */}
+          <input
+            type="text"
+            value={questionText}
+            onChange={(e) => setQuestionText(e.target.value)}
+            placeholder="Question label (optional for slide)..."
+            className="w-full bg-[#171a29] border border-[#2d3248] rounded-lg px-2 py-1.5 text-[11px] text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+          />
 
-          {/* 2 - 5. Option Inputs (A, B, C, D) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-gray-300 uppercase tracking-wider block">
-                Answer Options
-              </label>
-              <span className="text-[10px] text-gray-400">
-                (Click letter to mark pre-set correct answer)
-              </span>
+          {/* Correct Answer Quick Selector + Compact Option Labels */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[9px] font-bold text-gray-400 uppercase tracking-wider">
+              <span>Options (Tap letter = Correct)</span>
+              {correctOption && <span className="text-emerald-400">Ans: {correctOption}</span>}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-1">
               {options.map((optVal, idx) => {
                 const key = String.fromCharCode(65 + idx);
                 const isCorrect = correctOption === key;
@@ -138,21 +129,21 @@ export function TeacherPollCreationModal({
                 return (
                   <div
                     key={key}
-                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition ${
+                    className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border transition ${
                       isCorrect
-                        ? "border-emerald-500/80 bg-emerald-950/20"
+                        ? "border-emerald-500/80 bg-emerald-950/30"
                         : "border-[#2a2f44] bg-[#171a29]"
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => setCorrectOption((prev) => (prev === key ? "" : key))}
-                      className={`w-7 h-7 rounded-lg text-xs font-mono font-black flex items-center justify-center transition cursor-pointer ${
+                      className={`w-6 h-6 rounded text-[11px] font-mono font-black flex items-center justify-center transition cursor-pointer shrink-0 ${
                         isCorrect
                           ? "bg-emerald-600 text-white shadow-xs"
                           : "bg-[#232738] text-gray-300 hover:bg-blue-600 hover:text-white"
                       }`}
-                      title={isCorrect ? "Correct answer (click to unmark)" : "Click to mark as correct answer"}
+                      title={isCorrect ? "Unmark correct" : "Mark correct"}
                     >
                       {key}
                     </button>
@@ -160,30 +151,25 @@ export function TeacherPollCreationModal({
                       type="text"
                       value={optVal}
                       onChange={(e) => handleOptionChange(idx, e.target.value)}
-                      placeholder={`Option ${key}`}
-                      className="flex-1 bg-transparent text-xs text-white placeholder-gray-500 outline-none"
+                      placeholder={key}
+                      className="min-w-0 flex-1 bg-transparent text-[10px] text-white placeholder-gray-500 outline-none"
                     />
-                    {isCorrect && (
-                      <span className="text-[10px] text-emerald-400 font-bold px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40">
-                        Correct
-                      </span>
-                    )}
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* 6. Timer Selection */}
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs font-bold text-gray-300">Poll Timer:</span>
-            <div className="flex items-center gap-1.5">
+          {/* Timer Selection */}
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold text-gray-400">Timer:</span>
+            <div className="flex items-center gap-1">
               {[15, 30, 45, 60, 90].map((sec) => (
                 <button
                   key={sec}
                   type="button"
                   onClick={() => setTimeLimitSec(sec)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition cursor-pointer ${
                     timeLimitSec === sec
                       ? "bg-blue-600 text-white shadow-xs"
                       : "bg-[#1d2133] text-gray-400 hover:text-gray-200 border border-[#2b3047]"
@@ -195,32 +181,32 @@ export function TeacherPollCreationModal({
             </div>
           </div>
 
-          {/* 7 & 8. Create / Publish Poll & Cancel Buttons */}
-          <div className="flex items-center gap-2.5 pt-2 border-t border-[#232738]">
+          {/* Publish & Cancel */}
+          <div className="flex items-center gap-1.5 pt-1 border-t border-[#232738]">
             <button
               type="button"
               onClick={onClose}
               disabled={launching}
-              className="flex-1 px-4 py-2.5 rounded-xl border border-[#2d3248] bg-[#171a29] hover:bg-[#20253a] text-xs font-bold text-gray-300 transition"
+              className="px-3 py-1.5 rounded-lg border border-[#2d3248] bg-[#171a29] hover:bg-[#20253a] text-[11px] font-bold text-gray-300 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={launching}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition shadow-lg shadow-blue-600/30 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="flex-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
             >
               {launching ? (
                 <>
-                  <span className="material-symbols-outlined text-sm animate-spin">
+                  <span className="material-symbols-outlined text-xs animate-spin">
                     progress_activity
                   </span>
-                  <span>Publishing...</span>
+                  <span>Launching...</span>
                 </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-sm">send</span>
-                  <span>Publish Poll</span>
+                  <span className="material-symbols-outlined text-xs">send</span>
+                  <span>Launch Poll</span>
                 </>
               )}
             </button>

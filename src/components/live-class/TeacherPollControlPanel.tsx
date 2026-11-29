@@ -73,18 +73,18 @@ export function TeacherPollControlPanel({
   const formattedSeconds = String(remainingSec % 60).padStart(2, "0");
 
   return (
-    <div className="w-full bg-[#0d0f1a] border border-[#23273c] rounded-2xl shadow-2xl p-3 text-white flex flex-col gap-2 max-w-sm sm:max-w-md mx-auto animate-in fade-in duration-150">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#1f2336] pb-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="material-symbols-outlined text-blue-400 text-base">how_to_vote</span>
-          <h4 className="text-xs font-bold text-gray-100 truncate">
-            {isRevealed ? "Poll Results (Published)" : "Live Poll in Progress"}
+    <div className="w-[240px] sm:w-[260px] bg-[#0d0f1a]/95 backdrop-blur-md border border-[#2d334d] rounded-xl shadow-2xl p-2 text-white flex flex-col gap-1.5 animate-in fade-in duration-150">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between border-b border-[#1f2336] pb-1">
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="material-symbols-outlined text-blue-400 text-sm">how_to_vote</span>
+          <h4 className="text-[11px] font-bold text-gray-100 truncate">
+            {isRevealed ? "Poll Results" : "Live Poll"}
           </h4>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <span
-            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+            className={`text-[8px] font-mono font-bold px-1 py-0.5 rounded border ${
               isRevealed
                 ? "bg-emerald-950/60 text-emerald-400 border-emerald-800"
                 : isTimeUp
@@ -98,60 +98,58 @@ export function TeacherPollControlPanel({
             <button
               type="button"
               onClick={onClosePanel}
-              className="p-1 rounded text-gray-400 hover:text-white hover:bg-[#232738] transition cursor-pointer"
-              title="Close panel"
+              className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-[#232738] transition cursor-pointer"
+              title="Minimize panel"
             >
-              <span className="material-symbols-outlined text-sm">close</span>
+              <span className="material-symbols-outlined text-xs">close</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Live Timer & Status Bar */}
-      <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#141726] border border-[#22273a] text-xs">
-        <div className="flex items-center gap-1.5">
+      {/* Live Timer & Response Count */}
+      <div className="flex items-center justify-between px-2 py-1 rounded-md bg-[#141726] border border-[#22273a] text-[10px]">
+        <div className="flex items-center gap-1">
           {isRevealed ? (
-            <span className="text-emerald-400 font-bold flex items-center gap-1 text-[11px]">
-              <span className="material-symbols-outlined text-sm">check_circle</span>
-              RESULT PUBLISHED
+            <span className="text-emerald-400 font-bold flex items-center gap-0.5">
+              <span className="material-symbols-outlined text-xs">check_circle</span>
+              Published
             </span>
           ) : isTimeUp ? (
-            <span className="text-rose-400 font-bold flex items-center gap-1 text-[11px]">
-              <span className="material-symbols-outlined text-sm">timer_off</span>
-              TIME UP (Submissions Closed)
+            <span className="text-rose-400 font-bold flex items-center gap-0.5">
+              <span className="material-symbols-outlined text-xs">timer_off</span>
+              Time Up
             </span>
           ) : (
-            <span className="text-amber-300 font-mono font-bold flex items-center gap-1 text-[11px]">
+            <span className="text-amber-300 font-mono font-bold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
               ⏳ {formattedMinutes}:{formattedSeconds}
             </span>
           )}
         </div>
 
-        <div className="text-gray-300 font-medium text-[11px]">
-          Responses: <span className="text-white font-bold font-mono">{total}</span>
+        <div className="text-gray-300 font-medium">
+          Votes: <span className="text-white font-bold font-mono">{total}</span>
           {(quizMetrics?.youtubeResponses ?? 0) > 0 && (
-            <span className="text-red-400 text-[10px]"> ({quizMetrics?.youtubeResponses} YT)</span>
+            <span className="text-red-400 text-[9px]"> ({quizMetrics?.youtubeResponses} YT)</span>
           )}
         </div>
       </div>
 
-      {/* Question Text */}
+      {/* Question Text (single-line compact) */}
       {activeQuiz.questionText && (
-        <div className="bg-[#121422] border border-[#202436] p-2 rounded-lg">
-          <p className="text-xs font-semibold text-gray-100 line-clamp-2 leading-snug">
-            {activeQuiz.questionText}
-          </p>
-        </div>
+        <p className="text-[10px] font-semibold text-gray-200 truncate px-0.5" title={activeQuiz.questionText}>
+          {activeQuiz.questionText}
+        </p>
       )}
 
       {/* When ACTIVE: Neutral Correct answer selector before reveal */}
       {!isRevealed && (
-        <div className="bg-[#121422] border border-[#22273a] p-2 rounded-lg space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-gray-400">
-            <span>SET CORRECT OPTION:</span>
-            <span className="text-gray-300 font-mono font-bold">
-              {selectedRevealOption ? `Option ${selectedRevealOption}` : "(Optional - Select below)"}
+        <div className="bg-[#121422] border border-[#22273a] p-1.5 rounded-lg space-y-1">
+          <div className="flex items-center justify-between text-[9px] font-bold text-gray-400">
+            <span>CORRECT ANS:</span>
+            <span className="text-gray-300 font-mono">
+              {selectedRevealOption ? selectedRevealOption : "Optional"}
             </span>
           </div>
           {/* Neutral option pills - NO blue/green pre-color before reveal */}
@@ -161,9 +159,9 @@ export function TeacherPollControlPanel({
                 key={o.key}
                 type="button"
                 onClick={() => setSelectedRevealOption(o.key)}
-                className={`py-1 rounded-md text-xs font-bold font-mono transition border cursor-pointer ${
+                className={`h-7 rounded text-[11px] font-bold font-mono transition border cursor-pointer ${
                   selectedRevealOption === o.key
-                    ? "bg-slate-700 text-white border-slate-400 shadow-xs"
+                    ? "bg-slate-600 text-white border-slate-300 shadow-xs"
                     : "bg-[#181c2c] text-gray-300 border-[#2a2f44] hover:border-slate-500"
                 }`}
               >
@@ -184,7 +182,7 @@ export function TeacherPollControlPanel({
           return (
             <div
               key={o.key}
-              className={`relative overflow-hidden rounded-lg border transition ${
+              className={`relative overflow-hidden rounded-md border transition ${
                 isCorrect
                   ? "border-emerald-500/80 bg-[#0f1717] ring-1 ring-emerald-500/50"
                   : "border-[#202436] bg-[#121422]"
@@ -196,25 +194,25 @@ export function TeacherPollControlPanel({
                 }`}
                 style={{ width: `${pct}%` }}
               />
-              <div className="relative flex items-center justify-between px-2.5 py-1.5 text-xs">
+              <div className="relative flex items-center justify-between px-2 py-1 text-[11px]">
                 <span
-                  className={`font-semibold flex items-center gap-1.5 ${
+                  className={`font-semibold flex items-center gap-1 min-w-0 ${
                     isCorrect ? "text-emerald-300" : "text-gray-200"
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 rounded text-center leading-4 font-mono text-[10px] font-bold ${
+                    className={`w-4 h-4 rounded text-center leading-4 font-mono text-[9px] font-bold shrink-0 ${
                       isCorrect ? "bg-emerald-600 text-white" : "bg-[#202436] text-gray-300"
                     }`}
                   >
                     {o.key}
                   </span>
-                  <span className="truncate max-w-[150px] text-xs">{o.label}</span>
+                  <span className="truncate max-w-[110px] text-[10px]">{o.label}</span>
                   {isCorrect && (
-                    <span className="text-[9px] text-emerald-400 font-bold ml-1">✓ Correct</span>
+                    <span className="text-[9px] text-emerald-400 font-bold">✓</span>
                   )}
                 </span>
-                <span className="font-mono text-[11px] text-gray-300">
+                <span className="font-mono text-[10px] text-gray-300 shrink-0">
                   {count} {total > 0 ? `(${pct}%)` : ""}
                 </span>
               </div>
@@ -224,24 +222,24 @@ export function TeacherPollControlPanel({
       </div>
 
       {/* Control Actions */}
-      <div className="flex items-center gap-1.5 pt-1 border-t border-[#1f2336]">
+      <div className="flex items-center gap-1 pt-1 border-t border-[#1f2336]">
         {!isRevealed ? (
           <>
             <button
               type="button"
               onClick={() => onReveal(selectedRevealOption || undefined)}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
+              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 rounded-md text-[11px] font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
             >
-              <span className="material-symbols-outlined text-sm">visibility</span>
-              Publish Result {selectedRevealOption ? `(${selectedRevealOption})` : ""}
+              <span className="material-symbols-outlined text-xs">visibility</span>
+              Publish {selectedRevealOption ? `(${selectedRevealOption})` : ""}
             </button>
             <button
               type="button"
               onClick={onDismiss}
-              className="px-3 py-1.5 bg-[#1a1d2e] hover:bg-rose-950 hover:text-rose-200 text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
-              title="Dismiss poll"
+              className="px-2.5 py-1.5 bg-[#1a1d2e] hover:bg-rose-950 hover:text-rose-200 text-gray-300 rounded-md text-[11px] font-bold transition cursor-pointer"
+              title="End / Dismiss poll"
             >
-              Dismiss
+              End
             </button>
           </>
         ) : (
@@ -249,18 +247,18 @@ export function TeacherPollControlPanel({
             <button
               type="button"
               onClick={onDismiss}
-              className="flex-1 bg-rose-600 hover:bg-rose-500 text-white py-1.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
+              className="flex-1 bg-rose-600 hover:bg-rose-500 text-white py-1.5 rounded-md text-[11px] font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
             >
-              <span className="material-symbols-outlined text-sm">cancel</span>
-              Dismiss Poll
+              <span className="material-symbols-outlined text-xs">cancel</span>
+              End Poll
             </button>
             <button
               type="button"
               onClick={onNewPoll}
-              className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-1.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
+              className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-1.5 rounded-md text-[11px] font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
             >
-              <span className="material-symbols-outlined text-sm">add_circle</span>
-              New Poll
+              <span className="material-symbols-outlined text-xs">add_circle</span>
+              New
             </button>
           </>
         )}

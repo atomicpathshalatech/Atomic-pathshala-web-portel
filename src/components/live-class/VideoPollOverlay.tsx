@@ -86,10 +86,10 @@ export function VideoPollOverlay({
     };
   }, []);
 
-  // Compute compact card dimensions (~25% viewport footprint)
+  // Compute compact card dimensions (~25% smaller footprint)
   const cardWidth = useMemo(() => {
-    if (typeof window === "undefined") return 270;
-    return Math.min(280, Math.max(250, Math.round(window.innerWidth * 0.25)));
+    if (typeof window === "undefined") return 225;
+    return Math.min(235, Math.max(200, Math.round(window.innerWidth * 0.2)));
   }, [isLandscape]);
 
   // Position initialized safely on screen (default right side or bottom right)

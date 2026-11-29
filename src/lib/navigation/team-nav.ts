@@ -33,7 +33,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
       { href: "/team/study-material", label: "Study Material", icon: "folder_open", permission: PERMISSIONS.STUDY_MATERIAL_MANAGE, description: "Formula sheets, mind maps, and chapter notes" },
       { href: "/team/tests", label: "Tests", icon: "quiz", permission: PERMISSIONS.TEST_READ, description: "Mock tests, blueprints and exams" },
       { href: "/team/test-series", label: "Test Series", icon: "collections_bookmark", permission: PERMISSIONS.TEST_READ, description: "Structured test series packages" },
-      { href: "/team/exercises", label: "Exercise Builder (Modules)", icon: "assignment", permission: PERMISSIONS.QUESTION_READ, description: "Chapter exercises and question assignments" },
+      { href: "/team/exercises", label: "Atomic Exercise", icon: "assignment", permission: PERMISSIONS.QUESTION_READ, description: "Atomic Selection Bank and Exercise Builder modules" },
       { href: "/team/whiteboard", label: "Whiteboard", icon: "draw", permission: PERMISSIONS.WHITEBOARD_ACCESS, description: "Interactive teaching whiteboard session" },
       { href: "/team/dpp", label: "DPP", icon: "task_alt", permission: PERMISSIONS.DPP_READ, description: "Daily practice problem sheets" },
       { href: "/team/ncert", label: "NCERT Practice Hub", icon: "menu_book", permission: PERMISSIONS.CHAPTER_READ, description: "NCERT line-by-line questions and analysis" },
@@ -47,7 +47,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
     items: [
       { href: "/team/questions", label: "Question Bank", icon: "database", permission: PERMISSIONS.QUESTION_READ, description: "Question bank repository and search" },
       { href: "/team/questions/atomic", label: "Atomic Question Bank", icon: "verified", permission: PERMISSIONS.QUESTION_READ, description: "Verified Atomic Pathshala questions" },
-      { href: "/team/exercises", label: "Exercise Builder", icon: "assignment", permission: PERMISSIONS.QUESTION_READ, description: "Curate module exercise sets" },
+      { href: "/team/exercises", label: "Atomic Exercise", icon: "assignment", permission: PERMISSIONS.QUESTION_READ, description: "Atomic Selection Bank and Exercise Builder" },
       { href: "/team/my-question-bank", label: "My Assigned Questions", icon: "assignment_turned_in", permission: PERMISSIONS.QUESTION_READ, description: "Questions assigned to this user for review" },
       { href: "/team/questions/reports", label: "Question Reports", icon: "flag", permission: PERMISSIONS.QUESTION_READ, description: "Quality audit reports and flagged questions" },
       { href: "/team/qc", label: "Question QC", icon: "verified_user", permission: PERMISSIONS.QUESTION_VERIFY, description: "Quality control and bilingual verification" },

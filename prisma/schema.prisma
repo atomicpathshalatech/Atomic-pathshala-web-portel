@@ -2882,6 +2882,7 @@ model Question {
   moduleItems           QuestionModuleItem[]
   exerciseLinks         ExerciseQuestion[]
   exerciseAttemptAnswers ExerciseAttemptAnswer[]
+  selectionBankEntries  SelectionBankQuestion[]
   duplicatesAsA         QuestionDuplicateCandidate[] @relation("DuplicateCandidateA")
   duplicatesAsB         QuestionDuplicateCandidate[] @relation("DuplicateCandidateB")
 
@@ -10619,5 +10620,167 @@ model SlideDeckProject {
 
   @@index([projectId])
   @@map("slide_deck_projects")
+}
+
+// ============================================================================
+// ATOMIC SELECTION BANK (Subject -> Chapter -> NCERT Topic -> Verified Questions)
+// ============================================================================
+
+model SelectionBankSubject {
+  id                String                 @id @default(cuid())
+  name              String                 @unique
+  nameHindi         String?
+  slug              String                 @unique
+  order             Int                    @default(0)
+  isSystem          Boolean                @default(false)
+  isActive          Boolean                @default(true)
+  createdById       String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  chapters          SelectionBankChapter[]
+
+  @@map("selection_bank_subjects")
+}
+
+model SelectionBankChapter {
+  id                String                  @id @default(cuid())
+  subjectId         String
+  title             String
+  titleHindi        String?
+  chapterNumber     Int                     @default(1)
+  order             Int                     @default(0)
+  ncertReference    String?
+  classLevel        String?                 // e.g. "Class 11", "Class 12"
+  academicChapterId String?
+  isCustom          Boolean                 @default(false)
+  isActive          Boolean                 @default(true)
+  createdById       String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  subject           SelectionBankSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topics            SelectionBankTopic[]
+  questions         SelectionBankQuestion[]
+
+  @@unique([subjectId, title])
+  @@index([subjectId, order])
+  @@map("selection_bank_chapters")
+}
+
+model SelectionBankTopic {
+  id              String                  @id @default(cuid())
+  chapterId       String
+  title           String
+  titleHindi      String?
+  topicNumber     String?
+  order           Int                     @default(0)
+  academicTopicId String?
+  isActive        Boolean                 @default(true)
+  createdById     String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  chapter         SelectionBankChapter    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  subtopics       SelectionBankSubtopic[]
+  questions       SelectionBankQuestion[]
+
+  @@unique([chapterId, title])
+  @@index([chapterId, order])
+  @@map("selection_bank_topics")
+}
+
+model SelectionBankSubtopic {
+  id              String                  @id @default(cuid())
+  topicId         String
+  title           String
+  titleHindi      String?
+  subtopicNumber  String?
+  order           Int                     @default(0)
+  isActive        Boolean                 @default(true)
+  createdById     String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  topic           SelectionBankTopic      @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  questions       SelectionBankQuestion[]
+
+  @@unique([topicId, title])
+  @@index([topicId, order])
+  @@map("selection_bank_subtopics")
+}
+
+model SelectionBankQuestion {
+  id                    String                 @id @default(cuid())
+  chapterId             String
+  topicId               String
+  subtopicId            String?
+  questionId            String
+  order                 Int                    @default(0)
+
+  // Source / Reference Metadata (Section 9)
+  referenceType         String                 @default("NCERT")
+  examName              String?
+  examYear              String?
+  sourceBook            String?
+  chapterRef            String?
+  topicRef              String?
+  pageNumber            String?
+  questionNumber        String?
+  sourceUrl             String?
+  additionalDetails     String?                @db.Text
+  additionalReferences  Json?
+
+  // Verification Workflow (Section 10)
+  verificationStatus    String                 @default("DRAFT") // DRAFT | PENDING_VERIFICATION | VERIFIED | REJECTED
+  verifiedById          String?
+  verifiedAt            DateTime?
+  verificationNotes     String?                @db.Text
+  checkQuestionAccuracy Boolean                @default(false)
+  checkAnswerAccuracy   Boolean                @default(false)
+  checkSolutionAccuracy Boolean                @default(false)
+  checkHindiAccuracy    Boolean                @default(false)
+  checkEnglishAccuracy  Boolean                @default(false)
+  checkReferenceVerified Boolean               @default(false)
+
+  createdById           String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  chapter               SelectionBankChapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  topic                 SelectionBankTopic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  subtopic              SelectionBankSubtopic? @relation(fields: [subtopicId], references: [id], onDelete: SetNull)
+  question              Question               @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, questionId])
+  @@index([chapterId, topicId, order])
+  @@index([subtopicId])
+  @@index([verificationStatus])
+  @@index([questionId])
+  @@map("selection_bank_questions")
+}
+
+model SelectionBankPdfHistory {
+  id                String   @id @default(cuid())
+  pdfName           String
+  subjectId         String
+  subjectName       String
+  chapterIds        Json     // string[]
+  chapterNames      String
+  topicIds          Json     // string[]
+  topicNames        String
+  questionCount     Int      @default(0)
+  language          String   @default("BOTH") // EN | HI | BOTH
+  contentMode       String   @default("questions_answers")
+  includeReferences Boolean  @default(true)
+  includeUnverified Boolean  @default(false)
+  orderingMode      String   @default("ORIGINAL") // ORIGINAL | QUESTION_ID | RANDOM_WITHIN_TOPIC
+  configJson        Json?
+  generatedById     String?
+  generatedByName   String?
+  createdAt         DateTime @default(now())
+
+  @@index([subjectId, createdAt])
+  @@map("selection_bank_pdf_history")
 }
 

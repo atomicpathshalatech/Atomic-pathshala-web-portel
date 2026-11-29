@@ -5724,8 +5724,8 @@ export function TeacherLiveClassRoom({
             }}
           />
         ) : activeQuiz && activeQuiz.status !== "CLOSED" ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
-            <div className="w-full max-w-md">
+          <div className="fixed z-50 bottom-20 right-3 lg:right-[calc(var(--live-panel-w)+0.75rem)] pointer-events-none">
+            <div className="pointer-events-auto">
               <TeacherPollControlPanel
                 activeQuiz={activeQuiz}
                 quizMetrics={quizMetrics}

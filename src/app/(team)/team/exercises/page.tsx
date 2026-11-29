@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { Plus, Search, BookOpen, GraduationCap, Sparkles, Layers } from "lucide-react";
+import { Plus, Search, BookOpen, GraduationCap, Sparkles, Layers, Award, ArrowRight } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
@@ -11,8 +11,8 @@ import { getChapterModulesDirectory } from "@/lib/exercises/exercise-service";
 import { ChapterModulesGrid } from "@/components/exercises/ChapterModulesGrid";
 
 export const metadata: Metadata = {
-  title: "Exercise Builder | Atomic Pathshala",
-  description: "Create chapter-wise practice modules",
+  title: "Atomic Exercise | Atomic Pathshala",
+  description: "Atomic Selection Bank and Exercise Builder modules",
 };
 
 export default async function ExercisesDashboardPage({ searchParams }: { searchParams: { search?: string } }) {
@@ -43,9 +43,9 @@ export default async function ExercisesDashboardPage({ searchParams }: { searchP
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
             <Sparkles className="h-4 w-4" />
-            Coaching Practice Modules
+            Atomic OPS · Practice &amp; Selection
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Exercise Builder</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Atomic Exercise</h1>
         </div>
         {canCreate && (
           <Link
@@ -57,6 +57,57 @@ export default async function ExercisesDashboardPage({ searchParams }: { searchP
           </Link>
         )}
       </div>
+
+      {/* Atomic Exercise Two-Module Dashboard */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Link
+          href="/team/atomic-selection-bank"
+          className="group relative overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 p-5 shadow-xs transition hover:border-emerald-400 hover:shadow-md dark:border-emerald-900/60 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/20"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300">
+                <Award className="h-3.5 w-3.5" />
+                Curated &amp; Verified
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
+                Atomic Selection Bank
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Curated, verified, important questions organized subject-wise, chapter-wise, and topic-wise.
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm group-hover:translate-x-0.5 transition-transform">
+              <ArrowRight className="h-5 w-5" />
+            </span>
+          </div>
+        </Link>
+
+        <a
+          href="#exercise-builder"
+          className="group relative overflow-hidden rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50/50 p-5 shadow-xs transition hover:border-amber-400 hover:shadow-md dark:border-amber-800/70 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/80 dark:text-amber-300">
+                <BookOpen className="h-3.5 w-3.5" />
+                Active View Below
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                Exercise Builder
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Existing exercise creation and management system.
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
+              <Layers className="h-5 w-5" />
+            </span>
+          </div>
+        </a>
+      </div>
+
+      <div id="exercise-builder" className="pt-2 space-y-6">
 
       {/* Totals */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -140,6 +191,7 @@ export default async function ExercisesDashboardPage({ searchParams }: { searchP
       ) : (
         <ChapterModulesGrid chapterModules={chapterModules} />
       )}
+      </div>
     </div>
   );
 }
