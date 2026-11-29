@@ -4331,6 +4331,24 @@ export function TeacherLiveClassRoom({
               <span className="material-symbols-outlined text-sm">gesture</span>
             </button>
 
+            {/* Object Eraser Tool Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setTool("object-eraser");
+                setOpenPopup(null);
+              }}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition shadow ${
+                tool === "object-eraser"
+                  ? "bg-blue-600 text-white ring-2 ring-blue-400"
+                  : "bg-white/10 text-gray-300 hover:text-white"
+              }`}
+              title="Object Eraser"
+              aria-label="Object Eraser"
+            >
+              <span className="material-symbols-outlined text-sm">delete_sweep</span>
+            </button>
+
             {/* Selection actions — only while something is selected */}
             {selectionCount > 0 && (
               <>
