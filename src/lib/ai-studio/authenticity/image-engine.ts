@@ -136,7 +136,7 @@ async function invokeVisionAnalysis(params: {
 }): Promise<{ text: string; provider: string; model: string }> {
   await assertStudioBudget({ userId: params.userId, roleName: params.roleName });
 
-  const chain = await resolveProviderChain("TEXT", "GENERAL", params.preferredProvider);
+  const chain = await resolveProviderChain("TEXT", params.preferredProvider, undefined, "GENERAL");
   const visionChain = chain.filter((c) => c.provider === "GEMINI" || c.provider === "OPENAI");
   const candidates = visionChain.length > 0 ? visionChain : chain;
   const base64 = params.imageBuffer.toString("base64");
@@ -241,6 +241,7 @@ export async function analyzeImageAndThumbnail(params: {
     params.subject ? `Subject: ${params.subject} (Brand subject colors: Chemistry=Green, Physics=Blue, Biology=Purple; Primary Brand Blue=#0050cb)` : "",
     "",
     "Perform a detailed visual & design analysis BEFORE any edits are made.",
+    "IMPORTANT: Every score MUST be an integer from 0 to 100 (e.g. 72, 85, 91 — NEVER use a 0-10 scale).",
     "Never claim any thumbnail is guaranteed to achieve a specific CTR.",
     "",
     "Return strict JSON:",
@@ -330,8 +331,17 @@ export async function analyzeImageAndThumbnail(params: {
 
   const qr = parsed.thumbnailQualityReport || {};
   const sc = qr.scores || {};
+  const rawNums = [
+    qr.overallScore,
+    ...Object.values(sc).map((v) => v?.score),
+  ]
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v > 0);
+  // If the LLM returned a 1-10 scale across all fields, normalize to 0-100
+  const scaleMultiplier = rawNums.length > 0 && rawNums.every((v) => v <= 10) ? 10 : 1;
+
   const scoreItem = (k: string, defReason: string) => ({
-    score: clamp(sc[k]?.score, 72),
+    score: clamp(Number(sc[k]?.score) * scaleMultiplier, 72),
     reason: sc[k]?.reason || defReason,
   });
 
@@ -349,7 +359,7 @@ export async function analyzeImageAndThumbnail(params: {
   );
 
   const thumbnailQualityReport: ThumbnailQualityReport = {
-    overallScore: clamp(qr.overallScore, avg),
+    overallScore: clamp(Number(qr.overallScore) * scaleMultiplier, avg),
     disclaimer:
       "Quality scores reflect visual design, contrast, hierarchy, and mobile readability criteria. No specific CTR or view outcome is guaranteed.",
     scores,
@@ -444,7 +454,7 @@ export async function refineImageWithStudio(params: {
     let imgBuffer: Buffer | null = null;
     let imgMime = "image/png";
     let usedProvider = "GEMINI";
-    let usedModel = "gemini-2.0-flash-exp-image-generation";
+    let usedModel = "gemini-2.5-flash-image";
 
     const geminiKey = cleanEnvKey("GEMINI_API_KEY") || readGeminiKeys()[0];
     if (
@@ -452,47 +462,51 @@ export async function refineImageWithStudio(params: {
       geminiKey &&
       (!params.preferredProvider || params.preferredProvider === "GEMINI")
     ) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key=${encodeURIComponent(
-            geminiKey
-          )}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: variationPrompt },
-                    {
-                      inlineData: {
-                        data: params.sourceImageBuffer.toString("base64"),
-                        mimeType: params.sourceMimeType || "image/png",
+      for (const geminiImageModel of ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"]) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiImageModel}:generateContent?key=${encodeURIComponent(
+              geminiKey
+            )}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      { text: variationPrompt },
+                      {
+                        inlineData: {
+                          data: params.sourceImageBuffer.toString("base64"),
+                          mimeType: params.sourceMimeType || "image/png",
+                        },
                       },
-                    },
-                  ],
-                },
-              ],
-              generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
-            }),
-            signal: AbortSignal.timeout(45000),
+                    ],
+                  },
+                ],
+                generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+              }),
+              signal: AbortSignal.timeout(25000),
+            }
+          );
+          if (res.ok) {
+            const json = (await res.json()) as {
+              candidates?: Array<{
+                content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
+              }>;
+            };
+            const inline = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+            if (inline?.data) {
+              imgBuffer = Buffer.from(inline.data, "base64");
+              imgMime = inline.mimeType || "image/png";
+              usedModel = geminiImageModel;
+              break;
+            }
           }
-        );
-        if (res.ok) {
-          const json = (await res.json()) as {
-            candidates?: Array<{
-              content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
-            }>;
-          };
-          const inline = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-          if (inline?.data) {
-            imgBuffer = Buffer.from(inline.data, "base64");
-            imgMime = inline.mimeType || "image/png";
-          }
+        } catch {
+          // Try next Gemini image model or fall through to studioProviderRouter.generateImage
         }
-      } catch {
-        // Fall through to studioProviderRouter.generateImage
       }
     }
 

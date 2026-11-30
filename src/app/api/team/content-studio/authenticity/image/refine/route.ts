@@ -5,10 +5,13 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { analyzeImageAndThumbnail, refineImageWithStudio } from "@/lib/ai-studio/authenticity/image-engine";
 import { ImageAnalysisReport, ImageRefinementActionId } from "@/lib/ai-studio/authenticity/types";
+import { StudioProviderError } from "@/lib/ai-studio/types";
 import { getR2ObjectBuffer } from "@/lib/storage/r2-client";
+
+export const maxDuration = 60;
 
 const refineImageSchema = z.object({
   projectId: z.string().optional().nullable(),
@@ -155,6 +158,11 @@ export async function POST(req: Request) {
       project,
     });
   } catch (err) {
+    if (err instanceof StudioProviderError) {
+      return apiError(err.message, err.code === "NOT_CONFIGURED" || err.code === "BUDGET_EXCEEDED" ? 400 : 502, {
+        code: err.code,
+      });
+    }
     return handleApiError(err);
   }
 }
