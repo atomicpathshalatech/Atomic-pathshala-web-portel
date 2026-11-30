@@ -43,16 +43,29 @@ export async function POST(
       ? await prisma.voiceProfile.findUnique({ where: { id: vo.voiceProfileId } })
       : null;
 
+    if (vo.voiceProfileId && !profile) {
+      return apiError("Selected voice profile was not found. Please select a valid voice profile.", 404);
+    }
+
     const rules = await prisma.pronunciationRule.findMany({
       where: { isActive: true },
       select: { term: true, phonetic: true },
     });
 
-    // Resolve effective provider (auto-fallback if selected provider key is missing)
+    // Respect the selected VoiceProfile's provider first so a personal/cloned voice is never silently overridden!
+    const requestedProvider = profile?.provider || vo.provider;
     const fallbackOrder = ["ELEVENLABS", "OPENAI", "SARVAM"];
-    const effectiveProvider = isVoiceProviderConfigured(vo.provider)
-      ? vo.provider
-      : fallbackOrder.find((p) => isVoiceProviderConfigured(p)) || vo.provider;
+
+    let effectiveProvider = requestedProvider;
+    if (!isVoiceProviderConfigured(requestedProvider)) {
+      if (profile?.isCloned) {
+        return apiError(
+          `Your selected personal voice "${profile.name}" requires ${requestedProvider} to be configured. Refusing to fall back to a generic AI voice.`,
+          400
+        );
+      }
+      effectiveProvider = fallbackOrder.find((p) => isVoiceProviderConfigured(p)) || requestedProvider;
+    }
 
     const effectiveModel =
       effectiveProvider === vo.provider

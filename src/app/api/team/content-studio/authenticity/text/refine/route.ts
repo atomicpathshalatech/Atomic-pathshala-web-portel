@@ -16,6 +16,8 @@ const refineSchema = z.object({
   action: z
     .enum([
       "REFINE",
+      "HUMANIZE",
+      "IMPROVE",
       "REFINE_AGAIN",
       "SHORTEN",
       "EXPAND",

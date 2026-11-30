@@ -46,6 +46,10 @@ const MODE_INSTRUCTIONS: Record<string, string> = {
 
 const QUICK_ACTION_INSTRUCTIONS: Record<TextQuickAction, string> = {
   REFINE: "Perform a full multi-stage editorial refinement.",
+  HUMANIZE:
+    "Humanize this text so it reads like natural, genuine human communication—varied sentence length, conversational flow, zero robotic/AI phrasing, zero repetitive transitions, while preserving 100% of original facts and meaning.",
+  IMPROVE:
+    "Improve overall clarity, readability, hook, flow, and communication impact while keeping all original facts, dates, and meaning intact.",
   REFINE_AGAIN:
     "Refine the text further with a fresh editorial perspective—improve flow, rhythm, and naturalness while preserving all facts.",
   SHORTEN: "Condense the text by 30-45% while preserving every essential fact, date, name, and core message.",

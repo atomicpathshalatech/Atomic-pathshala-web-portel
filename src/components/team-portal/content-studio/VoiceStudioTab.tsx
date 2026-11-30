@@ -13,6 +13,9 @@ import {
   BookOpen,
   Plus,
   Sparkles,
+  Upload,
+  Square,
+  UserCheck,
 } from "lucide-react";
 import { DELIVERY_PRESETS, VoiceProviderCapabilities } from "@/lib/ai-studio/voice/capabilities";
 
@@ -105,6 +108,20 @@ export function VoiceStudioTab({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  // Personal Voice Cloning / Upload / Mic Recording state
+  const [showPersonalVoiceForm, setShowPersonalVoiceForm] = useState(false);
+  const [personalVoiceName, setPersonalVoiceName] = useState("");
+  const [personalVoiceLang, setPersonalVoiceLang] = useState("hi");
+  const [personalVoiceExternalId, setPersonalVoiceExternalId] = useState("");
+  const [personalVoiceConsent, setPersonalVoiceConsent] = useState(false);
+  const [personalAudioFile, setPersonalAudioFile] = useState<File | null>(null);
+  const [personalAudioPreviewUrl, setPersonalAudioPreviewUrl] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const recordingChunksRef = React.useRef<Blob[]>([]);
+  const recordingTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
   const loadAll = async () => {
     const [pRes, vRes, rRes] = await Promise.all([
       fetch("/api/team/content-studio/voice/profiles"),
@@ -130,9 +147,9 @@ export function VoiceStudioTab({
       }
 
       const activeProv = preferred?.provider || selectedProvider;
-      const matchingProfile = loadedProfiles.find(
-        (pr) => pr.isActive && pr.provider === activeProv
-      );
+      const matchingProfile =
+        loadedProfiles.find((pr) => pr.isActive && pr.isCloned && pr.provider === activeProv) ||
+        loadedProfiles.find((pr) => pr.isActive && pr.provider === activeProv);
       if (matchingProfile) {
         setSelectedProfileId(matchingProfile.id);
       } else if (!selectedProfileId && loadedProfiles[0]) {
@@ -141,6 +158,95 @@ export function VoiceStudioTab({
     }
     if (vJson.success) setVoiceovers(vJson.data.voiceovers || []);
     if (rJson.success) setRules(rJson.data.rules || []);
+  };
+
+  const startMicRecording = async () => {
+    setErr(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordingChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordingChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(recordingChunksRef.current, { type: "audio/webm" });
+        const file = new File([blob], `personal-voice-${Date.now()}.webm`, { type: "audio/webm" });
+        setPersonalAudioFile(file);
+        setPersonalAudioPreviewUrl(URL.createObjectURL(blob));
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = setInterval(() => setRecordingSeconds((s) => s + 1), 1000);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Microphone access denied or unavailable.");
+    }
+  };
+
+  const stopMicRecording = () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    setIsRecording(false);
+  };
+
+  const handleCreatePersonalVoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!personalVoiceName.trim()) {
+      setErr("Enter a name for your personal voice profile.");
+      return;
+    }
+    if (!personalVoiceConsent) {
+      setErr("Please confirm self-consent or authorization.");
+      return;
+    }
+    if (!personalAudioFile && !personalVoiceExternalId.trim()) {
+      setErr("Record/upload an audio sample or provide an existing ElevenLabs Voice ID.");
+      return;
+    }
+    setBusy("clone");
+    setErr(null);
+    setMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append("name", personalVoiceName.trim());
+      fd.append("language", personalVoiceLang);
+      fd.append("consentStatus", "SELF_CONSENT");
+      if (personalVoiceExternalId.trim()) fd.append("externalVoiceId", personalVoiceExternalId.trim());
+      if (personalAudioFile) fd.append("file", personalAudioFile);
+
+      const res = await fetch("/api/team/content-studio/voice/clone", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to create personal voice");
+
+      const created: VoiceProfileRow = json.data.profile;
+      setSelectedProvider(created.provider);
+      const elCap = providers.find((p) => p.provider === created.provider);
+      if (elCap?.models[0]) setSelectedModel(elCap.models[0].id);
+      if (elCap?.formats[0]) setFormat(elCap.formats[0]);
+      setSelectedProfileId(created.id);
+      setShowPersonalVoiceForm(false);
+      setPersonalVoiceName("");
+      setPersonalVoiceExternalId("");
+      setPersonalAudioFile(null);
+      setPersonalAudioPreviewUrl(null);
+      setMsg(`Personal voice "${created.name}" saved and selected! Any generated script audio will now use this voice.`);
+      await loadAll();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to save personal voice");
+    } finally {
+      setBusy(null);
+    }
   };
 
   useEffect(() => {
@@ -342,10 +448,16 @@ export function VoiceStudioTab({
           <select
             value={selectedProvider}
             onChange={(e) => {
-              const p = providers.find((pr) => pr.provider === e.target.value);
-              setSelectedProvider(e.target.value);
+              const nextProv = e.target.value;
+              const p = providers.find((pr) => pr.provider === nextProv);
+              setSelectedProvider(nextProv);
               if (p?.models[0]) setSelectedModel(p.models[0].id);
               if (p?.formats[0]) setFormat(p.formats[0]);
+              const match =
+                profiles.find((pr) => pr.isActive && pr.isCloned && pr.provider === nextProv) ||
+                profiles.find((pr) => pr.isActive && pr.provider === nextProv);
+              if (match) setSelectedProfileId(match.id);
+              else setSelectedProfileId("");
             }}
             className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-xs"
           >
@@ -366,14 +478,25 @@ export function VoiceStudioTab({
           </select>
           <select
             value={selectedProfileId}
-            onChange={(e) => setSelectedProfileId(e.target.value)}
+            onChange={(e) => {
+              const id = e.target.value;
+              setSelectedProfileId(id);
+              const prof = profiles.find((pr) => pr.id === id);
+              if (prof && prof.provider !== selectedProvider) {
+                setSelectedProvider(prof.provider);
+                const cap = providers.find((p) => p.provider === prof.provider);
+                if (cap?.models[0]) setSelectedModel(cap.models[0].id);
+                if (cap?.formats[0]) setFormat(cap.formats[0]);
+              }
+            }}
             className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-xs"
           >
             {profiles
-              .filter((pr) => pr.isActive && pr.provider === selectedProvider)
+              .filter((pr) => pr.isActive && (pr.provider === selectedProvider || pr.isCloned))
+              .sort((a, b) => Number(b.isCloned) - Number(a.isCloned))
               .map((pr) => (
                 <option key={pr.id} value={pr.id}>
-                  {pr.name} ({pr.gender || pr.language})
+                  {pr.isCloned ? `★ [Personal] ${pr.name}` : `${pr.name} (${pr.gender || pr.language})`}
                 </option>
               ))}
           </select>
@@ -440,8 +563,120 @@ export function VoiceStudioTab({
           <button type="submit" disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container-high disabled:opacity-50">
             <Plus className="h-4 w-4" /> Split into Segments Only
           </button>
+          <button
+            type="button"
+            onClick={() => setShowPersonalVoiceForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/5 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/10"
+          >
+            <UserCheck className="h-4 w-4" />
+            {showPersonalVoiceForm ? "Close Personal Voice Setup" : "Add / Record My Personal Voice"}
+          </button>
         </div>
       </form>
+
+      {/* Personal Voice Record / Upload / Clone Panel */}
+      {showPersonalVoiceForm && (
+        <form
+          onSubmit={handleCreatePersonalVoice}
+          className="rounded-xl border border-primary/30 bg-surface p-5 shadow-sm space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-on-surface flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-primary" />
+              Create Personal Voice Profile (Record or Upload Sample)
+            </h3>
+            <span className="text-[11px] text-on-surface-variant">Powered by ElevenLabs Voice Cloning</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              value={personalVoiceName}
+              onChange={(e) => setPersonalVoiceName(e.target.value)}
+              placeholder="Voice Name (e.g., Firoz Sir Voice)"
+              className="rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs"
+            />
+            <select
+              value={personalVoiceLang}
+              onChange={(e) => setPersonalVoiceLang(e.target.value)}
+              className="rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs"
+            >
+              <option value="hi">Hindi / Hinglish</option>
+              <option value="en">English</option>
+            </select>
+            <input
+              type="text"
+              value={personalVoiceExternalId}
+              onChange={(e) => setPersonalVoiceExternalId(e.target.value)}
+              placeholder="Optional: Existing ElevenLabs Voice ID"
+              className="rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {!isRecording ? (
+              <button
+                type="button"
+                onClick={startMicRecording}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-2 text-xs font-semibold text-white"
+              >
+                <Mic className="h-3.5 w-3.5" />
+                Record Voice Sample
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopMicRecording}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white animate-pulse"
+              >
+                <Square className="h-3.5 w-3.5" />
+                Stop Recording ({recordingSeconds}s)
+              </button>
+            )}
+
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-xs font-medium cursor-pointer hover:bg-surface-container-high">
+              <Upload className="h-3.5 w-3.5" />
+              {personalAudioFile ? personalAudioFile.name : "Upload Audio Sample (MP3/WAV/M4A)"}
+              <input
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setPersonalAudioFile(f);
+                    setPersonalAudioPreviewUrl(URL.createObjectURL(f));
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          {personalAudioPreviewUrl && (
+            <audio controls src={personalAudioPreviewUrl} className="h-8 w-full max-w-md" />
+          )}
+
+          <label className="flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer">
+            <input
+              type="checkbox"
+              checked={personalVoiceConsent}
+              onChange={(e) => setPersonalVoiceConsent(e.target.checked)}
+              className="rounded text-primary"
+            />
+            I confirm this is my own voice (or I have explicit authorization) for Atomic Pathshala educational content.
+          </label>
+
+          <button
+            type="submit"
+            disabled={busy === "clone"}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {busy === "clone" ? "Cloning & Saving Voice..." : "Create & Save Personal Voice Profile"}
+          </button>
+        </form>
+      )}
 
       {/* Active Voiceover Timeline & Segments */}
       {currentVo && (

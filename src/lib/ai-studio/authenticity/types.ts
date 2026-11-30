@@ -61,6 +61,8 @@ export const TEXT_LENGTH_OPTIONS = ["Short", "Medium", "Detailed", "Preserve Ori
 
 export type TextQuickAction =
   | "REFINE"
+  | "HUMANIZE"
+  | "IMPROVE"
   | "REFINE_AGAIN"
   | "SHORTEN"
   | "EXPAND"

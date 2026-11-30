@@ -12,6 +12,9 @@ import {
   AlertCircle,
   Layers,
   Info,
+  Wand2,
+  Undo2,
+  Check,
 } from "lucide-react";
 import {
   IMAGE_REFINEMENT_ACTIONS,
@@ -58,8 +61,10 @@ export function ImageStudioPanel({
   ]);
 
   const [originalImageUrl, setOriginalImageUrl] = useState<string>("");
+  const [previousImageStack, setPreviousImageStack] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<ImageAnalysisReport | null>(null);
   const [qualityReport, setQualityReport] = useState<ThumbnailQualityReport | null>(null);
+  const [updatedQualityReport, setUpdatedQualityReport] = useState<ThumbnailQualityReport | null>(null);
   const [metadata, setMetadata] = useState<ImageMetadataInspection | null>(null);
   const [refinedAssets, setRefinedAssets] = useState<
     Array<{ id: string; url: string; label: string; provider: string; model: string }>
@@ -67,6 +72,34 @@ export function ImageStudioPanel({
 
   const [analyzing, setAnalyzing] = useState(false);
   const [refining, setRefining] = useState(false);
+
+  const ONE_CLICK_IMPROVEMENTS: Array<{
+    label: string;
+    actions: ImageRefinementActionId[];
+    hint: string;
+  }> = [
+    { label: "Improve Text Readability", actions: ["IMPROVE_READABILITY", "IMPROVE_TYPOGRAPHY"], hint: "Make text sharper, larger, and easier to read on small screens." },
+    { label: "Improve Contrast", actions: ["IMPROVE_CONTRAST"], hint: "Increase foreground-to-background contrast." },
+    { label: "Optimize Colors", actions: ["IMPROVE_COLOR_GRADING", "IMPROVE_BRAND_CONSISTENCY"], hint: "Harmonize color grading with Atomic Pathshala brand palette." },
+    { label: "Improve Composition", actions: ["IMPROVE_COMPOSITION", "IMPROVE_SUBJECT_PLACEMENT"], hint: "Balance subject framing and negative space." },
+    { label: "Make Text More Prominent", actions: ["IMPROVE_TYPOGRAPHY", "IMPROVE_VISUAL_HIERARCHY"], hint: "Make main headline bold and visually dominant." },
+    { label: "Reduce Clutter", actions: ["REDUCE_CLUTTER", "REPLACE_GENERIC_ELEMENTS"], hint: "Remove distracting decorative elements and simplify background." },
+    { label: "Improve Visual Hierarchy", actions: ["IMPROVE_VISUAL_HIERARCHY"], hint: "Create a clear 1-2-3 focal order: Subject -> Headline -> Brand." },
+    { label: "Optimize for Mobile", actions: ["IMPROVE_MOBILE_VISIBILITY", "IMPROVE_READABILITY"], hint: "Ensure crisp legibility at 160px mobile thumbnail width." },
+    {
+      label: "AI Full Thumbnail Enhancement",
+      actions: [
+        "IMPROVE_COMPOSITION",
+        "IMPROVE_CONTRAST",
+        "IMPROVE_LIGHTING",
+        "IMPROVE_TYPOGRAPHY",
+        "IMPROVE_MOBILE_VISIBILITY",
+        "REDUCE_CLUTTER",
+        "IMPROVE_BRAND_CONSISTENCY",
+      ],
+      hint: "Comprehensive enhancement of lighting, contrast, typography, clutter reduction, and mobile clarity.",
+    },
+  ];
 
   const toggleAction = (id: ImageRefinementActionId) => {
     setSelectedActions((prev) =>
@@ -116,23 +149,29 @@ export function ImageStudioPanel({
     e.target.value = "";
   };
 
-  const handleRefine = async (forceVariations?: number) => {
+  const handleRefine = async (
+    forceVariations?: number,
+    overrideActions?: ImageRefinementActionId[],
+    overrideHint?: string
+  ) => {
     if (!originalImageUrl && !topic.trim()) {
       toast.error("Upload/import an image or enter a topic first.");
       return;
     }
     setRefining(true);
     try {
-      const count = forceVariations ?? (selectedActions.includes("CREATE_VARIATIONS") ? Math.max(2, variationCount) : variationCount);
+      const actionsToRun = overrideActions && overrideActions.length > 0 ? overrideActions : selectedActions;
+      const count = forceVariations ?? (actionsToRun.includes("CREATE_VARIATIONS") ? Math.max(2, variationCount) : variationCount);
+      const combinedHint = [requestedModifications.trim(), overrideHint].filter(Boolean).join(" ");
       const res = await fetch("/api/team/content-studio/authenticity/image/refine", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           projectId,
           originalImageUrl: originalImageUrl || undefined,
-          actions: selectedActions,
+          actions: actionsToRun,
           preserveTemplate,
-          requestedModifications: requestedModifications.trim() || undefined,
+          requestedModifications: combinedHint || undefined,
           topic: topic.trim() || undefined,
           subject,
           headlineText: headlineText.trim() || undefined,
@@ -146,16 +185,40 @@ export function ImageStudioPanel({
       if (!res.ok || !json.success) throw new Error(json.error || "Refinement failed");
 
       setRefinedAssets(json.data.refinedAssets || []);
+      if (json.data.updatedQualityReport) {
+        setUpdatedQualityReport(json.data.updatedQualityReport);
+      }
       if (json.data.project) {
         setProjectId(json.data.project.id);
         onProjectUpdated(json.data.project);
       }
-      toast.success(`Generated ${json.data.refinedAssets?.length || 1} refined output(s)`);
+      toast.success(`Generated ${json.data.refinedAssets?.length || 1} improved output(s)`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to refine image");
     } finally {
       setRefining(false);
     }
+  };
+
+  const handleApplyRefinedAsCurrent = (url: string) => {
+    if (originalImageUrl) {
+      setPreviousImageStack((prev) => [...prev, originalImageUrl]);
+    }
+    setOriginalImageUrl(url);
+    if (updatedQualityReport) {
+      setQualityReport(updatedQualityReport);
+      setUpdatedQualityReport(null);
+    }
+    setRefinedAssets([]);
+    toast.success("Applied refined image as current base");
+  };
+
+  const handleUndoImage = () => {
+    if (previousImageStack.length === 0) return;
+    const prev = previousImageStack[previousImageStack.length - 1]!;
+    setPreviousImageStack((s) => s.slice(0, -1));
+    setOriginalImageUrl(prev);
+    toast.success("Reverted to previous image");
   };
 
   return (
@@ -366,24 +429,73 @@ export function ImageStudioPanel({
         </div>
       </div>
 
-      {/* RIGHT: Preview + Analysis + Quality Report */}
+      {/* RIGHT: Preview + One-Click AI Improvements + Analysis + Quality Report */}
       <div className="xl:col-span-8 space-y-4">
-        {/* Visual Comparison */}
+        {/* Actionable AI Improvement Controls */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-[#0050cb]" />
+              One-Click AI Thumbnail Improvements
+            </h3>
+            <span className="text-[11px] text-slate-500">
+              Upload → Analyze → Score → AI Improve → Before vs After → Apply
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ONE_CLICK_IMPROVEMENTS.map((btn) => (
+              <button
+                key={btn.label}
+                type="button"
+                disabled={refining || (!originalImageUrl && !topic.trim())}
+                onClick={() => void handleRefine(1, btn.actions, btn.hint)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition disabled:opacity-45 ${
+                  btn.label === "AI Full Thumbnail Enhancement"
+                    ? "bg-[#0050cb] text-white border-[#0050cb] hover:bg-[#0040a8]"
+                    : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-[#0050cb] hover:text-[#0050cb]"
+                }`}
+              >
+                {refining ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Before vs After Visual Comparison */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-            <ImageIcon className="w-4 h-4 text-[#0050cb]" />
-            Original vs Refined Comparison
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-[#0050cb]" />
+              Before vs After Preview
+            </h3>
+            {previousImageStack.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndoImage}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium"
+              >
+                <Undo2 className="w-3.5 h-3.5" /> Undo Apply
+              </button>
+            )}
+          </div>
 
           {!originalImageUrl && refinedAssets.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-14 text-center text-xs text-slate-500">
-              Upload a thumbnail or image on the left to run visual analysis, inspect metadata, and generate refined designs.
+              Upload a thumbnail or image on the left to run visual analysis, inspect metadata, and generate AI-improved designs.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {originalImageUrl && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-600 dark:text-slate-400">Original Image (Preserved)</div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-600 dark:text-slate-400">Before (Current Base)</span>
+                    {qualityReport && (
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        Score: {qualityReport.overallScore}/100
+                      </span>
+                    )}
+                  </div>
                   <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={originalImageUrl} alt="Original upload" className="w-full h-auto object-contain max-h-72 mx-auto" />
@@ -391,22 +503,44 @@ export function ImageStudioPanel({
                 </div>
               )}
 
-              {refinedAssets.map((asset) => (
+              {refinedAssets.map((asset, idx) => (
                 <div key={asset.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#0050cb]">{asset.label} ({asset.provider})</span>
-                    <a
-                      href={asset.url}
-                      download
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0050cb]"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Download
-                    </a>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#0050cb]">
+                      After: {asset.label}
+                      {idx === 0 && updatedQualityReport
+                        ? ` (New Score: ${updatedQualityReport.overallScore}/100)`
+                        : ""}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRefinedAsCurrent(asset.url)}
+                        className="inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        <Check className="w-3 h-3" /> Apply
+                      </button>
+                      <button
+                        type="button"
+                        disabled={refining}
+                        onClick={() => void handleRefine()}
+                        className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0050cb]"
+                      >
+                        <RefreshCw className="w-3 h-3" /> Regenerate
+                      </button>
+                      <a
+                        href={asset.url}
+                        download
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0050cb]"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Download
+                      </a>
+                    </div>
                   </div>
-                  <div className="rounded-lg overflow-hidden border border-[#0050cb]/30 bg-slate-100 dark:bg-slate-950">
+                  <div className="rounded-lg overflow-hidden border-2 border-[#0050cb]/40 bg-slate-100 dark:bg-slate-950">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={asset.url} alt={asset.label} className="w-full h-auto object-contain max-h-72 mx-auto" />
                   </div>
@@ -431,12 +565,28 @@ export function ImageStudioPanel({
                 {qualityReport.disclaimer}
               </p>
               {(qualityReport.excessiveTextWarning || qualityReport.clutterWarning) && (
-                <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 dark:bg-amber-950/30 p-2 rounded-lg">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>
-                    {qualityReport.excessiveTextWarning ? "Excessive text detected. " : ""}
-                    {qualityReport.clutterWarning ? "Background clutter detected." : ""}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-lg border border-amber-200">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {qualityReport.excessiveTextWarning ? "Flagged: Excessive text reducing mobile readability. " : ""}
+                      {qualityReport.clutterWarning ? "Flagged: Background clutter or distracting decorative elements." : ""}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={refining}
+                    onClick={() =>
+                      void handleRefine(
+                        1,
+                        ["REDUCE_CLUTTER", "IMPROVE_READABILITY", "IMPROVE_MOBILE_VISIBILITY", "REPLACE_GENERIC_ELEMENTS"],
+                        "Fix flagged text overcrowding and background clutter while preserving template/branding."
+                      )
+                    }
+                    className="rounded-md bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 text-[11px] font-semibold"
+                  >
+                    Fix Flagged Issues with AI
+                  </button>
                 </div>
               )}
               <div className="space-y-2">

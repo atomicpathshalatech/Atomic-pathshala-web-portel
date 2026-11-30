@@ -384,6 +384,8 @@ export async function refineImageWithStudio(params: {
   roleName?: string;
 }): Promise<{
   refinedAssets: Array<{ id: string; url: string; label: string; provider: string; model: string }>;
+  primaryBuffer?: Buffer;
+  primaryMimeType?: string;
   promptUsed: string;
 }> {
   const brand = await ensureDefaultBrandStyleProfile(params.userId);
@@ -429,6 +431,8 @@ export async function refineImageWithStudio(params: {
         : "1792x1024";
 
   const refinedAssets: Array<{ id: string; url: string; label: string; provider: string; model: string }> = [];
+  let primaryBuffer: Buffer | undefined;
+  let primaryMimeType: string | undefined;
 
   for (let i = 0; i < count; i++) {
     const variationPrompt =
@@ -520,6 +524,11 @@ export async function refineImageWithStudio(params: {
       model: usedModel,
     });
 
+    if (i === 0) {
+      primaryBuffer = imgBuffer;
+      primaryMimeType = imgMime;
+    }
+
     refinedAssets.push({
       id: generatedAsset.id,
       url: generatedAsset.publicUrl || `/api/files/${generatedAsset.fileAssetId}/open`,
@@ -529,5 +538,5 @@ export async function refineImageWithStudio(params: {
     });
   }
 
-  return { refinedAssets, promptUsed: basePrompt };
+  return { refinedAssets, primaryBuffer, primaryMimeType, promptUsed: basePrompt };
 }

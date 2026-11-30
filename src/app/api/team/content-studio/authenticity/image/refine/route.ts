@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
-import { refineImageWithStudio } from "@/lib/ai-studio/authenticity/image-engine";
+import { analyzeImageAndThumbnail, refineImageWithStudio } from "@/lib/ai-studio/authenticity/image-engine";
 import { ImageAnalysisReport, ImageRefinementActionId } from "@/lib/ai-studio/authenticity/types";
 import { getR2ObjectBuffer } from "@/lib/storage/r2-client";
 
@@ -71,6 +71,29 @@ export async function POST(req: Request) {
     });
 
     const primaryAsset = result.refinedAssets[0];
+
+    // Re-score the improved thumbnail so the user sees Before vs After scores
+    let updatedQualityReport = null;
+    let updatedAnalysis = null;
+    if (result.primaryBuffer) {
+      try {
+        const recheck = await analyzeImageAndThumbnail({
+          imageBuffer: result.primaryBuffer,
+          mimeType: result.primaryMimeType || "image/png",
+          topic: body.topic,
+          subject: body.subject,
+          isThumbnail: true,
+          userId: session.user.id,
+          roleName: session.user.role ?? undefined,
+          preferredProvider: body.preferredProvider,
+        });
+        updatedQualityReport = recheck.thumbnailQualityReport;
+        updatedAnalysis = recheck.analysis;
+      } catch {
+        // Non-fatal: still return refined image even if re-scoring fails
+      }
+    }
+
     let project = null;
 
     if (body.projectId) {
@@ -125,7 +148,10 @@ export async function POST(req: Request) {
     }
 
     return apiSuccess({
-      ...result,
+      refinedAssets: result.refinedAssets,
+      promptUsed: result.promptUsed,
+      updatedQualityReport,
+      updatedAnalysis,
       project,
     });
   } catch (err) {
