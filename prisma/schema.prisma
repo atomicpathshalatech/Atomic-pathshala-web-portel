@@ -10784,3 +10784,123 @@ model SelectionBankPdfHistory {
   @@map("selection_bank_pdf_history")
 }
 
+// ==========================================================================
+// CONTENT AUTHENTICITY & REFINEMENT STUDIO
+// ==========================================================================
+
+model CreatorVoiceProfile {
+  id                   String   @id @default(cuid())
+  name                 String
+  description          String?  @db.Text
+  preferredLanguage    String   @default("Hinglish – English Script Only")
+  hindiEnglishRatio    String   @default("40% Hindi / 60% English")
+  romanHindiPreference Boolean  @default(true)
+  sentenceLength       String   @default("Varied (Short & Punchy + Medium)")
+  formality            String   @default("Semi-Formal & Approachable")
+  conversationalLevel  String   @default("High")
+  humor                String   @default("Subtle & Relatable")
+  teachingTone         String   @default("Concept-First, Encouraging & Direct")
+  marketingTone        String   @default("Authentic, Value-Led, No Hype")
+  preferredVocabulary  String[] @default([])
+  avoidedVocabulary    String[] @default([])
+  ctaStyle             String?  @db.Text
+  emojiUsage           String   @default("Minimal & Purposeful")
+  formattingPreference String   @default("Clean paragraphs with short scannable lines")
+  commonExpressions    String[] @default([])
+  writingRhythm        String?  @db.Text
+  sampleTexts          Json?    // Array of { title, category, content, addedAt }
+  analyzedSummary      Json?    // Structured analysis output
+  isDefault            Boolean  @default(false)
+  createdById          String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  projects ContentRefinementProject[]
+
+  @@index([createdById])
+  @@index([isDefault])
+  @@map("creator_voice_profiles")
+}
+
+model BrandStyleProfile {
+  id                String   @id @default(cuid())
+  brandName         String
+  tagline           String?
+  audience          String[] @default([])
+  subjects          String[] @default([])
+  subjectColors     Json?    // { Chemistry: "#16a34a", Physics: "#0284c7", Biology: "#9333ea" }
+  visualPreferences Json?    // { primaryColor, secondaryColor, accentColor, backgroundPreference, typographyStyle, mobileFirst }
+  toneRules         String[] @default([])
+  avoidedPhrases    String[] @default([])
+  preferredTerms    String[] @default([])
+  ctaTemplates      String[] @default([])
+  isDefault         Boolean  @default(false)
+  createdById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  projects ContentRefinementProject[]
+
+  @@index([isDefault])
+  @@map("brand_style_profiles")
+}
+
+model ContentRefinementProject {
+  id                    String   @id @default(cuid())
+  title                 String
+  projectKind           String   @default("TEXT") // TEXT | THUMBNAIL | IMAGE
+  contentType           String   @default("YouTube Description")
+  platform              String   @default("YouTube")
+  language              String   @default("Hinglish – English Script Only")
+  tone                  String   @default("Natural Creator Voice")
+  targetAudience        String   @default("NEET UG Students")
+  seoMode               Boolean  @default(false)
+  targetLength          String   @default("Medium")
+  customInstructions    String?  @db.Text
+  creatorVoiceProfileId String?
+  brandStyleProfileId   String?
+  linkedContentProjectId String?
+  currentVersionNumber  Int      @default(1)
+  createdById           String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  creatorVoiceProfile CreatorVoiceProfile?       @relation(fields: [creatorVoiceProfileId], references: [id], onDelete: SetNull)
+  brandStyleProfile   BrandStyleProfile?         @relation(fields: [brandStyleProfileId], references: [id], onDelete: SetNull)
+  versions            ContentRefinementVersion[]
+
+  @@index([createdById, updatedAt])
+  @@index([projectKind])
+  @@map("content_refinement_projects")
+}
+
+model ContentRefinementVersion {
+  id                  String   @id @default(cuid())
+  projectId           String
+  versionNumber       Int      @default(1)
+  label               String   @default("Original")
+  stage               String   @default("ORIGINAL") // ORIGINAL | INITIAL_REFINEMENT | TONE_REFINEMENT | MANUAL_EDIT | IMAGE_REFINEMENT
+  originalInput       String?  @db.Text
+  refinedOutput       String?  @db.Text
+  userEditedOutput    String?  @db.Text
+  originalImageUrl    String?
+  refinedImageUrl     String?
+  variationUrls       Json?    // Array of { label, url, notes }
+  provider            String?
+  model               String?
+  settingsJson        Json?
+  creatorVoiceId      String?
+  brandProfileId      String?
+  analysisResultJson  Json?    // Stage 1-5 analysis + Content Quality Assessment
+  imageAnalysisJson   Json?    // Image analysis + metadata inspection
+  qualityReportJson   Json?    // Thumbnail Quality Report
+  createdById         String
+  createdAt           DateTime @default(now())
+
+  project ContentRefinementProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, versionNumber])
+  @@map("content_refinement_versions")
+}
+
+

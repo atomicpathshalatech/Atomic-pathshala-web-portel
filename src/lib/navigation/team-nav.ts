@@ -78,6 +78,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
     title: "Content Studio",
     items: [
       { href: "/team/content-studio", label: "AI Content Studio", icon: "movie_edit", permission: PERMISSIONS.CONTENT_STUDIO_ACCESS, description: "Unified AI content creation, projects & workspace" },
+      { href: "/team/content-studio/authenticity", label: "Content Authenticity Studio", icon: "verified", permission: PERMISSIONS.CONTENT_STUDIO_ACCESS, description: "Refine AI/draft text, thumbnails, images, creator voice & brand quality" },
       { href: "/team/content-studio/research", label: "Trend & Competitor Research", icon: "trending_up", permission: PERMISSIONS.CONTENT_STUDIO_RESEARCH, description: "Source-based topic trends, competitor intelligence & opportunities" },
       { href: "/team/content-studio/analytics", label: "YouTube Analytics AI", icon: "analytics", permission: PERMISSIONS.YOUTUBE_ANALYTICS_VIEW, description: "Channel performance intelligence & AI recommendations" },
       { href: "/team/content-studio/assets", label: "Asset Library", icon: "perm_media", permission: PERMISSIONS.CONTENT_STUDIO_ASSETS, description: "Centralized images, audio, video, slides & scripts" },
