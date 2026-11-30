@@ -1,6 +1,7 @@
 import "server-only";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { readGeminiKeys } from "@/lib/ai/gemini-models";
 import { assertStudioBudget, recordStudioUsage } from "../budget";
@@ -450,14 +451,47 @@ export async function refineImageWithStudio(params: {
         ? `${basePrompt} Creative Variation #${i + 1}: explore a distinct lighting/color emphasis while staying on-brand.`
         : basePrompt;
 
-    // If we have a source image and Gemini key, try Gemini native image-to-image editing first
+    // 1) Try OpenAI gpt-image-1 image-to-image edit if sourceImageBuffer & OPENAI_API_KEY exist
     let imgBuffer: Buffer | null = null;
     let imgMime = "image/png";
-    let usedProvider = "GEMINI";
-    let usedModel = "gemini-2.5-flash-image";
+    let usedProvider = "OPENAI";
+    let usedModel = "gpt-image-1";
 
+    const openaiKey = cleanEnvKey("OPENAI_API_KEY");
+    if (
+      params.sourceImageBuffer &&
+      openaiKey &&
+      (!params.preferredProvider || params.preferredProvider === "OPENAI")
+    ) {
+      try {
+        const client = new OpenAI({ apiKey: openaiKey });
+        const imgFile = await toFile(
+          params.sourceImageBuffer,
+          "source.png",
+          { type: params.sourceMimeType || "image/png" }
+        );
+        const editRes = await client.images.edit({
+          model: "gpt-image-1",
+          image: imgFile,
+          prompt: variationPrompt.slice(0, 3800),
+          size: params.aspectRatio === "9:16" ? "1024x1536" : params.aspectRatio === "1:1" ? "1024x1024" : "1536x1024",
+        });
+        const b64 = editRes.data?.[0]?.b64_json;
+        if (b64) {
+          imgBuffer = Buffer.from(b64, "base64");
+          imgMime = "image/png";
+          usedProvider = "OPENAI";
+          usedModel = "gpt-image-1";
+        }
+      } catch {
+        // Fall through to Gemini / Router / Canvas Studio enhancement
+      }
+    }
+
+    // 2) Try Gemini native image-to-image editing
     const geminiKey = cleanEnvKey("GEMINI_API_KEY") || readGeminiKeys()[0];
     if (
+      !imgBuffer &&
       params.sourceImageBuffer &&
       geminiKey &&
       (!params.preferredProvider || params.preferredProvider === "GEMINI")
@@ -500,30 +534,77 @@ export async function refineImageWithStudio(params: {
             if (inline?.data) {
               imgBuffer = Buffer.from(inline.data, "base64");
               imgMime = inline.mimeType || "image/png";
+              usedProvider = "GEMINI";
               usedModel = geminiImageModel;
               break;
             }
           }
         } catch {
-          // Try next Gemini image model or fall through to studioProviderRouter.generateImage
+          // Try next Gemini image model or fall through
         }
       }
     }
 
+    // 3) Try studioProviderRouter.generateImage (DALL-E 3 / Imagen 3)
     if (!imgBuffer) {
-      const gen = await studioProviderRouter.generateImage({
-        prompt: variationPrompt,
-        size,
-        quality: "hd",
-        preferredProvider: params.preferredProvider || undefined,
-        feature: "CONTENT_STUDIO_AUTHENTICITY_IMAGE_REFINE",
-        userId: params.userId,
-        roleName: params.roleName,
-      });
-      imgBuffer = gen.buffer;
-      imgMime = gen.mimeType;
-      usedProvider = gen.provider;
-      usedModel = gen.model;
+      try {
+        const gen = await studioProviderRouter.generateImage({
+          prompt: variationPrompt.slice(0, 3800),
+          size,
+          quality: "hd",
+          preferredProvider: params.preferredProvider || undefined,
+          feature: "CONTENT_STUDIO_AUTHENTICITY_IMAGE_REFINE",
+          userId: params.userId,
+          roleName: params.roleName,
+        });
+        imgBuffer = gen.buffer;
+        imgMime = gen.mimeType;
+        usedProvider = gen.provider;
+        usedModel = gen.model;
+      } catch (routerErr) {
+        // 4) Deterministic Studio Canvas Enhancement fallback when sourceImageBuffer is available
+        if (!params.sourceImageBuffer) {
+          throw routerErr;
+        }
+        const loaded = await loadImage(params.sourceImageBuffer);
+        const w = loaded.width || 1280;
+        const h = loaded.height || 720;
+        const canvas = createCanvas(w, h);
+        const ctx = canvas.getContext("2d");
+
+        // Apply subtle contrast, brightness & saturation enhancement
+        const boostContrast = params.actions.includes("IMPROVE_CONTRAST") || params.actions.includes("IMPROVE_MOBILE_VISIBILITY");
+        const boostColor = params.actions.includes("IMPROVE_COLOR_GRADING") || params.actions.includes("IMPROVE_LIGHTING");
+        ctx.filter = `contrast(${boostContrast ? 1.14 : 1.07}) saturate(${boostColor ? 1.16 : 1.08}) brightness(1.03)`;
+        ctx.drawImage(loaded, 0, 0, w, h);
+        ctx.filter = "none";
+
+        // Subtle dark vignette on left/bottom for text readability if requested
+        if (params.actions.includes("IMPROVE_READABILITY") || params.actions.includes("REDUCE_CLUTTER")) {
+          const grad = ctx.createLinearGradient(0, 0, w * 0.55, 0);
+          grad.addColorStop(0, "rgba(0, 10, 30, 0.28)");
+          grad.addColorStop(1, "rgba(0, 10, 30, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // Atomic Pathshala brand accent strip if brand consistency requested (and not strict template)
+        if (!params.preserveTemplate && (params.actions.includes("IMPROVE_BRAND_CONSISTENCY") || params.actions.includes("ADD_BRAND_ELEMENTS"))) {
+          const accent =
+            params.subject?.toLowerCase().includes("chem")
+              ? "#16a34a"
+              : params.subject?.toLowerCase().includes("bio")
+                ? "#9333ea"
+                : "#0050cb";
+          ctx.fillStyle = accent;
+          ctx.fillRect(0, h - Math.max(6, Math.round(h * 0.012)), w, Math.max(6, Math.round(h * 0.012)));
+        }
+
+        imgBuffer = canvas.toBuffer("image/png");
+        imgMime = "image/png";
+        usedProvider = "CANVAS_STUDIO";
+        usedModel = "local-enhancement";
+      }
     }
 
     const { generatedAsset } = await persistGeneratedStudioAsset({
