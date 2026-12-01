@@ -22,7 +22,29 @@ export async function PATCH(
     const lecture = await prisma.lecture.findUnique({
       where: { id: params.lectureId, chapterId: params.id },
     });
-    if (!lecture) return apiError("Lecture not found", 404);
+
+    // Support deleting timetable-only BatchSchedule entries shown inside a Chapter's lecture timeline
+    if (!lecture) {
+      const timetableClass = await prisma.batchSchedule.findFirst({
+        where: { id: params.lectureId, chapterId: params.id },
+        include: { liveWhiteboardSession: { select: { livePhase: true } } },
+      });
+      if (!timetableClass) return apiError("Lecture not found", 404);
+      if (timetableClass.status === "LIVE" || timetableClass.liveWhiteboardSession?.livePhase === "LIVE") {
+        return apiError(`"${timetableClass.title}" is live right now — end the class before deleting it.`, 409);
+      }
+      await prisma.batchSchedule.delete({ where: { id: timetableClass.id } });
+      await prisma.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "BATCH_SCHEDULE_DELETED_FROM_CHAPTER",
+          entityType: "BatchSchedule",
+          entityId: timetableClass.id,
+          metadata: { chapterId: params.id, title: timetableClass.title },
+        },
+      });
+      return apiSuccess({ deleted: true, batchClassesRemoved: 1 });
+    }
 
     const body = await request.json();
     const { title, scheduledDate, startTime, slidesUrl, videoUrl, language, liveYoutubeUrl } = body;
@@ -204,7 +226,29 @@ export async function DELETE(
     const lecture = await prisma.lecture.findUnique({
       where: { id: params.lectureId, chapterId: params.id },
     });
-    if (!lecture) return apiError("Lecture not found", 404);
+
+    // Support deleting timetable-only BatchSchedule entries shown inside a Chapter's lecture timeline
+    if (!lecture) {
+      const timetableClass = await prisma.batchSchedule.findFirst({
+        where: { id: params.lectureId, chapterId: params.id },
+        include: { liveWhiteboardSession: { select: { livePhase: true } } },
+      });
+      if (!timetableClass) return apiError("Lecture not found", 404);
+      if (timetableClass.status === "LIVE" || timetableClass.liveWhiteboardSession?.livePhase === "LIVE") {
+        return apiError(`"${timetableClass.title}" is live right now — end the class before deleting it.`, 409);
+      }
+      await prisma.batchSchedule.delete({ where: { id: timetableClass.id } });
+      await prisma.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "BATCH_SCHEDULE_DELETED_FROM_CHAPTER",
+          entityType: "BatchSchedule",
+          entityId: timetableClass.id,
+          metadata: { chapterId: params.id, title: timetableClass.title },
+        },
+      });
+      return apiSuccess({ deleted: true, batchClassesRemoved: 1 });
+    }
 
     // Hard delete — Lecture has no soft-delete field/status in the current
     // schema (LectureStatus is only DRAFT|PUBLISHED). Safe: every relation

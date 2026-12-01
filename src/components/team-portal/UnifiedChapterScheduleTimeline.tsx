@@ -1125,8 +1125,8 @@ export function UnifiedChapterScheduleTimeline({
                     </Link>
                   )}
 
-                  {/* Three Dot Action Dropdown (a timetable-only class is edited in the batch schedule) */}
-                  {canEdit && !item.lectureData?.timetableOnly && (
+                  {/* Three Dot Action Dropdown */}
+                  {(canEdit || (item.lectureData?.timetableOnly && canManageSchedule)) && (
                     <div className="relative">
                       <button
                         type="button"
@@ -1146,8 +1146,8 @@ export function UnifiedChapterScheduleTimeline({
                             onClick={() => setActiveMenuId(null)}
                           />
                           <div className="absolute right-0 top-10 z-30 w-52 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-1.5 space-y-1">
-                            {/* Lecture Actions */}
-                            {item.type === "LECTURE" && item.lectureData && (
+                            {/* Lecture Actions (full edit/notes only for DB Lecture rows) */}
+                            {item.type === "LECTURE" && item.lectureData && !item.lectureData.timetableOnly && (
                               <>
                                 <button
                                   type="button"
