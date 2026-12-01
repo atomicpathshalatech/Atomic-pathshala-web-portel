@@ -43,6 +43,10 @@ export default async function TeacherMySchedulePage({
     );
   }
 
+  // Expire any overdue unstarted live classes so old classes never appear startable.
+  const { expireOverdueSchedules } = await import("@/lib/schedule/orphan-cleanup");
+  await expireOverdueSchedules().catch(() => 0);
+
   // Fetch all schedules for this teacher without filtering out past dates.
   // `isTest` rows (Whiteboard Test Lab) are never real classes — hidden here.
   const [rawSchedules, doubtBookings] = await Promise.all([

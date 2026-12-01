@@ -124,7 +124,24 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       }
     }
 
-    await prisma.chapter.delete({ where: { id: params.id } });
+    const cleanup = await prisma.$transaction(async (tx) => {
+      const res = await (await import("@/lib/schedule/orphan-cleanup")).cleanupSchedulesForChapter(params.id, {
+        force,
+        tx,
+      });
+      if (res.liveConflictTitle) {
+        return res;
+      }
+      await tx.chapter.delete({ where: { id: params.id } });
+      return res;
+    });
+
+    if (cleanup.liveConflictTitle) {
+      return apiError(
+        `"${cleanup.liveConflictTitle}" is live right now — end the class before deleting the chapter.`,
+        409
+      );
+    }
 
     // Forced deletions bypass the workflow rails, so they are recorded with
     // what was detached - otherwise a published chapter disappearing mid-term

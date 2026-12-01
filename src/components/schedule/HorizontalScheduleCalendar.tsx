@@ -1001,6 +1001,11 @@ function TimelineLectureRow({
                   <span>Start Class</span>
                 </button>
               )
+            ) : teacherEval.isCancelled || effectiveStatus === "CANCELLED" ? (
+              <span className="inline-flex items-center gap-1 py-1 px-2.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-lg text-[10px] font-semibold">
+                <span className="material-symbols-outlined text-[12px]">event_busy</span>
+                <span>Expired / Missed</span>
+              </span>
             ) : (
               <div className="flex items-center gap-1.5 shrink-0">
                 <button

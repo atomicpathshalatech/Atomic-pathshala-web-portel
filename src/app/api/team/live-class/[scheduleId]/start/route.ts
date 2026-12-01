@@ -97,11 +97,17 @@ export async function POST(
 
     const now = new Date();
 
-    // 1. Authoritative Server Time Validation (T-5 Rule)
+    // 1. Authoritative Server Time Validation (T-15 to T+Grace)
     const evaluation = canTeacherStartClass(schedule, now);
     if (!evaluation.allowed) {
+      if (evaluation.isCancelled && schedule.status === "SCHEDULED") {
+        await prisma.batchSchedule.update({
+          where: { id: schedule.id },
+          data: { status: "CANCELLED", notes: "Expired: class was not started within the scheduled window." },
+        }).catch(() => {});
+      }
       return apiError(
-        evaluation.reason || "Start Class is not available yet. Classes can only be started starting 5 minutes before scheduled start time.",
+        evaluation.reason || "Start Class is not available. Classes can only be started from 15 minutes before scheduled start time until the grace window closes.",
         403,
         {
           code: evaluation.code || "START_TOO_EARLY",

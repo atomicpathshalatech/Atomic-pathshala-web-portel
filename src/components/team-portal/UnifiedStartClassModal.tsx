@@ -62,8 +62,14 @@ export function UnifiedStartClassModal({
       });
 
       const data = await res.json().catch(() => ({}));
-      if (!res.ok && !data.success && data.error && !isLive) {
-        if (data.code !== "ENTRY_TOO_EARLY") {
+      if (!res.ok && !data.success) {
+        if (data.code === "ENTRY_TOO_EARLY" || data.code === "CANCELLED" || data.code === "COMPLETED" || data.code === "START_NOT_ALLOWED") {
+          const msg = data.error || "Class cannot be started right now.";
+          setError(msg);
+          toast.error(msg);
+          return;
+        }
+        if (data.error && !isLive) {
           toast.info(data.error || "Opening live studio...");
         }
       }

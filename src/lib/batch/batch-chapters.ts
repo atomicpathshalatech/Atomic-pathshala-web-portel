@@ -11,44 +11,81 @@ import { prisma } from "@/lib/db";
  *
  * Returns, for each chapter id, the first of the given batches that covers it.
  */
-export async function chaptersOfBatches(batchIds: string[]): Promise<Map<string, string>> {
-  const byChapter = new Map<string, string>();
+/**
+ * Returns, for each chapter id, all of the given batches that cover it.
+ */
+export async function chaptersToBatchIds(batchIds: string[]): Promise<Map<string, string[]>> {
+  const byChapter = new Map<string, string[]>();
   if (batchIds.length === 0) return byChapter;
 
   const [batches, assigned, schedules] = await Promise.all([
     prisma.batch.findMany({ where: { id: { in: batchIds } }, select: { id: true, courseId: true } }),
     prisma.batchChapter.findMany({ where: { batchId: { in: batchIds } }, select: { batchId: true, chapterId: true } }),
     prisma.batchSchedule.findMany({
-      where: { batchId: { in: batchIds }, type: { in: ["LIVE_CLASS", "DPP"] } },
+      where: { batchId: { in: batchIds }, type: { in: ["LIVE_CLASS", "DPP", "TEST"] } },
       select: { batchId: true, chapterId: true, topic: true, title: true, chapter: { select: { title: true } } },
     }),
   ]);
 
   const add = (chapterId: string, batchId: string) => {
-    if (!byChapter.has(chapterId)) byChapter.set(chapterId, batchId);
+    const list = byChapter.get(chapterId) ?? [];
+    if (!list.includes(batchId)) {
+      list.push(batchId);
+      byChapter.set(chapterId, list);
+    }
   };
   for (const a of assigned) add(a.chapterId, a.batchId);
 
-  const courseBatch = new Map<string, string>();
-  for (const b of batches) if (b.courseId && !courseBatch.has(b.courseId)) courseBatch.set(b.courseId, b.id);
-  if (courseBatch.size) {
+  const courseToBatches = new Map<string, string[]>();
+  for (const b of batches) {
+    if (!b.courseId) continue;
+    const list = courseToBatches.get(b.courseId) ?? [];
+    list.push(b.id);
+    courseToBatches.set(b.courseId, list);
+  }
+  if (courseToBatches.size) {
     const courseChapters = await prisma.chapter.findMany({
-      where: { subject: { courseId: { in: Array.from(courseBatch.keys()) } } },
+      where: { subject: { courseId: { in: Array.from(courseToBatches.keys()) } } },
       select: { id: true, subject: { select: { courseId: true } } },
     });
-    for (const c of courseChapters) add(c.id, courseBatch.get(c.subject.courseId)!);
+    for (const c of courseChapters) {
+      for (const bid of courseToBatches.get(c.subject.courseId) ?? []) {
+        add(c.id, bid);
+      }
+    }
   }
 
-  const titleBatch = new Map<string, string>();
+  const titleToBatches = new Map<string, string[]>();
   for (const s of schedules) {
     if (s.chapterId) add(s.chapterId, s.batchId);
     for (const t of [s.topic, s.chapter?.title, s.title.includes("—") ? s.title.split("—")[0]?.trim() : null]) {
-      if (t && !titleBatch.has(t)) titleBatch.set(t, s.batchId);
+      if (!t) continue;
+      const list = titleToBatches.get(t) ?? [];
+      if (!list.includes(s.batchId)) {
+        list.push(s.batchId);
+        titleToBatches.set(t, list);
+      }
     }
   }
-  if (titleBatch.size) {
-    const byTitle = await prisma.chapter.findMany({ where: { title: { in: Array.from(titleBatch.keys()) } }, select: { id: true, title: true } });
-    for (const c of byTitle) add(c.id, titleBatch.get(c.title)!);
+  if (titleToBatches.size) {
+    const byTitle = await prisma.chapter.findMany({
+      where: { title: { in: Array.from(titleToBatches.keys()) } },
+      select: { id: true, title: true },
+    });
+    for (const c of byTitle) {
+      for (const bid of titleToBatches.get(c.title) ?? []) {
+        add(c.id, bid);
+      }
+    }
   }
   return byChapter;
+}
+
+export async function chaptersOfBatches(batchIds: string[]): Promise<Map<string, string>> {
+  const multi = await chaptersToBatchIds(batchIds);
+  const single = new Map<string, string>();
+  for (const [chapterId, bids] of multi.entries()) {
+    if (bids[0]) single.set(chapterId, bids[0]);
+  }
+  return single;
 }

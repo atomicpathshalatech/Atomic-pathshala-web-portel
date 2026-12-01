@@ -62,6 +62,12 @@ export async function POST(request: NextRequest) {
       const now = new Date();
       const enterEval = canTeacherEnterClass(existing.batchSchedule, now);
       if (!enterEval.allowed) {
+        if (enterEval.isCancelled && existing.batchSchedule.status === "SCHEDULED") {
+          await prisma.batchSchedule.update({
+            where: { id: existing.batchSchedule.id },
+            data: { status: "CANCELLED", notes: "Expired: class was not started within the scheduled window." },
+          }).catch(() => {});
+        }
         return apiError(
           enterEval.reason || "Teacher entry opens 15 minutes before scheduled start time.",
           403,
@@ -234,10 +240,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Authoritative Teacher Entry Check (T-15)
+    // Authoritative Teacher Entry Check (T-15 to T+Grace)
     const now = new Date();
     const enterEval = canTeacherEnterClass(schedule, now);
     if (!enterEval.allowed) {
+      if (enterEval.isCancelled && schedule.status === "SCHEDULED") {
+        await prisma.batchSchedule.update({
+          where: { id: schedule.id },
+          data: { status: "CANCELLED", notes: "Expired: class was not started within the scheduled window." },
+        }).catch(() => {});
+      }
       return apiError(
         enterEval.reason || "Teacher entry opens 15 minutes before scheduled start time.",
         403,

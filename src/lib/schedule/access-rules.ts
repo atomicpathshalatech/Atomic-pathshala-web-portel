@@ -20,16 +20,17 @@
 export const TEACHER_ENTRY_WINDOW_MINUTES = 15;
 export const TEACHER_ENTRY_WINDOW_MS = TEACHER_ENTRY_WINDOW_MINUTES * 60 * 1000;
 
-export const TEACHER_START_WINDOW_MINUTES = 5;
+export const TEACHER_START_WINDOW_MINUTES = 15;
 export const TEACHER_START_WINDOW_MS = TEACHER_START_WINDOW_MINUTES * 60 * 1000;
 
 export const STUDENT_JOIN_WINDOW_MINUTES = 15;
 export const STUDENT_JOIN_WINDOW_MS = STUDENT_JOIN_WINDOW_MINUTES * 60 * 1000;
 
-// A class has no fixed duration and the teacher may start it at any time:
-// one never started is given up on 12 h after its scheduled time (the same
-// window the server's auto-end uses, UNSTARTED_EXPIRY_HOURS).
-export const SCHEDULE_EXPIRY_MINUTES = 12 * 60;
+// Allowed late-start grace period after scheduled startsAt:
+// Uses endsAt if within [30m, 120m] after startsAt, capped at 120 minutes.
+export const MIN_LATE_START_GRACE_MINUTES = 30;
+export const MAX_LATE_START_GRACE_MINUTES = 120;
+export const SCHEDULE_EXPIRY_MINUTES = MAX_LATE_START_GRACE_MINUTES;
 export const SCHEDULE_EXPIRY_MS = SCHEDULE_EXPIRY_MINUTES * 60 * 1000;
 
 // Backward-compatibility aliases
@@ -97,7 +98,9 @@ export function getScheduleWindowDates(schedule: ScheduleAccessTarget): {
   const endsAt = new Date(schedule.endsAt);
   const opensAt = new Date(startsAt.getTime() - TEACHER_ENTRY_WINDOW_MS);
   const startOpensAt = new Date(startsAt.getTime() - TEACHER_START_WINDOW_MS);
-  const expiresAt = new Date(startsAt.getTime() + SCHEDULE_EXPIRY_MS);
+  const minGraceMs = startsAt.getTime() + MIN_LATE_START_GRACE_MINUTES * 60 * 1000;
+  const maxGraceMs = startsAt.getTime() + MAX_LATE_START_GRACE_MINUTES * 60 * 1000;
+  const expiresAt = new Date(Math.min(Math.max(endsAt.getTime(), minGraceMs), maxGraceMs));
   return { startsAt, endsAt, opensAt, startOpensAt, expiresAt };
 }
 
@@ -259,12 +262,13 @@ export function canTeacherEnterClass(
     };
   }
 
-  // Any time before the class: the teacher may enter (and start) whenever ready.
+  // Strict T - 15 minutes gate: Teacher cannot enter live classroom/whiteboard before T - 15m
   if (nowMs < opensAt.getTime()) {
     return {
-      allowed: true,
+      allowed: false,
       status: "SCHEDULED",
-      code: "OK",
+      code: "ENTRY_TOO_EARLY",
+      reason: "Classroom and whiteboard entry opens 15 minutes before the scheduled start time.",
       opensAt,
       startOpensAt,
       startsAt,
@@ -272,34 +276,14 @@ export function canTeacherEnterClass(
       isLive: false,
       isCompleted: false,
       isCancelled: false,
-      isWindowOpen: true,
-      secondsUntilWindowOpens: 0,
-      secondsUntilStartOpens: 0,
-      secondsUntilStartsAt,
-    };
-  }
-
-  // Between T-15 and T-5: Teacher entry is enabled, preparing
-  if (nowMs < startOpensAt.getTime()) {
-    return {
-      allowed: true,
-      status: "TEACHER_ENTRY_OPEN",
-      code: "OK",
-      opensAt,
-      startOpensAt,
-      startsAt,
-      endsAt,
-      isLive: false,
-      isCompleted: false,
-      isCancelled: false,
-      isWindowOpen: true,
-      secondsUntilWindowOpens: 0,
+      isWindowOpen: false,
+      secondsUntilWindowOpens,
       secondsUntilStartOpens,
       secondsUntilStartsAt,
     };
   }
 
-  // T-5 and after: Ready to start
+  // Between T-15 and grace end: Teacher entry and start are enabled
   return {
     allowed: true,
     status: "READY",
@@ -331,7 +315,7 @@ export function canTeacherPrepareClass(
   schedule: ScheduleAccessTarget,
   serverNow: Date = new Date()
 ): AccessEvaluation {
-  const { startsAt, endsAt, opensAt, startOpensAt } = getScheduleWindowDates(schedule);
+  const { startsAt, endsAt, opensAt, startOpensAt, expiresAt } = getScheduleWindowDates(schedule);
   const nowMs = serverNow.getTime();
 
   const isCancelled = schedule.status === "CANCELLED";
@@ -339,10 +323,31 @@ export function canTeacherPrepareClass(
     schedule.status === "COMPLETED" ||
     schedule.liveWhiteboardSession?.status === "ENDED" ||
     schedule.liveWhiteboardSession?.livePhase === "ENDED";
+  const isLive = isScheduleGenuinelyLive(schedule);
 
   const secondsUntilWindowOpens = Math.max(0, Math.ceil((opensAt.getTime() - nowMs) / 1000));
   const secondsUntilStartOpens = Math.max(0, Math.ceil((startOpensAt.getTime() - nowMs) / 1000));
   const secondsUntilStartsAt = Math.max(0, Math.ceil((startsAt.getTime() - nowMs) / 1000));
+
+  if (!isLive && !isCompleted && !isCancelled && nowMs > expiresAt.getTime()) {
+    return {
+      allowed: false,
+      status: "CANCELLED",
+      code: "CANCELLED",
+      reason: "This scheduled class has expired and can no longer be prepared or started.",
+      opensAt,
+      startOpensAt,
+      startsAt,
+      endsAt,
+      isLive: false,
+      isCompleted: false,
+      isCancelled: true,
+      isWindowOpen: false,
+      secondsUntilWindowOpens: 0,
+      secondsUntilStartOpens: 0,
+      secondsUntilStartsAt: 0,
+    };
+  }
 
   if (isCancelled) {
     return {
@@ -490,13 +495,13 @@ export function canTeacherStartClass(
     };
   }
 
-  // If 30 minutes have passed since scheduled startsAt and class was never started -> CANCELLED
-  if (!isLive && nowMs >= expiresAt.getTime()) {
+  // If grace period has passed since scheduled startsAt and class was never started -> EXPIRED / CANCELLED
+  if (!isLive && nowMs > expiresAt.getTime()) {
     return {
       allowed: false,
       status: "CANCELLED",
       code: "START_NOT_ALLOWED",
-      reason: "Class window has expired (session was not started within 30 minutes of scheduled time).",
+      reason: "This scheduled class has expired (start window has closed) and can no longer be started.",
       opensAt,
       startOpensAt,
       startsAt,
@@ -511,8 +516,28 @@ export function canTeacherStartClass(
     };
   }
 
-  // Start Class any time — before or after the scheduled time (no start
-  // window, no fixed duration).
+  // Strict T - 15 minutes gate: Start Class is NOT allowed before T - 15 minutes
+  if (nowMs < startOpensAt.getTime()) {
+    return {
+      allowed: false,
+      status: "SCHEDULED",
+      code: "START_TOO_EARLY",
+      reason: "Class can only be started within 15 minutes before the scheduled start time.",
+      opensAt,
+      startOpensAt,
+      startsAt,
+      endsAt,
+      isLive: false,
+      isCompleted: false,
+      isCancelled: false,
+      isWindowOpen: false,
+      secondsUntilWindowOpens,
+      secondsUntilStartOpens,
+      secondsUntilStartsAt,
+    };
+  }
+
+  // T - 15 minutes <= now <= T + grace period: Start Class allowed
   return {
     allowed: true,
     status: "READY",
@@ -527,7 +552,7 @@ export function canTeacherStartClass(
     isWindowOpen: true,
     secondsUntilWindowOpens: 0,
     secondsUntilStartOpens: 0,
-    secondsUntilStartsAt: 0,
+    secondsUntilStartsAt,
   };
 }
 

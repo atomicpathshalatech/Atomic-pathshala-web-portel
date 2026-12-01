@@ -4,8 +4,9 @@ import { prisma } from "@/lib/db";
 import { HorizontalScheduleCalendar, type ScheduleItem, type BatchOption } from "@/components/schedule/HorizontalScheduleCalendar";
 import { reconcileRecordingStatus } from "@/lib/livekit/egress";
 import { publishDueTests } from "@/lib/tests/scheduled-publish";
-import { chaptersOfBatches } from "@/lib/batch/batch-chapters";
+import { chaptersToBatchIds } from "@/lib/batch/batch-chapters";
 import { allowedChapters, isAllowed } from "@/lib/recorded-lectures/viewers";
+import { expireOverdueSchedules } from "@/lib/schedule/orphan-cleanup";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,6 +22,7 @@ export default async function SchedulePage({
 }) {
   const { student } = await requireStudentSession();
   const blockedReason = searchParams?.blocked === "1" ? searchParams?.reason || "That class isn't accessible right now." : null;
+  await expireOverdueSchedules().catch(() => 0);
 
   const [enrollments, doubtBookings] = await Promise.all([
     prisma.batchEnrollment.findMany({
@@ -213,37 +215,40 @@ export default async function SchedulePage({
   await publishDueTests();
   const now = new Date();
   const batchById = new Map(enrollments.map((e) => [e.batch.id, e.batch]));
-  const chapterBatch = await chaptersOfBatches(Array.from(batchById.keys()));
-  const chapterTests = chapterBatch.size
+  const chapterBatchMap = await chaptersToBatchIds(Array.from(batchById.keys()));
+  const chapterTests = chapterBatchMap.size
     ? await prisma.test.findMany({
         where: {
           archived: false,
           batchScheduleId: null,
-          openTime: { not: null, gte: new Date(now.getTime() - 60 * 24 * 3600 * 1000) },
-          chapterId: { in: Array.from(chapterBatch.keys()) },
-          OR: [{ status: { in: ["PUBLISHED", "APPROVED"] } }, { status: "DRAFT", openTime: { gt: now } }],
+          openTime: { not: null, gte: new Date(now.getTime() - 90 * 24 * 3600 * 1000) },
+          chapterId: { in: Array.from(chapterBatchMap.keys()) },
+          OR: [{ status: { in: ["PUBLISHED", "APPROVED"] } }, { status: "DRAFT", openTime: { not: null } }],
         },
         select: { id: true, name: true, openTime: true, durationMin: true, chapterId: true, chapter: { select: { title: true, subject: { select: { title: true } } } } },
         take: 200,
       })
     : [];
-  const chapterTestItems: ScheduleItem[] = chapterTests.map((t) => {
-    const b = batchById.get(chapterBatch.get(t.chapterId!)!)!;
+  const chapterTestItems: ScheduleItem[] = chapterTests.flatMap((t) => {
+    const batchIdsForChapter = chapterBatchMap.get(t.chapterId!) ?? [];
     const startsAt = t.openTime!;
     const endsAt = new Date(startsAt.getTime() + (t.durationMin || 60) * 60_000);
-    return {
-      id: `chapter-test-${t.id}`,
-      title: t.name,
-      subject: t.chapter?.subject.title ?? null,
-      type: "TEST",
-      status: endsAt < now ? "COMPLETED" : startsAt <= now ? "LIVE" : "SCHEDULED",
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt.toISOString(),
-      batchId: b.id,
-      batch: { id: b.id, name: b.name, code: b.code },
-      teacher: null,
-      testId: t.id,
-    };
+    return batchIdsForChapter
+      .map((bid) => batchById.get(bid))
+      .filter((b): b is NonNullable<typeof b> => Boolean(b))
+      .map((b) => ({
+        id: `chapter-test-${t.id}-${b.id}`,
+        title: t.name,
+        subject: t.chapter?.subject.title ?? null,
+        type: "TEST",
+        status: endsAt < now ? "COMPLETED" : startsAt <= now ? "LIVE" : "SCHEDULED",
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        batchId: b.id,
+        batch: { id: b.id, name: b.name, code: b.code },
+        teacher: null,
+        testId: t.id,
+      }));
   });
 
   // Test Series tests linked to the student's enrolled batches via BatchTestSeries
@@ -252,17 +257,22 @@ export default async function SchedulePage({
     select: { batchId: true, testSeriesId: true },
   });
 
-  const testSeriesBatchMap = new Map<string, string>();
+  const testSeriesBatchMap = new Map<string, string[]>();
   batchTestSeriesLinks.forEach((l) => {
-    testSeriesBatchMap.set(l.testSeriesId, l.batchId);
+    const list = testSeriesBatchMap.get(l.testSeriesId) ?? [];
+    if (!list.includes(l.batchId)) {
+      list.push(l.batchId);
+      testSeriesBatchMap.set(l.testSeriesId, list);
+    }
   });
 
   const testSeriesTests = batchTestSeriesLinks.length
     ? await prisma.test.findMany({
         where: {
           archived: false,
+          batchScheduleId: null,
           testSeriesId: { in: batchTestSeriesLinks.map((l) => l.testSeriesId) },
-          openTime: { not: null, gte: new Date(now.getTime() - 60 * 24 * 3600 * 1000) },
+          openTime: { not: null, gte: new Date(now.getTime() - 90 * 24 * 3600 * 1000) },
           OR: [
             { status: { in: ["PUBLISHED", "APPROVED"] } },
             { status: "DRAFT", openTime: { not: null } },
@@ -282,24 +292,26 @@ export default async function SchedulePage({
       })
     : [];
 
-  const testSeriesTestItems: ScheduleItem[] = testSeriesTests.map((t) => {
-    const batchId = testSeriesBatchMap.get(t.testSeriesId!) || Array.from(batchById.keys())[0]!;
-    const b = batchById.get(batchId)!;
+  const testSeriesTestItems: ScheduleItem[] = testSeriesTests.flatMap((t) => {
+    const bids = testSeriesBatchMap.get(t.testSeriesId!) ?? [];
     const startsAt = t.openTime!;
     const endsAt = new Date(startsAt.getTime() + (t.durationMin || 180) * 60_000);
-    return {
-      id: `test-series-test-${t.id}`,
-      title: t.name,
-      subject: t.testSeries?.name || t.examType || "NEET Mock Test",
-      type: "TEST",
-      status: endsAt < now ? "COMPLETED" : startsAt <= now ? "LIVE" : "SCHEDULED",
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt.toISOString(),
-      batchId: b.id,
-      batch: { id: b.id, name: b.name, code: b.code },
-      teacher: null,
-      testId: t.id,
-    };
+    return bids
+      .map((bid) => batchById.get(bid))
+      .filter((b): b is NonNullable<typeof b> => Boolean(b))
+      .map((b) => ({
+        id: `test-series-test-${t.id}-${b.id}`,
+        title: t.name,
+        subject: t.testSeries?.name || t.examType || "NEET Mock Test",
+        type: "TEST",
+        status: endsAt < now ? "COMPLETED" : startsAt <= now ? "LIVE" : "SCHEDULED",
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        batchId: b.id,
+        batch: { id: b.id, name: b.name, code: b.code },
+        teacher: null,
+        testId: t.id,
+      }));
   });
 
   const allTestItems = [...chapterTestItems, ...testSeriesTestItems];
