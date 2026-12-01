@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { MoreVertical, Edit2, FileText, Trash2, Video, Calendar, Clock, Timer, Check, Sparkles } from "lucide-react";
 import { formatISTDate, formatISTTime, computeISTScheduleDates } from "@/lib/date-utils";
+import { canTeacherStartClass } from "@/lib/schedule/access-rules";
 import { UnifiedStartClassModal } from "./UnifiedStartClassModal";
 
 export interface LectureItem {
@@ -377,16 +378,56 @@ export function ChapterLecturesTab({
 
                 {/* Right: Single "Start Class" Button + 3-Dot Options Menu */}
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  {/* Single Primary Action: Start Class */}
-                  <button
-                    type="button"
-                    onClick={() => setStartClassTarget(l)}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
-                    title="Enter live classroom"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Start Class</span>
-                  </button>
+                  {(() => {
+                    let teacherEval = null;
+                    if (l.scheduledDate) {
+                      const { startsAt, endsAt } = computeISTScheduleDates(
+                        new Date(l.scheduledDate),
+                        l.startTime || "10:00",
+                        l.durationMin || 60
+                      );
+                      teacherEval = canTeacherStartClass(
+                        {
+                          id: l.scheduleId || l.id,
+                          startsAt,
+                          endsAt,
+                          status: l.status,
+                          type: "LIVE_CLASS",
+                        },
+                        new Date()
+                      );
+                    }
+                    if (l.status === "COMPLETED") {
+                      return <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 text-xs font-bold">Completed</span>;
+                    }
+                    if (l.status === "CANCELLED" || teacherEval?.isCancelled) {
+                      return <span className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-bold">Expired / Cancelled</span>;
+                    }
+                    if (teacherEval && !teacherEval.allowed) {
+                      return (
+                        <button
+                          type="button"
+                          disabled
+                          title={teacherEval.reason}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-semibold cursor-not-allowed"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Start from {formatISTTime(teacherEval.opensAt)}</span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setStartClassTarget(l)}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
+                        title="Enter live classroom"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        <span>{l.status === "LIVE" ? "Resume Class" : "Start Class"}</span>
+                      </button>
+                    );
+                  })()}
 
                   {/* 3-Dot Menu Dropdown */}
                   {canEdit && (

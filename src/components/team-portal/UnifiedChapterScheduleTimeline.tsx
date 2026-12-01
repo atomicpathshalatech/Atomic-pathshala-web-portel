@@ -33,6 +33,7 @@ import { DppItem } from "./ChapterDppsTab";
 import { TestItem } from "./ChapterTestsTab";
 import { ChapterReviewHistoryTimeline, ReviewHistoryItem } from "./ChapterReviewHistoryTimeline";
 import { formatISTDate, formatISTTime, computeISTScheduleDates } from "@/lib/date-utils";
+import { canTeacherStartClass } from "@/lib/schedule/access-rules";
 import { uploadFileToR2 } from "@/lib/storage/upload-client";
 
 const NOTES_MAX_BYTES = 50 * 1024 * 1024;
@@ -107,6 +108,12 @@ export function UnifiedChapterScheduleTimeline({
   const [tests, setTests] = useState<TestItem[]>(initialTests);
   const [activeFilter, setActiveFilter] = useState<TimelineFilter>("ALL");
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+  const [clientNow, setClientNow] = useState<Date>(() => new Date());
+
+  React.useEffect(() => {
+    const timer = setInterval(() => setClientNow(new Date()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Modals state
   const [startClassTarget, setStartClassTarget] = useState<LectureItem | null>(null);
@@ -1047,24 +1054,75 @@ export function UnifiedChapterScheduleTimeline({
                   {/* Context-Sensitive Primary Buttons */}
                   {item.type === "LECTURE" && item.lectureData && (
                     <>
-                      {/* Same state as the class in My Schedule */}
-                      {item.lectureData.status === "COMPLETED" && (
-                        <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">Completed</span>
-                      )}
-                      {item.lectureData.status === "CANCELLED" && (
-                        <span className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-bold">Cancelled</span>
-                      )}
-                      {item.lectureData.status !== "COMPLETED" && item.lectureData.status !== "RECORDED" && item.lectureData.status !== "CANCELLED" && (
-                        <button
-                          type="button"
-                          onClick={() => setStartClassTarget(item.lectureData!)}
-                          title={item.lectureData.timetableOnly ? "Class from the batch timetable" : undefined}
-                          className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-blue-500/20 transition cursor-pointer"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-white" />
-                          <span>Start Class</span>
-                        </button>
-                      )}
+                      {/* Same state & T-15 to T+Grace window as My Schedule */}
+                      {(() => {
+                        const lec = item.lectureData!;
+                        if (lec.status === "COMPLETED") {
+                          return (
+                            <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">
+                              Completed
+                            </span>
+                          );
+                        }
+                        if (lec.status === "RECORDED") return null;
+
+                        let teacherEval = null;
+                        if (lec.scheduledDate) {
+                          const { startsAt, endsAt } = computeISTScheduleDates(
+                            new Date(lec.scheduledDate),
+                            lec.startTime || "10:00",
+                            lec.durationMin || 60
+                          );
+                          teacherEval = canTeacherStartClass(
+                            {
+                              id: lec.scheduleId || lec.id,
+                              startsAt,
+                              endsAt,
+                              status: lec.status,
+                              type: "LIVE_CLASS",
+                            },
+                            clientNow
+                          );
+                        }
+
+                        if (lec.status === "CANCELLED" || teacherEval?.isCancelled) {
+                          return (
+                            <span className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-bold">
+                              {lec.status === "CANCELLED" ? "Cancelled" : "Expired / Missed"}
+                            </span>
+                          );
+                        }
+
+                        if (teacherEval && !teacherEval.allowed) {
+                          return (
+                            <button
+                              type="button"
+                              disabled
+                              title={teacherEval.reason || `Class start opens 15 minutes before scheduled time`}
+                              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-semibold flex items-center gap-1.5 cursor-not-allowed"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Start from {formatISTTime(teacherEval.opensAt)}</span>
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setStartClassTarget(lec)}
+                            title={lec.timetableOnly ? "Class from the batch timetable" : undefined}
+                            className={`px-3.5 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer ${
+                              lec.status === "LIVE"
+                                ? "bg-rose-600 hover:bg-rose-500 shadow-rose-500/20"
+                                : "bg-blue-600 hover:bg-blue-500 shadow-blue-500/20"
+                            }`}
+                          >
+                            <Play className="w-3.5 h-3.5 fill-white" />
+                            <span>{lec.status === "LIVE" ? "Resume Class" : "Start Class"}</span>
+                          </button>
+                        );
+                      })()}
 
                       {item.lectureData.slidesUrl ? (
                         <a
