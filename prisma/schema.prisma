@@ -75,6 +75,7 @@ model User {
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
   lastLoginAt            DateTime?
+  lastActiveAt           DateTime?
   allowedDeviceTypes     String[]       @default(["DESKTOP", "TABLET", "MOBILE"])
   maxActiveDevices       Int            @default(3)
   auditLogs              AuditLog[]
@@ -2585,6 +2586,9 @@ model Chapter {
   medium    Medium    @default(ENGLISH)
   status    ChapterStatus @default(DRAFT)
   order     Int       @default(0)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedById String?
   createdById String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2601,6 +2605,7 @@ model Chapter {
   @@index([subjectId])
   @@index([subjectId, title])
   @@index([status])
+  @@index([isDeleted])
   @@map("chapters")
 }
 
@@ -4160,6 +4165,9 @@ model Lecture {
   durationMin      Int?          @default(60)
   status           LectureStatus @default(DRAFT)
   teacherId        String
+  isDeleted        Boolean       @default(false)
+  deletedAt        DateTime?
+  deletedById      String?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -4177,6 +4185,7 @@ model Lecture {
 
   @@index([chapterId])
   @@index([status])
+  @@index([isDeleted])
   @@map("lectures")
 }
 // ----------------------------------------------------------------------------
@@ -10902,5 +10911,76 @@ model ContentRefinementVersion {
   @@index([projectId, versionNumber])
   @@map("content_refinement_versions")
 }
+
+// ==========================================================================
+// CENTRALIZED LOGIN, SESSION HEARTBEAT & ACTIVITY TRACKING
+// ==========================================================================
+
+model LoginEvent {
+  id              String    @id @default(cuid())
+  userId          String?
+  identifier      String?
+  role            String?
+  loginAt         DateTime  @default(now())
+  logoutAt        DateTime?
+  sessionId       String?
+  deviceType      String?
+  browser         String?
+  operatingSystem String?
+  ipAddress       String?
+  loginStatus     String    @default("SUCCESS") // SUCCESS | FAILED | BLOCKED
+  failureReason   String?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId, loginAt])
+  @@index([loginAt])
+  @@index([loginStatus, loginAt])
+  @@index([sessionId])
+  @@map("login_events")
+}
+
+model UserSession {
+  id               String    @id @default(cuid())
+  userId           String
+  sessionTokenHash String?
+  deviceSessionId  String?
+  role             String?
+  startedAt        DateTime  @default(now())
+  lastHeartbeatAt  DateTime  @default(now())
+  endedAt          DateTime?
+  lastActiveAt     DateTime  @default(now())
+  activeSeconds    Int       @default(0)
+  currentModule    String?
+  deviceInfo       Json?
+  status           String    @default("ACTIVE") // ACTIVE | IDLE | EXPIRED | LOGGED_OUT
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, status])
+  @@index([status, lastHeartbeatAt])
+  @@index([startedAt])
+  @@index([deviceSessionId])
+  @@map("user_sessions")
+}
+
+model UserActivityEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  sessionId  String?
+  eventType  String   // LOGIN | LOGOUT | PAGE_VIEW | LECTURE_WATCH | QUESTION_ATTEMPT | TEST_SUBMIT | DOUBT_ASKED | ATOMIC_GURU | CLASS_START | CLASS_END | CHAPTER_DELETE | TASK_COMPLETE
+  module     String
+  action     String
+  entityType String?
+  entityId   String?
+  durationSec Int?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([sessionId])
+  @@index([eventType, createdAt])
+  @@index([module, createdAt])
+  @@map("user_activity_events")
+}
+
 
 

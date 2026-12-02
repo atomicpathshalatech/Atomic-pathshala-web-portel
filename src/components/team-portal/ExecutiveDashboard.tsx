@@ -23,17 +23,20 @@ import {
   BarChart2,
 } from "lucide-react";
 import type { ExecutiveDashboardData } from "@/lib/dashboard/executive-analytics";
+import { AdminActiveNowWidget } from "@/components/team-portal/AdminActiveNowWidget";
 
 interface ExecutiveDashboardProps {
   data: ExecutiveDashboardData;
   userName: string;
   userRoleLabel: string;
+  isAdmin?: boolean;
 }
 
 export function ExecutiveDashboard({
   data,
   userName,
   userRoleLabel,
+  isAdmin = false,
 }: ExecutiveDashboardProps) {
   const { kpis, growth, batches, tests, criticalAlerts, todaySchedule, recentActivities, systemHealth } = data;
 
@@ -76,7 +79,14 @@ export function ExecutiveDashboard({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
           >
             <BarChart2 className="w-3.5 h-3.5 text-slate-500" />
-            Full Analytics
+            Analytics
+          </Link>
+          <Link
+            href="/team/performance"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
+            Performance Board
           </Link>
           <Link
             href="/team/tests/new"
@@ -88,7 +98,10 @@ export function ExecutiveDashboard({
         </div>
       </div>
 
-      {/* 2. Critical Alerts Bar */}
+      {/* 2. Admin-Only Real-Time Active Now & Logged In Today Tab */}
+      {isAdmin && <AdminActiveNowWidget />}
+
+      {/* 3. Critical Alerts Bar */}
       {criticalAlerts.length > 0 && (
         <div className="space-y-2">
           {criticalAlerts.map((alert) => (
@@ -159,14 +172,14 @@ export function ExecutiveDashboard({
       {/* 4. Analytics & Operational Trends */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Enrollment Velocity */}
-        <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-3">
+        <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
             <div>
               <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <TrendingUp className="w-4 h-4 text-blue-600" />
                 Student Enrollment Velocity
               </h2>
-              <p className="text-[11px] text-slate-400">New student registration count over the last 6 months</p>
+              <p className="text-[11px] text-slate-500">New student registration count over the last 6 months</p>
             </div>
             <Link href="/team/students" className="text-xs font-semibold text-blue-600 hover:underline">
               View Directory
@@ -178,14 +191,14 @@ export function ExecutiveDashboard({
               const heightPercent = Math.max(12, Math.round((m.count / maxEnroll) * 100));
               return (
                 <div key={m.month} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-                  <span className="text-[10px] font-semibold text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="text-[10px] font-bold text-slate-600 tabular-nums">
                     {m.count}
                   </span>
                   <div
                     style={{ height: `${heightPercent}%` }}
                     className="w-full max-w-[28px] rounded-t bg-blue-600 hover:bg-blue-700 transition-colors"
                   />
-                  <span className="text-[10px] font-semibold text-slate-500 uppercase">
+                  <span className="text-[10px] font-semibold text-slate-600 uppercase">
                     {m.month}
                   </span>
                 </div>
@@ -195,14 +208,14 @@ export function ExecutiveDashboard({
         </div>
 
         {/* Active Batches */}
-        <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-3">
+        <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
             <div>
               <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-slate-600" />
                 Active Cohorts &amp; Batches
               </h2>
-              <p className="text-[11px] text-slate-400">Ongoing academic batches and student enrollment counts</p>
+              <p className="text-[11px] text-slate-500">Ongoing academic batches and student enrollment counts</p>
             </div>
             <Link href="/team/batches" className="text-xs font-semibold text-blue-600 hover:underline">
               Manage Batches

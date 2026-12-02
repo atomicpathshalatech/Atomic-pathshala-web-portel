@@ -8,6 +8,7 @@ import { CapacitorProvider } from "@/components/providers/CapacitorProvider";
 import { PwaProvider } from "@/components/pwa/PwaProvider";
 import { DisableZoomProvider } from "@/components/providers/DisableZoomProvider";
 import { ActivityTelemetryProvider } from "@/components/providers/ActivityTelemetryProvider";
+import { ActivityHeartbeatProvider } from "@/components/providers/ActivityHeartbeatProvider";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -135,6 +136,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthSessionProvider>
           <CapacitorProvider>
             <Suspense fallback={null}>
+              <ActivityHeartbeatProvider />
               <ActivityTelemetryProvider>
                 {children}
               </ActivityTelemetryProvider>

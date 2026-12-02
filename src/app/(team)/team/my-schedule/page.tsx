@@ -43,16 +43,18 @@ export default async function TeacherMySchedulePage({
     );
   }
 
-  // Expire any overdue unstarted live classes so old classes never appear startable.
-  const { expireOverdueSchedules } = await import("@/lib/schedule/orphan-cleanup");
-  await expireOverdueSchedules().catch(() => 0);
+  // Clean up any legacy orphaned/expired schedules (e.g., deleted chapters like GOC 2).
+  const { cleanupLegacyOrphanedSchedules } = await import("@/lib/academic/deletion-service");
+  const { NON_ORPHAN_SCHEDULE_WHERE } = await import("@/lib/schedule/orphan-cleanup");
+  await cleanupLegacyOrphanedSchedules().catch(() => ({ deletedOrphans: 0, expiredCount: 0 }));
 
   // Fetch all schedules for this teacher without filtering out past dates.
   // `isTest` rows (Whiteboard Test Lab) are never real classes — hidden here.
   const [rawSchedules, doubtBookings] = await Promise.all([
     prisma.batchSchedule.findMany({
       where: {
-        isTest: false,
+        isTest: false, ...NON_ORPHAN_SCHEDULE_WHERE,
+        NOT: [{ chapter: { isDeleted: true } }, { lecture: { isDeleted: true } }],
         OR: [
           { teacherId: teacher.id },
           { batch: { teachers: { some: { teacherId: teacher.id } } } },

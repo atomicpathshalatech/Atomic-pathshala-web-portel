@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
+import { getISTDayBounds, getDateRangeBounds } from "@/lib/analytics/ist-dates";
+import { getActiveNowOverview, type ActiveNowOverviewData } from "@/lib/analytics/session-tracking";
 
 export interface ExecutiveDashboardData {
+  activeNow: ActiveNowOverviewData;
   kpis: {
     totalStudents: number;
     activeStudents: number;
@@ -69,9 +72,8 @@ export interface ExecutiveDashboardData {
 export async function getExecutiveDashboardData(): Promise<ExecutiveDashboardData> {
   const startTime = Date.now();
   const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+  const { start: todayStart, end: todayEnd } = getISTDayBounds(now);
+  const { from: startOfMonth } = getDateRangeBounds("this_month");
 
   // Six months window for trends
   const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
@@ -155,9 +157,15 @@ export async function getExecutiveDashboardData(): Promise<ExecutiveDashboardDat
       },
     }),
 
-    // Today's schedule
+    // Today's schedule (exclude soft-deleted chapters/lectures)
     prisma.batchSchedule.findMany({
-      where: { startsAt: { gte: todayStart, lte: todayEnd } },
+      where: {
+        startsAt: { gte: todayStart, lte: todayEnd },
+        NOT: [
+          { chapter: { isDeleted: true } },
+          { lecture: { isDeleted: true } },
+        ],
+      },
       take: 8,
       orderBy: { startsAt: "asc" },
       include: {
@@ -257,7 +265,10 @@ export async function getExecutiveDashboardData(): Promise<ExecutiveDashboardDat
     });
   }
 
+  const activeNow = await getActiveNowOverview();
+
   return {
+    activeNow,
     kpis: {
       totalStudents,
       activeStudents,
@@ -311,7 +322,7 @@ export async function getExecutiveDashboardData(): Promise<ExecutiveDashboardDat
       dbLatencyMs,
       serverUptimeSeconds: Math.floor(process.uptime()),
       objectStorageStatus: "CONNECTED",
-      activeSessions: activeSessionsCount,
+      activeSessions: activeNow.activeNow || activeSessionsCount,
     },
   };
 }

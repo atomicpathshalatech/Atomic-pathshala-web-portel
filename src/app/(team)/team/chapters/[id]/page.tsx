@@ -47,7 +47,7 @@ export default async function ChapterDetailPage({ params }: { params: { id: stri
       subject: { include: { course: true } },
     },
   });
-  if (!chapter) notFound();
+  if (!chapter || chapter.isDeleted) notFound();
 
   // Tests whose set time has come are published before the list is shown.
   await publishDueTests({ chapterId: chapter.id });
@@ -58,7 +58,7 @@ export default async function ChapterDetailPage({ params }: { params: { id: stri
       include: { role: true },
     }),
     prisma.lecture.findMany({
-      where: { chapterId: chapter.id, ...recordedLectures },
+      where: { chapterId: chapter.id, isDeleted: false, ...recordedLectures },
       include: { teacher: { include: { user: { select: { name: true, photoUrl: true, email: true } } } } },
       orderBy: { order: "asc" },
     }),

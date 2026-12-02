@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
     const { getChapterScope, chapterListWhere } = await import("@/lib/chapters/access");
     const scopeWhere = chapterListWhere(await getChapterScope(session!.user.id));
     const where: Prisma.ChapterWhereInput = {
+      isDeleted: false,
+      deletedAt: null,
       AND: [scopeWhere],
       ...(subjectId ? { subjectId } : {}),
       ...(courseId ? { subject: { courseId } } : {}),

@@ -42,6 +42,7 @@ export async function POST(
     // Check if masterChapter maps to a real DB Chapter
     const dbChapter = await prisma.chapter.findFirst({
       where: {
+        isDeleted: false,
         OR: [
           { id: masterChapter.id },
           { chapterId: masterChapter.chapterCode },

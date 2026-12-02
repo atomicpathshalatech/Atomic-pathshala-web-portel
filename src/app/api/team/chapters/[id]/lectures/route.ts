@@ -24,7 +24,7 @@ export async function GET(
     await assertChapterAccess(session?.user?.id ?? "", params.id, "read");
 
     const lectures = await prisma.lecture.findMany({
-      where: { chapterId: params.id, ...(await teamRecordedLectureFilter(session.user.id)) },
+      where: { chapterId: params.id, isDeleted: false, ...(await teamRecordedLectureFilter(session.user.id)) },
       include: {
         teacher: { include: { user: { select: { name: true, email: true } } } },
       },
@@ -51,7 +51,7 @@ export async function POST(
       where: { id: params.id },
       include: { subject: true },
     });
-    if (!chapter) return apiError("Chapter not found", 404);
+    if (!chapter || chapter.isDeleted) return apiError("Chapter not found or has been deleted", 404);
 
     const body = await request.json();
     const {

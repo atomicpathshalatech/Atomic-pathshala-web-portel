@@ -42,7 +42,8 @@ async function completeSignIn(
   credentials: Record<string, string | undefined>,
   req: { headers?: unknown } | undefined
 ) {
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  const now = new Date();
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: now, lastActiveAt: now } });
 
   const headerMeta = extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>);
   const meta: RequestDeviceMeta = {
@@ -63,6 +64,17 @@ async function completeSignIn(
   }
 
   const deviceSessionId = await createDeviceSession(user.id, meta, replaceSessionId);
+  try {
+    const { recordSuccessfulLogin } = await import("@/lib/analytics/session-tracking");
+    await recordSuccessfulLogin({
+      userId: user.id,
+      role: user.role?.name ?? null,
+      deviceSessionId,
+      meta,
+    });
+  } catch (err) {
+    console.error("[record_successful_login_error]", err);
+  }
   return {
     id: user.id,
     email: user.email,
@@ -113,9 +125,26 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
         const user = await findSignInUser(credentials.email);
-        if (!user) return null;
+        if (!user) {
+          const { recordFailedLogin } = await import("@/lib/analytics/session-tracking");
+          await recordFailedLogin({
+            identifier: credentials.email,
+            reason: "USER_NOT_FOUND_OR_INACTIVE",
+            meta: extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>),
+          });
+          return null;
+        }
         const isValid = await bcrypt.compare(credentials.password, user.passwordHash);
-        if (!isValid) return null;
+        if (!isValid) {
+          const { recordFailedLogin } = await import("@/lib/analytics/session-tracking");
+          await recordFailedLogin({
+            userId: user.id,
+            identifier: credentials.email,
+            reason: "INVALID_PASSWORD",
+            meta: extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>),
+          });
+          return null;
+        }
         return completeSignIn(user, credentials, req);
       },
     }),

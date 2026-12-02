@@ -6,7 +6,8 @@ import { reconcileRecordingStatus } from "@/lib/livekit/egress";
 import { publishDueTests } from "@/lib/tests/scheduled-publish";
 import { chaptersToBatchIds } from "@/lib/batch/batch-chapters";
 import { allowedChapters, isAllowed } from "@/lib/recorded-lectures/viewers";
-import { expireOverdueSchedules } from "@/lib/schedule/orphan-cleanup";
+import { cleanupLegacyOrphanedSchedules } from "@/lib/academic/deletion-service";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -22,7 +23,7 @@ export default async function SchedulePage({
 }) {
   const { student } = await requireStudentSession();
   const blockedReason = searchParams?.blocked === "1" ? searchParams?.reason || "That class isn't accessible right now." : null;
-  await expireOverdueSchedules().catch(() => 0);
+  await cleanupLegacyOrphanedSchedules().catch(() => ({ deletedOrphans: 0, expiredCount: 0 }));
 
   const [enrollments, doubtBookings] = await Promise.all([
     prisma.batchEnrollment.findMany({
@@ -31,6 +32,7 @@ export default async function SchedulePage({
         batch: {
           include: {
             schedules: {
+              where: NON_ORPHAN_SCHEDULE_WHERE,
               orderBy: { startsAt: "asc" },
               include: {
                 batch: true,

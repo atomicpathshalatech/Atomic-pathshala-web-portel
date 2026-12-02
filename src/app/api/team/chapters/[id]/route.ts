@@ -20,12 +20,12 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
       where: { id: params.id },
       include: {
         subject: { include: { course: true } },
-        lectures: { where: recordedLectures, orderBy: { order: "asc" }, include: { teacher: { include: { user: { select: { name: true } } } } } },
+        lectures: { where: { isDeleted: false, deletedAt: null, ...recordedLectures }, orderBy: { order: "asc" }, include: { teacher: { include: { user: { select: { name: true } } } } } },
         dpps: { orderBy: { level: "asc" } },
         tests: { orderBy: { createdAt: "desc" } },
       },
     });
-    if (!chapter) return apiError("Chapter not found", 404);
+    if (!chapter || chapter.isDeleted || chapter.deletedAt) return apiError("Chapter not found", 404);
 
     return apiSuccess({ chapter });
   } catch (error) {
@@ -41,7 +41,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     await assertChapterAccess(session?.user?.id ?? "", params.id, "write");
 
     const existing = await prisma.chapter.findUnique({ where: { id: params.id } });
-    if (!existing) return apiError("Chapter not found", 404);
+    if (!existing || existing.isDeleted) return apiError("Chapter not found", 404);
 
     const data = chapterSchema.partial().parse(await request.json());
 
@@ -105,73 +105,19 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
 
     const force = request.nextUrl.searchParams.get("force") === "1";
 
-    const existing = await prisma.chapter.findUnique({
-      where: { id: params.id },
-      include: { _count: { select: { lectures: true, dpps: true, tests: true } } },
-    });
-    if (!existing) return apiError("Chapter not found", 404);
-
-    if (!force) {
-      const NON_DELETABLE_STATUSES = ["PUBLISHED", "SUBMITTED", "UNDER_REVIEW", "APPROVED"];
-      if (NON_DELETABLE_STATUSES.includes(existing.status)) {
-        return apiError(
-          `Cannot delete a chapter that is ${existing.status.replace(/_/g, " ").toLowerCase()}. Move it back to DRAFT/ARCHIVED first.`,
-          409
-        );
-      }
-      if (existing._count.lectures > 0 || existing._count.dpps > 0 || existing._count.tests > 0) {
-        return apiError("Remove this chapter's lectures, DPPs, and tests before deleting it.", 409);
-      }
+    const { softDeleteChapter } = await import("@/lib/academic/deletion-service");
+    const result = await softDeleteChapter(params.id, session.user.id, { force });
+    if (!result.ok) {
+      return apiError(result.error || "Failed to delete chapter", result.status || 400);
     }
-
-    const cleanup = await prisma.$transaction(async (tx) => {
-      const res = await (await import("@/lib/schedule/orphan-cleanup")).cleanupSchedulesForChapter(params.id, {
-        force,
-        tx,
-      });
-      if (res.liveConflictTitle) {
-        return res;
-      }
-      await tx.chapter.delete({ where: { id: params.id } });
-      return res;
-    });
-
-    if (cleanup.liveConflictTitle) {
-      return apiError(
-        `"${cleanup.liveConflictTitle}" is live right now — end the class before deleting the chapter.`,
-        409
-      );
-    }
-
-    // Forced deletions bypass the workflow rails, so they are recorded with
-    // what was detached - otherwise a published chapter disappearing mid-term
-    // leaves no trace of who did it or what came loose.
-    await prisma.auditLog
-      .create({
-        data: {
-          userId: session.user.id,
-          action: force ? "CHAPTER_FORCE_DELETED" : "CHAPTER_DELETED",
-          entityType: "Chapter",
-          entityId: params.id,
-          metadata: {
-            title: existing.title,
-            status: existing.status,
-            detachedLectures: existing._count.lectures,
-            detachedDpps: existing._count.dpps,
-            detachedTests: existing._count.tests,
-          },
-        },
-      })
-      .catch((err) => console.error("[chapter_delete_audit_error]", err));
 
     return apiSuccess({
       deleted: true,
+      softDeleted: true,
       forced: force,
-      detached: {
-        lectures: existing._count.lectures,
-        dpps: existing._count.dpps,
-        tests: existing._count.tests,
-      },
+      lecturesArchived: result.lecturesArchived,
+      schedulesDeleted: result.schedulesDeleted,
+      schedulesCancelled: result.schedulesCancelled,
     });
   } catch (error) {
     return handleApiError(error);

@@ -8,6 +8,7 @@ import { CalendarWidget } from "@/components/team-portal/CalendarWidget";
 import { TeacherCommandCenter } from "@/components/team-portal/TeacherCommandCenter";
 import { getTeacherCommandCenterData } from "@/lib/teacher-dashboard/analytics";
 import { NOT_RECORDED_SLOT } from "@/lib/recorded-lectures/visibility";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 import { getExecutiveDashboardData } from "@/lib/dashboard/executive-analytics";
 import { ExecutiveDashboard } from "@/components/team-portal/ExecutiveDashboard";
 
@@ -53,8 +54,9 @@ export default async function TeamHomePage() {
         prisma.batchSchedule.findMany({
           where: {
             startsAt: { gte: now, lte: horizon },
+            NOT: [{ chapter: { isDeleted: true } }, { lecture: { isDeleted: true } }],
             OR: [{ teacherId: teacherProfile.id }, { batch: { teachers: { some: { teacherId: teacherProfile.id } } } }],
-            AND: [superAdmin ? {} : NOT_RECORDED_SLOT],
+            AND: [superAdmin ? {} : NOT_RECORDED_SLOT, NON_ORPHAN_SCHEDULE_WHERE],
           },
           include: { batch: { select: { name: true } } },
           orderBy: { startsAt: "asc" },
@@ -108,6 +110,7 @@ export default async function TeamHomePage() {
           data={executiveData}
           userName={user.name}
           userRoleLabel={user.role?.label || "Super Admin"}
+          isAdmin={superAdmin || user.role?.name === "ADMIN" || user.role?.name === "FOUNDER"}
         />
       )}
 
@@ -184,6 +187,42 @@ export default async function TeamHomePage() {
               )}
             </div>
           </aside>
+        </div>
+      )}
+      {/* 4. Non-Executive, Non-Teacher Staff Home */}
+      {!executiveData && !teacherProfile && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Welcome back, {user.name}</h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Role: <span className="font-semibold text-slate-700">{user.role?.label || user.role?.name || "Team Member"}</span>
+              </p>
+            </div>
+            <Link
+              href="/team/profile"
+              className="px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+            >
+              My Profile
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: "Chapters", href: "/team/chapters", icon: "menu_book" },
+              { label: "Question Bank", href: "/team/questions", icon: "quiz" },
+              { label: "Batches", href: "/team/batches", icon: "layers" },
+              { label: "Doubts Desk", href: "/team/doubts", icon: "help" },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition flex items-center gap-2.5 text-xs font-bold text-slate-800"
+              >
+                <span className="material-symbols-outlined text-blue-600 text-lg">{item.icon}</span>
+                <span>{item.label}</span>
+              </Link>
+            ))}
+          </div>
         </div>
       )}
     </div>

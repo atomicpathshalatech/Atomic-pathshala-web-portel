@@ -36,7 +36,7 @@ export default async function ChaptersListPage({
   // they teach); Super Admin / "manage all chapters" sees every chapter.
   const scope = await getChapterScope(session.user.id);
   const chapters = await prisma.chapter.findMany({
-    where: chapterListWhere(scope),
+    where: { AND: [chapterListWhere(scope), { isDeleted: false }] },
     select: {
       id: true,
       chapterId: true,
@@ -45,7 +45,7 @@ export default async function ChaptersListPage({
       status: true,
       updatedAt: true,
       subject: { select: { id: true, title: true, course: { select: { id: true, title: true } } } },
-      _count: { select: { lectures: true, dpps: true, tests: true } },
+      _count: { select: { lectures: { where: { isDeleted: false } }, dpps: true, tests: true } },
       lectures: {
         where: recordedLectures,
         orderBy: { order: "asc" },
