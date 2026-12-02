@@ -164,9 +164,71 @@ export function repairLostLatexBackslashes(input: string): string {
   });
 }
 
+/**
+ * Isolates Devanagari (Hindi) text from LaTeX math delimiters ($...$ / $$...$$).
+ * - If a math block contains ONLY Devanagari/punctuation with no real math commands,
+ *   the $ delimiters are stripped completely.
+ * - If a math block mixes math + Devanagari words, Devanagari runs are split outside
+ *   $...$ so KaTeX renders only the math and Noto Sans Devanagari renders the Hindi.
+ */
+export function isolateDevanagariFromMath(input: string): string {
+  if (!input || !/[\u0900-\u097F]/.test(input)) return input;
+  const DEVANAGARI_RUN = /([\u0900-\u097F][\u0900-\u097F\s।,.;:?!\-–—()]*[\u0900-\u097F।?!]|[\u0900-\u097F])/g;
+  const HAS_REAL_MATH = /(\\[a-zA-Z]+|[\^_{}=+\-*/<>]|[0-9]|\b[a-zA-Z]\b)/;
+
+  return input.replace(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g, (whole) => {
+    if (!/[\u0900-\u097F]/.test(whole)) return whole;
+    const isDisplay = whole.startsWith("$$");
+    const delim = isDisplay ? "$$" : "$";
+    const inner = whole.slice(delim.length, whole.length - delim.length).trim();
+
+    // Remove \text{...} wrapper around pure Devanagari if present inside math
+    const unwrapped = inner.replace(/\\text(?:bf|rm)?\{([^{}]*[\u0900-\u097F][^{}]*)\}/g, "$1");
+
+    // If there is no real math at all, strip math delimiters completely
+    if (!HAS_REAL_MATH.test(unwrapped.replace(/[\u0900-\u097F।,.;:?!\-–—()]/g, ""))) {
+      return unwrapped;
+    }
+
+    // Split mixed math + Devanagari into clean segments
+    const parts = unwrapped.split(DEVANAGARI_RUN).filter((p) => p !== "");
+    return parts
+      .map((part) => {
+        if (/[\u0900-\u097F]/.test(part)) {
+          return ` ${part.trim()} `;
+        }
+        const trimmed = part.trim();
+        if (!trimmed) return "";
+        return `${delim}${trimmed}${delim}`;
+      })
+      .join("")
+      .replace(/\s{2,}/g, " ");
+  });
+}
+
+/**
+ * Strips AI chain-of-thought / self-correction leakage from generated solutions.
+ */
+export function sanitizeSolutionText(input: string): string {
+  if (!input) return "";
+  let text = input;
+
+  // Remove common LLM internal reasoning / self-correction sentences or lines
+  const cotLinePatterns = [
+    /^(?:Wait|Hold on|Let's recheck|Let me recheck|Let's recalculate|Let me recalculate|Checking the calculation|Re-evaluating the options|Actually,|Hmm,|Oops,|Wait a second|Let's double check|Upon re-checking|Looking at the options again)[^\n]*(?:\n|$)/gim,
+    /\b(?:Wait,?\s+(?:let me|let's|checking|I need to|we should|that's not|no,|actually)[^.\n]*\.)/gi,
+    /\b(?:Let's recheck|Let me recheck|Re-evaluating the options|Checking the calculation again)[^.\n]*\./gi,
+  ];
+  for (const re of cotLinePatterns) {
+    text = text.replace(re, "");
+  }
+
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function sanitizeLatexFormulas(input: string): string {
   if (!input) return "";
-  let text = cleanOcrArtifacts(input);
+  let text = isolateDevanagariFromMath(cleanOcrArtifacts(input));
 
   // 1. Fix single backslash line breaks in array/matrix/tabular/aligned/cases environments
   text = text.replace(
@@ -289,8 +351,8 @@ function renderResidualLatexInText(raw: string, bulleted = false): string {
     return escapeHtml(text).replace(/\n/g, "<br/>");
   }
 
-  // Regex to identify inline math chunks
-  const mathPattern = /(\\[a-zA-Z]+(?:\{[^{}]*\}|\[[^\[\]]*\]|\^[a-zA-Z0-9{}]+|_[a-zA-Z0-9{}]+)*[\w\s\+\-\*\/\=\<\>\(\)\|\,\.\^\_\{\}\\]*|\b[a-zA-Z0-9]+\^[0-9a-zA-Z{}]+|\b[a-zA-Z0-9]+_[0-9a-zA-Z{}]+)/g;
+  // Regex to identify inline math chunks without swallowing surrounding prose words
+  const mathPattern = /(\\[a-zA-Z]+(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)?\}|\[[^\[\]]*\]|\^[a-zA-Z0-9{}()+\-]+|_[a-zA-Z0-9{}()+\-]+)*|\b[a-zA-Z0-9]+\^[0-9a-zA-Z{}()+\-]+|\b[a-zA-Z0-9]+_[0-9a-zA-Z{}()+\-]+)/g;
 
   let result = "";
   let lastIdx = 0;

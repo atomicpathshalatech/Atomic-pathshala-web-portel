@@ -73,12 +73,23 @@ export async function renderBookletPdf(html: string, opts: { timeoutMs?: number 
   try {
     const page = await browser.newPage();
     await page.emulateMediaType("print");
-    // "load" (styles, scripts, images in) rather than "networkidle0": a font
-    // or CDN connection that stays open would otherwise hang the export.
-    await page.setContent(html, { waitUntil: "load", timeout });
+    // Wait for networkidle0 so KaTeX CSS/fonts & Noto Sans Devanagari finish loading;
+    // fall back to "load" if a third-party connection stays open past half the timeout.
+    try {
+      await page.setContent(html, { waitUntil: "networkidle0", timeout: Math.min(timeout, 25_000) });
+    } catch {
+      await page.setContent(html, { waitUntil: "load", timeout });
+    }
     // The booklet lays itself out (pagination) and then marks <html> ready.
     await page.waitForSelector("html.booklet-ready", { timeout });
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(
+        Array.from(document.images).map((img) =>
+          img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r)))
+        )
+      );
+    });
     const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, timeout });
     return Buffer.from(pdf);
   } finally {

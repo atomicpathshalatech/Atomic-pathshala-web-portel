@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import katex from "katex";
-import { renderFormulaContent } from "@/lib/test-portal/formula";
+import { renderFormulaContent, sanitizeSolutionText } from "@/lib/test-portal/formula";
 import { exportCamDrawToSvgString, parseCamDrawDocument } from "@/lib/camdraw/renderer";
 import { DPP_COVER_CSS } from "@/lib/dpp/cover-html";
 import { renderChapterTestCoverHtml } from "@/lib/pdf/chapter-test-cover";
@@ -78,6 +78,39 @@ export interface FormattedExportTest {
   allQuestions: FormattedExportQuestion[];
 }
 
+function stripDuplicateOptionPrefix(text: string): string {
+  if (!text) return "";
+  return text.replace(/^(?:\s*(?:\([a-dA-D1-4]\)|[a-dA-D1-4][).]))+\s*/g, "").trim();
+}
+
+function cleanSyllabusText(raw: string): string {
+  if (!raw) return "";
+  const TYPO_FIXES: Array<[RegExp, string]> = [
+    [/\bCARBANANIAN\b/gi, "Carbanion"],
+    [/\bNDUCTIVE\b/gi, "Inductive"],
+    [/\bRESONACE\b/gi, "Resonance"],
+    [/\bISOMERIM\b/gi, "Isomerism"],
+    [/\bTAUTOMERIM\b/gi, "Tautomerism"],
+    [/\bHYPERCONJUGATON\b/gi, "Hyperconjugation"],
+    [/\bELECTROMERIC\s+EFECT\b/gi, "Electromeric Effect"],
+  ];
+  let out = raw;
+  for (const [re, rep] of TYPO_FIXES) out = out.replace(re, rep);
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+function extractSolutionAnswerKey(solEn: string, solHi: string): string | null {
+  const combined = `${solEn || ""}\n${solHi || ""}`;
+  const m =
+    /(?:Final\s*Answer|Correct\s*Answer|Correct\s*Option|Ans\.?|उत्तर)\s*[:\-–]?\s*\(?([1-4a-dA-D])\)?/i.exec(
+      combined
+    );
+  if (!m || !m[1]) return null;
+  const raw = m[1].toUpperCase();
+  const map: Record<string, string> = { A: "1", B: "2", C: "3", D: "4", "1": "1", "2": "2", "3": "3", "4": "4" };
+  return map[raw] ?? null;
+}
+
 function normalizeOptions(
   enOptionsRaw: any,
   hiOptionsRaw: any,
@@ -136,8 +169,8 @@ function normalizeOptions(
   allKeys.forEach((key, idx) => {
     const numKey = String(idx + 1);
     const numLabel = numLabels[idx] || `(${idx + 1})`;
-    const textEn = enMap[key] || enMap[numKey] || "";
-    const textHi = hiMap[key] || hiMap[numKey] || textEn || "";
+    const textEn = stripDuplicateOptionPrefix(enMap[key] || enMap[numKey] || "");
+    const textHi = stripDuplicateOptionPrefix(hiMap[key] || hiMap[numKey] || textEn || "");
     const isCorrect =
       correctKeys.includes(key.toUpperCase()) ||
       correctKeys.includes(numKey) ||
@@ -236,6 +269,13 @@ export async function fetchCanonicalTestData(testId: string): Promise<FormattedE
         }
       }
 
+      const rawSolEn = enTrans?.solution || q.solution || "";
+      const rawSolHi = hiTrans?.solution || rawSolEn;
+      const solutionEn = sanitizeSolutionText(rawSolEn);
+      const solutionHi = sanitizeSolutionText(rawSolHi);
+      const reconciledKey = extractSolutionAnswerKey(solutionEn, solutionHi) || correctKey;
+      const reconciledLabel = `(${reconciledKey})`;
+
       const formattedQ: FormattedExportQuestion = {
         number: globalQuestionNumber,
         id: q.id,
@@ -243,11 +283,11 @@ export async function fetchCanonicalTestData(testId: string): Promise<FormattedE
         sectionName: section.name,
         statementEn: enTrans?.statement || "",
         statementHi: hiTrans?.statement || enTrans?.statement || "",
-        options,
-        correctOptionKey: correctKey,
-        correctOptionLabel: correctLabel,
-        solutionEn: enTrans?.solution || q.solution || "",
-        solutionHi: hiTrans?.solution || enTrans?.solution || q.solution || "",
+        options: options.map((o) => ({ ...o, isCorrect: o.key === reconciledKey })),
+        correctOptionKey: reconciledKey,
+        correctOptionLabel: reconciledLabel,
+        solutionEn,
+        solutionHi,
         imageUrl: validDiagramUrl || null,
         camDrawSvg,
       };
@@ -256,13 +296,13 @@ export async function fetchCanonicalTestData(testId: string): Promise<FormattedE
       return formattedQ;
     });
 
-    // Extract dynamic syllabus per section from its questions grouped by Chapter
+    // Extract dynamic syllabus per section from its questions grouped by Chapter (deduplicated & typo-cleaned)
     const chapterMap = new Map<string, Set<string>>();
     questionsToExport.forEach((sq) => {
-      const chName = (sq.question.chapter || "").trim();
+      const chName = cleanSyllabusText((sq.question.chapter || "").trim());
       if (!chName) return;
       if (!chapterMap.has(chName)) chapterMap.set(chName, new Set());
-      const topName = (sq.question.topic || sq.question.subTopic || "").trim();
+      const topName = cleanSyllabusText((sq.question.topic || sq.question.subTopic || "").trim());
       if (topName && topName.toLowerCase() !== chName.toLowerCase()) {
         chapterMap.get(chName)!.add(topName);
       }
@@ -274,12 +314,12 @@ export async function fetchCanonicalTestData(testId: string): Promise<FormattedE
       chapterMap.forEach((topicsSet, chName) => {
         const topicsArr = Array.from(topicsSet);
         if (topicsArr.length > 0) {
-          chapterStrings.push(`${chName} (Topic: ${topicsArr.join(", ")})`);
+          chapterStrings.push(`${chName} (${topicsArr.join(", ")})`);
         } else {
-          chapterStrings.push(`${chName} (Complete Chapter)`);
+          chapterStrings.push(`${chName}`);
         }
       });
-      secSyllabus = chapterStrings.join(" | ");
+      secSyllabus = Array.from(new Set(chapterStrings)).join(" | ");
     } else {
       const subjLower = (section.subject || section.name || "").toLowerCase();
       if (subjLower.includes("phys")) {
@@ -804,20 +844,20 @@ export function generateTestPaperHtml(
   // at the same height; a page may break between lines (statement on one
   // page, options on the next) instead of leaving half a page empty.
 
-  const OPTION_LETTERS = ["a", "b", "c", "d", "e", "f"];
-  /**
-   * Match-the-column questions already use (a) (b) … / (i) (ii) … inside the
-   * columns, so their answer choices are numbered 1) 2) 3) 4) instead —
-   * otherwise "(b)" in the table and "b)" as a choice read the same.
-   */
   const MATCH_COLUMN = /column|colum|कॉलम|कालम|स्तम्भ|स्तंभ|list[\s-]*(i|1)\b|सूची/i;
   const isMatchColumn = (q: FormattedExportQuestion) => MATCH_COLUMN.test(`${q.statementEn} ${q.statementHi}`);
-  /** Printed label of choice i (0-based): a b c d, or 1 2 3 4 for match-the-column. */
-  const choiceLabel = (q: FormattedExportQuestion, i: number) => (isMatchColumn(q) ? String(i + 1) : OPTION_LETTERS[i] ?? String(i + 1));
-  /** "2" → "b" (or "2" for match-the-column) — the correct choice as printed. */
+  const isWideQuestion = (q: FormattedExportQuestion) => {
+    const combined = `${q.statementEn || ""} ${q.statementHi || ""}`;
+    const hasTable = /<table/i.test(combined) || /\|.*?\|.*?\|/.test(combined);
+    const maxLen = Math.max((q.statementEn || "").length, (q.statementHi || "").length);
+    return hasTable || isMatchColumn(q) || maxLen > 380;
+  };
+  /** Uniform option labels: (1), (2), (3), (4) across the entire paper. */
+  const choiceLabel = (_q: FormattedExportQuestion, i: number) => String(i + 1);
+  /** "2" → "2" — uniform numeric key matching (1), (2), (3), (4). */
   const optionLetter = (q: FormattedExportQuestion) => {
-    const i = Number(q.correctOptionKey) - 1;
-    return Number.isInteger(i) && i >= 0 ? choiceLabel(q, i) : q.correctOptionKey.toLowerCase();
+    const n = Number(q.correctOptionKey);
+    return Number.isInteger(n) && n >= 1 ? String(n) : "1";
   };
 
   const diagramFor = (q: FormattedExportQuestion) =>
@@ -898,7 +938,7 @@ export function generateTestPaperHtml(
     if (!solutionOnly) q.options.forEach((opt, i) => {
       if (!opt.textEn && !opt.textHi) return;
       const cell = (hi: boolean) =>
-        `<span class="opt-key">${choiceLabel(q, i)})</span><span class="opt-text">${renderFormulaContent(
+        `<span class="opt-key">(${choiceLabel(q, i)})</span><span class="opt-text">${renderFormulaContent(
           hi ? opt.textHi || opt.textEn : opt.textEn || opt.textHi
         )}</span>`;
       parts.push(part("q-opt", cell(true), cell(false)));
@@ -931,8 +971,13 @@ export function generateTestPaperHtml(
       }
     }
     parts[parts.length - 1] = parts[parts.length - 1]!.replace('class="q-part ', 'class="q-part q-last ');
-    // Solutions booklet: a little more indent so lines start after the boxed number.
-    return withSolutionPart ? parts.map((p) => p.replace('class="q-part ', 'class="q-part in-sol ')).join("") : parts.join("");
+    const innerHtml = withSolutionPart
+      ? parts.map((p) => p.replace('class="q-part ', 'class="q-part in-sol ')).join("")
+      : parts.join("");
+    const cardCls = withSolutionPart
+      ? "question-card sol-card"
+      : `question-card${isWideQuestion(q) ? " full-width-question" : ""}`;
+    return `<div class="${cardCls}" id="${withSolutionPart ? "sol-card" : "q-card"}-${q.number}">${innerHtml}</div>`;
   };
 
   const renderSingleRoughPageHtml = (pNo: number, subjectName?: string) => {
@@ -978,7 +1023,7 @@ export function generateTestPaperHtml(
   // Solutions booklet: answer key first, then each question followed by its
   // solution — no cover, rough pages or back cover.
   let questionPagesHtml = "";
-  {
+  if (!withSolution) {
     test.sections.forEach((section, si) => {
       const dppStrip =
         isDpp && si === 0
@@ -1137,7 +1182,7 @@ export function generateTestPaperHtml(
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/katex.min.css" crossorigin="anonymous">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Serif+Devanagari:wght@400;500;600;700;800&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Serif+Devanagari:wght@400;500;600;700;800&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
 
   <style>
     @page {
@@ -2123,7 +2168,9 @@ export function generateTestPaperHtml(
       display: inline-block;
     }
     .font-devanagari {
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Tinos', 'Times New Roman', serif !important;
+      font-family: 'Noto Sans Devanagari', 'Poppins', 'Noto Serif Devanagari', sans-serif !important;
+      font-feature-settings: "kern" 1, "liga" 1;
+      letter-spacing: 0px !important;
     }
 
     /* ================================================================
@@ -2134,17 +2181,18 @@ export function generateTestPaperHtml(
     @page { size: A4; margin: 0; }
     .a4-sheet, .page {
       width: 210mm !important;
-      height: 297mm !important;
+      height: 296.5mm !important;
+      max-height: 296.5mm !important;
       min-height: 0 !important;
       box-sizing: border-box !important;
       overflow: hidden !important;
     }
     .page { display: flex !important; flex-direction: column !important; }
     .page .content-body { flex: 1 1 auto !important; min-height: 0 !important; overflow: hidden !important; }
-    .page.page-overflow { height: auto !important; min-height: 297mm !important; overflow: visible !important; }
+    .page.page-overflow { height: auto !important; max-height: none !important; min-height: 296.5mm !important; overflow: visible !important; }
     .page.page-overflow .content-body { overflow: visible !important; }
     /* Before pagination (or with scripts off) the flows still read correctly. */
-    .q-flow, .sol-flow { width: 210mm; box-sizing: border-box; padding: 16px 32px; background: #fff; margin-bottom: 24px; }
+    .q-flow, .sol-flow { width: 210mm; box-sizing: border-box; padding: 15mm 14mm; background: #fff; margin-bottom: 24px; }
 
     @media print {
       html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
@@ -2156,22 +2204,50 @@ export function generateTestPaperHtml(
         break-after: page;
         page-break-after: always;
       }
+      .a4-sheet:last-child, .page:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+      }
       .no-print { display: none !important; }
     }
 
-    /* ---- Question lines (questionPartsHtml): Hindi | English in one grid row ---- */
-    .page.content-page, .page.rough-page { padding: 14px 15mm 12px 15mm !important; }
-    .q-flow { padding: 16px 15mm; }
-    .q-part { display: grid; grid-template-columns: 0.94fr 1.06fr; break-inside: avoid; page-break-inside: avoid; }
+    /* ---- Question cards & lines: print-safe 14mm L/R, 15mm T/B ---- */
+    .page.content-page, .page.rough-page { padding: 15mm 14mm 15mm 14mm !important; }
+    .q-flow { padding: 15mm 14mm; }
+    .question-card {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      border-bottom: 0.6px solid #bdbdbd;
+      padding-bottom: 6px;
+    }
+    .q-part { display: grid; grid-template-columns: 0.96fr 1.04fr; break-inside: avoid; page-break-inside: avoid; }
+    .question-card.full-width-question .q-part {
+      grid-template-columns: 1fr !important;
+    }
+    .question-card.full-width-question .qp-hi {
+      border-right: 0 !important;
+      padding-right: 0 !important;
+      padding-bottom: 4px;
+    }
+    .question-card.full-width-question .qp-en {
+      padding-left: 0 !important;
+    }
+    .question-card.full-width-question .q-fig .qp-en,
+    .question-card.full-width-question .q-opt .qp-en {
+      padding-left: var(--q-indent) !important;
+    }
     /* Older booklet rules for these class names must not add padding/rules between lines. */
     .q-part.q-row-item, .q-part.sol-row-item { padding: 0 !important; margin: 0 !important; border-bottom: 0 !important; }
-    .q-part.q-last { border-bottom: 0.6px solid #bdbdbd !important; }
+    .q-part.q-last { border-bottom: 0 !important; }
     .qp-cell { min-width: 0; color: #000; --q-indent: 1.9em; }
     .in-sol .qp-cell { --q-indent: 2.9em; }
     .qp-hi {
       padding-right: 10px; border-right: 1.5px solid #000;
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Tinos', 'Times New Roman', serif;
-      font-size: 12pt; line-height: 1.5;
+      font-family: 'Noto Sans Devanagari', 'Poppins', 'Noto Serif Devanagari', sans-serif !important;
+      font-feature-settings: "kern" 1, "liga" 1;
+      letter-spacing: 0px !important;
+      word-spacing: normal !important;
+      font-size: 10.5pt; line-height: 1.4;
       word-break: normal;
       overflow-wrap: break-word;
       text-rendering: optimizeLegibility;
@@ -2179,7 +2255,7 @@ export function generateTestPaperHtml(
     .qp-en {
       padding-left: 10px;
       font-family: 'Tinos', 'Times New Roman', 'PT Serif', serif;
-      font-size: 12.2pt; line-height: 1.4;
+      font-size: 10.5pt; line-height: 1.4;
       word-break: normal;
       overflow-wrap: break-word;
       text-rendering: optimizeLegibility;
@@ -2219,8 +2295,9 @@ export function generateTestPaperHtml(
       height: auto !important;
       display: inline-block;
     }
-    .q-body img, .q-fig img { max-width: 100% !important; max-height: 220px !important; height: auto !important; object-fit: contain; }
-    .q-diagram-img { max-height: 180px !important; object-fit: contain; }
+    .q-body img, .q-fig img { max-width: 100% !important; max-height: 220px !important; height: auto !important; object-fit: contain; image-rendering: -webkit-optimize-contrast; }
+    .q-camdraw-wrap svg { max-width: 100% !important; height: auto !important; shape-rendering: geometricPrecision; }
+    .q-diagram-img { max-height: 180px !important; max-width: 100% !important; height: auto !important; object-fit: contain; image-rendering: -webkit-optimize-contrast; }
     .q-last .qp-cell { padding-bottom: 9px; }
     .q-last { border-bottom: 0.6px solid #bdbdbd; }
 
@@ -2307,7 +2384,15 @@ ${isDpp && options.dppCoverHtml ? DPP_COVER_CSS : ""}
   </div>
 
   <div class="doc-container" id="doc-container">
-    ${isDpp && options.dppCoverHtml ? options.dppCoverHtml : ""}${isDpp ? questionPagesHtml + (withSolution ? solutionsSectionHtml : "") : withSolution ? frontCoverHtml + questionPagesHtml + solutionsSectionHtml : frontCoverHtml + questionPagesHtml + finalRoughPagesHtml + backCoverHtml}
+    ${
+      withSolution
+        ? solutionsSectionHtml
+        : isDpp && options.dppCoverHtml
+        ? options.dppCoverHtml + questionPagesHtml
+        : isDpp
+        ? questionPagesHtml
+        : frontCoverHtml + questionPagesHtml + finalRoughPagesHtml + backCoverHtml
+    }
   </div>
   ${contentPageTemplateHtml}
 
@@ -2353,21 +2438,27 @@ ${isDpp && options.dppCoverHtml ? DPP_COVER_CSS : ""}
         r.selectNodeContents(el);
         return r.getBoundingClientRect().height;
       }
-      function balanceRow(row) {
-        if (!row.classList || !row.classList.contains('q-part') || row.classList.contains('q-fig')) return;
-        var cells = row.querySelectorAll('.qp-cell');
-        if (cells.length !== 2) return;
-        var hi = cells[0], en = cells[1];
-        var a = textHeight(hi), b = textHeight(en);
-        var tall = b > a ? en : hi;
-        var line = parseFloat(getComputedStyle(tall).lineHeight) || 20;
-        if (Math.abs(b - a) < line * 0.6) return;
-        var base = parseFloat(getComputedStyle(tall).fontSize);
-        for (var step = 1; step <= 5; step++) {
-          tall.style.fontSize = (base * (1 - 0.02 * step)) + 'px';
-          if (Math.abs(textHeight(en) - textHeight(hi)) < line * 0.6) return;
+      function balanceRow(item) {
+        var rows = item.classList && item.classList.contains('question-card')
+          ? item.querySelectorAll('.q-part')
+          : [item];
+        for (var r = 0; r < rows.length; r++) {
+          var row = rows[r];
+          if (!row.classList || !row.classList.contains('q-part') || row.classList.contains('q-fig')) continue;
+          var cells = row.querySelectorAll('.qp-cell');
+          if (cells.length !== 2) continue;
+          var hi = cells[0], en = cells[1];
+          var a = textHeight(hi), b = textHeight(en);
+          var tall = b > a ? en : hi;
+          var line = parseFloat(getComputedStyle(tall).lineHeight) || 20;
+          if (Math.abs(b - a) < line * 0.6) continue;
+          var base = parseFloat(getComputedStyle(tall).fontSize);
+          for (var step = 1; step <= 5; step++) {
+            tall.style.fontSize = (base * (1 - 0.02 * step)) + 'px';
+            if (Math.abs(textHeight(en) - textHeight(hi)) < line * 0.6) break;
+          }
+          if (Math.abs(textHeight(en) - textHeight(hi)) >= line * 0.6) tall.style.fontSize = '';
         }
-        tall.style.fontSize = '';
       }
 
       // Cuts a flow of question/solution rows into A4 pages by measured height.
@@ -2421,6 +2512,10 @@ ${isDpp && options.dppCoverHtml ? DPP_COVER_CSS : ""}
           // A single row taller than a whole page: let that page grow instead of clipping it.
           if (stream.offsetHeight > body.clientHeight - SAFETY_PX) page.classList.add('page-overflow');
         });
+        // Never leave a blank trailing content page before a rough-work page
+        if (page && stream && stream.children.length === 0 && page.parentNode) {
+          page.parentNode.removeChild(page);
+        }
         marker.parentNode.removeChild(marker);
       }
 
