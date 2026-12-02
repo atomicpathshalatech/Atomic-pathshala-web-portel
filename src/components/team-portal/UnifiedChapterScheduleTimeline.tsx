@@ -1057,6 +1057,24 @@ export function UnifiedChapterScheduleTimeline({
                       {/* Same state & T-15 to T+Grace window as My Schedule */}
                       {(() => {
                         const lec = item.lectureData!;
+                        const isRecordedLecture =
+                          lec.status === "RECORDED" ||
+                          Boolean((lec as { recordedMedia?: unknown }).recordedMedia) ||
+                          Boolean(lec.videoUrl && lec.videoUrl.trim() && !lec.videoUrl.startsWith("/live-class") && !lec.videoUrl.startsWith("/classroom"));
+                        if (isRecordedLecture) {
+                          const recHref = (lec as { recordedMedia?: unknown }).recordedMedia
+                            ? `/team/recorded-lectures/${lec.id}`
+                            : lec.videoUrl || "#";
+                          return (
+                            <a
+                              href={recHref}
+                              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-white" />
+                              <span>Watch Lecture</span>
+                            </a>
+                          );
+                        }
                         if (lec.status === "COMPLETED") {
                           return (
                             <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">
@@ -1064,7 +1082,6 @@ export function UnifiedChapterScheduleTimeline({
                             </span>
                           );
                         }
-                        if (lec.status === "RECORDED") return null;
 
                         let teacherEval = null;
                         if (lec.scheduledDate) {

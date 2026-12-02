@@ -127,13 +127,51 @@ export async function cleanupSchedulesForChapter(
 /**
  * Transitions expired unstarted LIVE_CLASS schedules (past T + grace period)
  * to CANCELLED so they cannot remain active or be started days later.
+ * Recorded lectures (classMode = "RECORDED", recordedMedia, or pre-linked
+ * youtubeUrl recordings) are NEVER expired/cancelled as missed live classes.
+ * Also self-heals any recorded schedules that were previously mis-marked
+ * as "Expired: ..." CANCELLED.
  */
 export async function expireOverdueSchedules(now: Date = new Date()): Promise<number> {
+  // Self-heal any recorded lectures previously marked Expired/Cancelled
+  const misCancelledRecorded = await prisma.batchSchedule.findMany({
+    where: {
+      status: "CANCELLED",
+      OR: [
+        { classMode: "RECORDED" },
+        { lecture: { recordedMedia: { isNot: null } } },
+      ],
+      notes: { startsWith: "Expired:" },
+    },
+    select: { id: true, endsAt: true },
+    take: 500,
+  });
+
+  if (misCancelledRecorded.length > 0) {
+    const completedIds = misCancelledRecorded.filter((s) => s.endsAt <= now).map((s) => s.id);
+    const scheduledIds = misCancelledRecorded.filter((s) => s.endsAt > now).map((s) => s.id);
+    if (completedIds.length > 0) {
+      await prisma.batchSchedule.updateMany({
+        where: { id: { in: completedIds } },
+        data: { status: "COMPLETED", notes: "Recorded lecture — plays live at this time." },
+      });
+    }
+    if (scheduledIds.length > 0) {
+      await prisma.batchSchedule.updateMany({
+        where: { id: { in: scheduledIds } },
+        data: { status: "SCHEDULED", notes: "Recorded lecture — plays live at this time." },
+      });
+    }
+  }
+
   const candidates = await prisma.batchSchedule.findMany({
     where: {
       type: "LIVE_CLASS",
       isTest: false,
       status: "SCHEDULED",
+      OR: [{ classMode: null }, { classMode: { not: "RECORDED" } }],
+      youtubeUrl: null,
+      NOT: { lecture: { recordedMedia: { isNot: null } } },
       startsAt: { lt: new Date(now.getTime() - MIN_GRACE_MS) },
     },
     select: {

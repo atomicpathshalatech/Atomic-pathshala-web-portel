@@ -58,12 +58,22 @@ export interface ScheduleAccessTarget {
   // RECORDED: a scheduled recorded lecture — no teacher starts it; it is
   // live in its slot by the clock (see src/lib/recorded-lectures/premiere.ts).
   classMode?: string | null;
+  isRecorded?: boolean;
+  lecture?: { recordedMedia?: { id?: string } | null } | null;
   liveWhiteboardSession?: {
     id?: string;
     status?: string;   // ACTIVE | ENDED
     livePhase?: string; // SCHEDULED | PREPARING | LIVE | ENDED
     actualStartedAt?: Date | string | null;
   } | null;
+}
+
+export function isRecordedSchedule(schedule: ScheduleAccessTarget): boolean {
+  return (
+    schedule.classMode === "RECORDED" ||
+    Boolean(schedule.isRecorded) ||
+    Boolean(schedule.lecture?.recordedMedia)
+  );
 }
 
 export interface AccessEvaluation {
@@ -130,16 +140,16 @@ export function isScheduleGenuinelyLive(schedule: ScheduleAccessTarget): boolean
 function recordedClassEvaluation(schedule: ScheduleAccessTarget, serverNow: Date): AccessEvaluation {
   const { startsAt, endsAt, startOpensAt } = getScheduleWindowDates(schedule);
   const nowMs = serverNow.getTime();
-  const isCancelled = schedule.status === "CANCELLED";
-  const isLive = !isCancelled && nowMs >= startsAt.getTime() && nowMs < endsAt.getTime();
-  const isCompleted = !isCancelled && nowMs >= endsAt.getTime();
-  const status: NormalizedScheduleStatus = isCancelled ? "CANCELLED" : isLive ? "LIVE" : isCompleted ? "COMPLETED" : "SCHEDULED";
+  // Recorded lectures never enter the live-session cancellation lifecycle.
+  const isLive = nowMs >= startsAt.getTime() && nowMs < endsAt.getTime();
+  const isCompleted = nowMs >= endsAt.getTime();
+  const status: NormalizedScheduleStatus = isLive ? "LIVE" : isCompleted ? "COMPLETED" : "SCHEDULED";
   const secondsUntilStartsAt = Math.max(0, Math.ceil((startsAt.getTime() - nowMs) / 1000));
   return {
     allowed: isLive || isCompleted,
     status,
-    code: isCancelled ? "CANCELLED" : isLive ? "OK" : isCompleted ? "COMPLETED" : "JOIN_TOO_EARLY",
-    reason: isCancelled ? "This class was cancelled." : !isLive && !isCompleted ? "This class opens at its scheduled time." : undefined,
+    code: isLive ? "OK" : isCompleted ? "COMPLETED" : "JOIN_TOO_EARLY",
+    reason: !isLive && !isCompleted ? "This recorded lecture opens at its scheduled time." : undefined,
     // The class opens at its start (no lobby before it).
     opensAt: startsAt,
     startOpensAt,
@@ -147,7 +157,7 @@ function recordedClassEvaluation(schedule: ScheduleAccessTarget, serverNow: Date
     endsAt,
     isLive,
     isCompleted,
-    isCancelled,
+    isCancelled: false,
     isWindowOpen: isLive,
     secondsUntilWindowOpens: secondsUntilStartsAt,
     secondsUntilStartOpens: Math.max(0, Math.ceil((startOpensAt.getTime() - nowMs) / 1000)),
@@ -419,7 +429,7 @@ export function canTeacherStartClass(
   serverNow: Date = new Date()
 ): AccessEvaluation {
   // A recorded lecture plays by itself in its slot: nothing for a teacher to start.
-  if (schedule.classMode === "RECORDED") {
+  if (isRecordedSchedule(schedule)) {
     return { ...recordedClassEvaluation(schedule, serverNow), allowed: false, code: "START_NOT_ALLOWED", reason: "A recorded lecture plays by itself at its time." };
   }
   const { startsAt, endsAt, opensAt, startOpensAt, expiresAt } = getScheduleWindowDates(schedule);
@@ -565,7 +575,7 @@ export function canStudentJoinClass(
   schedule: ScheduleAccessTarget,
   serverNow: Date = new Date()
 ): AccessEvaluation {
-  if (schedule.classMode === "RECORDED") return recordedClassEvaluation(schedule, serverNow);
+  if (isRecordedSchedule(schedule)) return recordedClassEvaluation(schedule, serverNow);
   const { startsAt, endsAt, opensAt, startOpensAt, expiresAt } = getScheduleWindowDates(schedule);
   const nowMs = serverNow.getTime();
 
@@ -728,7 +738,7 @@ export function getEffectiveScheduleStatus(
   schedule: ScheduleAccessTarget,
   serverNow: Date = new Date()
 ): NormalizedScheduleStatus {
-  if (schedule.classMode === "RECORDED") return recordedClassEvaluation(schedule, serverNow).status;
+  if (isRecordedSchedule(schedule)) return recordedClassEvaluation(schedule, serverNow).status;
   if (schedule.status === "CANCELLED") return "CANCELLED";
   if (
     schedule.status === "COMPLETED" ||

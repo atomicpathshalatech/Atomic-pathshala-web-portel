@@ -44,6 +44,8 @@ export type AcademicEvent = {
   questionCount: number | null;
   pdfUrl: string | null;
   notesPdfUrl: string | null;
+  classMode?: string | null;
+  isRecorded?: boolean;
 };
 
 export type BatchClassItem = {
@@ -56,6 +58,9 @@ export type BatchClassItem = {
   endsAt: string;
   status: string;
   type: string;
+  classMode?: string | null;
+  lectureId?: string | null;
+  isRecorded?: boolean;
   liveWhiteboardSession: { id?: string; status?: string; livePhase?: string; youtubeVideoId?: string | null } | null;
   chapterId: string | null;
   chapterTitle: string | null;
@@ -360,7 +365,7 @@ export async function loadStudentBatchHome(
           },
         },
         chapter: { select: { id: true, title: true, subject: { select: { title: true } } } },
-        lecture: { select: { id: true, slidesUrl: true } },
+        lecture: { select: { id: true, slidesUrl: true, videoUrl: true, recordedMedia: { select: { id: true } } } },
       },
     }),
     prisma.batchSchedule.findMany({
@@ -851,9 +856,20 @@ export async function loadStudentBatchHome(
     };
   });
 
-  // 6. Transform Live & Scheduled Classes
-  const classItems: BatchClassItem[] = schedules.map((s) => {
-    const effectiveStatus = getEffectiveScheduleStatus(s, now);
+  // 6. Transform Live & Scheduled Classes + Missing Published Chapter Lectures
+  const { getMissingPublishedLectureSchedules } = await import("@/lib/batch/batch-chapters");
+  const missingLectures = await getMissingPublishedLectureSchedules(
+    [{ id: batchId, courseId: batch.courseId }],
+    schedules,
+    { studentId, now }
+  );
+
+  const scheduledClassItems: BatchClassItem[] = schedules.map((s) => {
+    const isRecorded = s.classMode === "RECORDED" || Boolean(s.lecture?.recordedMedia);
+    const effectiveStatus = getEffectiveScheduleStatus(
+      { ...s, isRecorded },
+      now
+    );
     const subjName = s.chapter?.subject.title || s.subject || "Class";
     const chTitle = s.chapter?.title || s.topic || null;
     // A stored class PDF can be a signed link that expired 10 minutes after upload; this
@@ -875,6 +891,9 @@ export async function loadStudentBatchHome(
       endsAt: s.endsAt.toISOString(),
       status: effectiveStatus,
       type: s.type,
+      classMode: s.classMode,
+      lectureId: s.lectureId,
+      isRecorded,
       liveWhiteboardSession: s.liveWhiteboardSession,
       chapterId: s.chapterId,
       chapterTitle: chTitle,
@@ -882,6 +901,30 @@ export async function loadStudentBatchHome(
       notesPdfUrl,
     };
   });
+
+  const synthesizedClassItems: BatchClassItem[] = missingLectures.map((m) => ({
+    id: m.id,
+    title: m.title,
+    subject: m.subject,
+    teacherName: m.teacher?.displayName || m.teacher?.user.name || "Faculty",
+    teacherPhotoUrl: m.teacher?.user.photoUrl || null,
+    startsAt: m.startsAt.toISOString(),
+    endsAt: m.endsAt.toISOString(),
+    status: m.status,
+    type: m.type,
+    classMode: m.classMode,
+    lectureId: m.lectureId,
+    isRecorded: m.isRecorded,
+    liveWhiteboardSession: null,
+    chapterId: m.chapterId,
+    chapterTitle: m.chapterTitle,
+    subjectName: m.subject || "Class",
+    notesPdfUrl: m.slidesUrl,
+  }));
+
+  const classItems: BatchClassItem[] = [...scheduledClassItems, ...synthesizedClassItems].sort(
+    (a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
+  );
 
   // 7. Assemble Unified Timeline Events for the "Schedule" Tab
   const timelineEvents: AcademicEvent[] = [];
@@ -892,7 +935,29 @@ export async function loadStudentBatchHome(
     const joinRule = canStudentJoinClass(c, now);
     const isLive = effectiveStatus === "LIVE";
     const isCompleted = effectiveStatus === "COMPLETED";
-    const isCancelled = effectiveStatus === "CANCELLED";
+    const isCancelled = !c.isRecorded && effectiveStatus === "CANCELLED";
+
+    const recordedHref = c.lectureId ? `/recorded-lectures/${c.lectureId}` : `/watch/${c.id}`;
+    const actionLabel = c.isRecorded
+      ? isLive
+        ? "Watch Live"
+        : isCompleted
+        ? "Watch Lecture"
+        : `Opens at ${timeFmt(c.startsAt)}`
+      : isLive
+      ? "Join Live Class"
+      : isCompleted
+      ? "Play Class"
+      : joinRule.allowed
+      ? "Enter Class"
+      : timeFmt(c.startsAt);
+    const actionHref = c.isRecorded
+      ? isLive || isCompleted
+        ? recordedHref
+        : null
+      : isCompleted
+      ? `/watch/${c.id}`
+      : `/live-class/${c.id}`;
 
     timelineEvents.push({
       id: `class_${c.id}`,
@@ -906,13 +971,15 @@ export async function loadStudentBatchHome(
       startsAt: c.startsAt,
       endsAt: c.endsAt,
       status: isLive ? "LIVE_NOW" : isCompleted ? "COMPLETED" : isCancelled ? "CANCELLED" : "UPCOMING",
-      actionLabel: isLive ? "Join Live Class" : isCompleted ? "Play Class" : joinRule.allowed ? "Enter Class" : timeFmt(c.startsAt),
-      actionHref: isCompleted ? `/watch/${c.id}` : `/live-class/${c.id}`,
+      actionLabel,
+      actionHref,
       score: null,
       durationMin: Math.round((new Date(c.endsAt).getTime() - new Date(c.startsAt).getTime()) / 60000) || 60,
       questionCount: null,
       pdfUrl: c.notesPdfUrl ?? null,
       notesPdfUrl: c.notesPdfUrl ?? null,
+      classMode: c.classMode,
+      isRecorded: c.isRecorded,
     });
   }
 

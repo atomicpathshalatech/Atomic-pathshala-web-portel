@@ -379,6 +379,28 @@ export function ChapterLecturesTab({
                 {/* Right: Single "Start Class" Button + 3-Dot Options Menu */}
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   {(() => {
+                    const isRecordedLecture =
+                      Boolean((l as { recordedMedia?: unknown }).recordedMedia) ||
+                      Boolean(l.videoUrl && l.videoUrl.trim() && !l.videoUrl.startsWith("/live-class") && !l.videoUrl.startsWith("/classroom"));
+                    if (isRecordedLecture) {
+                      const recHref = (l as { recordedMedia?: unknown }).recordedMedia
+                        ? `/team/recorded-lectures/${l.id}`
+                        : l.videoUrl || "#";
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                            Recorded
+                          </span>
+                          <a
+                            href={recHref}
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition text-xs font-bold shadow-sm"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Watch Lecture</span>
+                          </a>
+                        </div>
+                      );
+                    }
                     let teacherEval = null;
                     if (l.scheduledDate) {
                       const { startsAt, endsAt } = computeISTScheduleDates(

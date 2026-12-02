@@ -42,20 +42,31 @@ export function allowedChapterIds(allowed: Set<string>, batchId: string): string
     .map((k) => k.slice(prefix.length));
 }
 
-/** Class slots without the recorded-lecture slots this student was not chosen for. */
+/** Class slots without the recorded-lecture slots this student was not chosen for.
+ * If a (batchId, chapterId) pair has NO rows in RecordedChapterViewer, it is open
+ * to all enrolled students in that batch; if it has rows, only chosen students see it. */
 export async function withoutUnchosenRecordedSlots<T extends { classMode?: string | null; lectureId: string | null; batchId: string }>(studentId: string, slots: T[]): Promise<T[]> {
   const recorded = slots.filter((s) => s.classMode === "RECORDED");
   if (!recorded.length) return slots;
   const lectureIds = Array.from(new Set(recorded.map((s) => s.lectureId).filter((id): id is string => Boolean(id))));
-  const [lectures, chosen] = await Promise.all([
+  const batchIds = Array.from(new Set(recorded.map((s) => s.batchId)));
+  const [lectures, chosen, restricted] = await Promise.all([
     prisma.lecture.findMany({ where: { id: { in: lectureIds } }, select: { id: true, chapterId: true } }),
-    allowedChapters(studentId, Array.from(new Set(recorded.map((s) => s.batchId)))),
+    allowedChapters(studentId, batchIds),
+    prisma.recordedChapterViewer.findMany({
+      where: { batchId: { in: batchIds } },
+      select: { batchId: true, chapterId: true },
+      distinct: ["batchId", "chapterId"],
+    }).catch(() => [] as Array<{ batchId: string; chapterId: string }>),
   ]);
+  const restrictedSet = new Set(restricted.map((r) => key(r.batchId, r.chapterId)));
   const chapterOf = new Map(lectures.map((l) => [l.id, l.chapterId]));
   return slots.filter((s) => {
     if (s.classMode !== "RECORDED") return true;
     const chapterId = s.lectureId ? chapterOf.get(s.lectureId) : undefined;
-    return Boolean(chapterId && isAllowed(chosen, s.batchId, chapterId));
+    if (!chapterId) return true;
+    if (!restrictedSet.has(key(s.batchId, chapterId))) return true;
+    return isAllowed(chosen, s.batchId, chapterId);
   });
 }
 

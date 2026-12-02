@@ -64,6 +64,9 @@ export default async function TeacherMySchedulePage({
       include: {
         batch: true,
         teacher: { include: { user: true } },
+        lecture: {
+          select: { id: true, videoUrl: true, recordedMedia: { select: { id: true } } },
+        },
         liveWhiteboardSession: {
           select: {
             id: true,
@@ -168,6 +171,10 @@ export default async function TeacherMySchedulePage({
           },
         }
       : null,
+    classMode: s.classMode,
+    lectureId: s.lectureId,
+    lectureVideoUrl: s.lecture?.videoUrl || null,
+    isRecorded: s.classMode === "RECORDED" || Boolean(s.lecture?.recordedMedia),
     liveWhiteboardSession: s.liveWhiteboardSession
       ? {
           id: s.liveWhiteboardSession.id,

@@ -4,8 +4,8 @@ import { prisma } from "@/lib/db";
 import { HorizontalScheduleCalendar, type ScheduleItem, type BatchOption } from "@/components/schedule/HorizontalScheduleCalendar";
 import { reconcileRecordingStatus } from "@/lib/livekit/egress";
 import { publishDueTests } from "@/lib/tests/scheduled-publish";
-import { chaptersToBatchIds } from "@/lib/batch/batch-chapters";
-import { allowedChapters, isAllowed } from "@/lib/recorded-lectures/viewers";
+import { chaptersToBatchIds, getMissingPublishedLectureSchedules } from "@/lib/batch/batch-chapters";
+import { withoutUnchosenRecordedSlots } from "@/lib/recorded-lectures/viewers";
 import { cleanupLegacyOrphanedSchedules } from "@/lib/academic/deletion-service";
 import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
@@ -38,7 +38,7 @@ export default async function SchedulePage({
                 batch: true,
                 teacher: { include: { user: true } },
                 lecture: {
-                  select: { id: true, videoUrl: true, chapterId: true, teacher: { select: { id: true, displayName: true, user: { select: { name: true, email: true } } } } },
+                  select: { id: true, videoUrl: true, chapterId: true, recordedMedia: { select: { id: true } }, teacher: { select: { id: true, displayName: true, user: { select: { name: true, email: true } } } } },
                 },
                 test: { select: { id: true } },
                 liveWhiteboardSession: {
@@ -120,11 +120,11 @@ export default async function SchedulePage({
   }
 
   // Flatten all schedules WITHOUT filtering out past, completed or cancelled
-  // Recorded-lecture slots: only for students chosen for that chapter in the batch.
-  const chosen = await allowedChapters(student.id, enrollments.map((e) => e.batch.id));
-  const flatSchedules = enrollments
-    .flatMap((e) => e.batch.schedules)
-    .filter((s) => !(s.classMode === "RECORDED" && !(s.lecture && isAllowed(chosen, s.batchId, s.lecture.chapterId))));
+  // Recorded-lecture slots: respect RecordedChapterViewer when configured for a chapter.
+  const flatSchedules = await withoutUnchosenRecordedSlots(
+    student.id,
+    enrollments.flatMap((e) => e.batch.schedules)
+  );
 
   // Self-heal any recording whose egress_ended webhook never landed (see
   // reconcileRecordingStatus) before rendering - otherwise a missed webhook
@@ -171,6 +171,7 @@ export default async function SchedulePage({
     classMode: s.classMode,
     lectureId: s.lecture?.id || null,
     lectureVideoUrl: s.lecture?.videoUrl || null,
+    isRecorded: s.classMode === "RECORDED" || Boolean(s.lecture?.recordedMedia),
     liveWhiteboardSession: s.liveWhiteboardSession
       ? {
           id: s.liveWhiteboardSession.id,
@@ -334,7 +335,47 @@ export default async function SchedulePage({
     if (item.testId) item.testSubmitted = submitted.has(item.testId);
   }
 
-  const allSchedules: ScheduleItem[] = [...batchScheduleItems, ...doubtScheduleItems, ...allTestItems].sort(
+  // Include any published, dated lectures linked to the student's batches that don't have a BatchSchedule row yet
+  const missingLectures = await getMissingPublishedLectureSchedules(
+    enrollments.map((e) => ({ id: e.batch.id, courseId: e.batch.courseId })),
+    flatSchedules,
+    { studentId: student.id, now }
+  );
+  const synthesizedLectureItems: ScheduleItem[] = missingLectures.map((m) => {
+    const b = batchById.get(m.batchId);
+    return {
+      id: m.id,
+      title: m.title,
+      subject: m.subject,
+      type: m.type,
+      status: m.status,
+      startsAt: m.startsAt.toISOString(),
+      endsAt: m.endsAt.toISOString(),
+      batchId: m.batchId,
+      batch: { id: m.batchId, name: b?.name ?? "Batch", code: b?.code },
+      teacher: m.teacher
+        ? {
+            id: m.teacher.id,
+            user: {
+              name: m.teacher.displayName || m.teacher.user.name,
+              email: m.teacher.user.email,
+            },
+          }
+        : null,
+      classMode: m.classMode,
+      lectureId: m.lectureId,
+      lectureVideoUrl: m.lectureVideoUrl,
+      isRecorded: m.isRecorded,
+      liveWhiteboardSession: null,
+    };
+  });
+
+  const allSchedules: ScheduleItem[] = [
+    ...batchScheduleItems,
+    ...synthesizedLectureItems,
+    ...doubtScheduleItems,
+    ...allTestItems,
+  ].sort(
     (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
   );
 

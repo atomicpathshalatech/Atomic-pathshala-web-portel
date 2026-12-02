@@ -48,6 +48,7 @@ export interface ScheduleItem {
   lectureVideoUrl?: string | null;
   /** RECORDED: a scheduled recorded lecture (plays by itself, live in its slot). */
   classMode?: string | null;
+  isRecorded?: boolean;
   liveWhiteboardSession?: {
     id?: string;
     status?: string;
@@ -600,6 +601,7 @@ function TimelineLectureRow({
   clientNow: Date;
   isLast: boolean;
 }) {
+  const isRecordedSlot = item.classMode === "RECORDED" || Boolean(item.isRecorded);
   const scheduleTarget = {
     id: item.id,
     startsAt: item.startsAt,
@@ -607,10 +609,14 @@ function TimelineLectureRow({
     status: item.status,
     type: item.type,
     classMode: item.classMode,
+    isRecorded: isRecordedSlot,
     liveWhiteboardSession: item.liveWhiteboardSession,
   };
-  const isRecordedSlot = item.classMode === "RECORDED" && Boolean(item.lectureId);
-  const recordedHref = role === "TEACHER" ? `/team/recorded-lectures/${item.lectureId}` : `/recorded-lectures/${item.lectureId}`;
+  const recordedHref = item.lectureId
+    ? role === "TEACHER"
+      ? `/team/recorded-lectures/${item.lectureId}`
+      : `/recorded-lectures/${item.lectureId}`
+    : `/watch/${item.id}`;
 
   const studentEval = canStudentJoin(scheduleTarget, clientNow);
   const teacherEval = canTeacherStart(scheduleTarget, clientNow);
@@ -731,8 +737,13 @@ function TimelineLectureRow({
         {/* Header Tags Row */}
         <div className="flex items-center justify-between gap-1 mb-1 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            {/* Live / Status Badge */}
-            {isLive ? (
+            {/* Live / Recorded / Status Badge */}
+            {isRecordedSlot ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold uppercase tracking-wide shrink-0">
+                <span className="material-symbols-outlined text-[12px]">play_circle</span>
+                Recorded
+              </span>
+            ) : isLive ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wide shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                 Live
@@ -791,6 +802,11 @@ function TimelineLectureRow({
               <span className="text-rose-500 font-semibold flex items-center gap-0.5">
                 <span className="material-symbols-outlined text-[13px]">event_busy</span>
                 Cancelled
+              </span>
+            ) : isRecordedSlot ? (
+              <span className="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-0.5">
+                <span className="material-symbols-outlined text-[13px]">video_library</span>
+                {isCompleted ? "Available" : isLive ? "Premiere" : "Scheduled"}
               </span>
             ) : (
               <span className="text-slate-400 flex items-center gap-0.5">
@@ -1001,7 +1017,7 @@ function TimelineLectureRow({
                   <span>Start Class</span>
                 </button>
               )
-            ) : teacherEval.isCancelled || effectiveStatus === "CANCELLED" ? (
+            ) : teacherEval.isCancelled ? (
               <span className="inline-flex items-center gap-1 py-1 px-2.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-lg text-[10px] font-semibold">
                 <span className="material-symbols-outlined text-[12px]">event_busy</span>
                 <span>Expired / Missed</span>

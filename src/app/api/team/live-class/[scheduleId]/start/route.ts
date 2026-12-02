@@ -29,7 +29,10 @@ export async function POST(
 
     let schedule = await prisma.batchSchedule.findUnique({
       where: { id: params.scheduleId },
-      include: { liveWhiteboardSession: true },
+      include: {
+        liveWhiteboardSession: true,
+        lecture: { select: { id: true, recordedMedia: { select: { id: true } } } },
+      },
     });
 
     if (!schedule) {
@@ -40,12 +43,22 @@ export async function POST(
       if (lecture) {
         schedule = await prisma.batchSchedule.findFirst({
           where: { OR: [{ id: lecture.id }, { lectureId: lecture.id }] },
-          include: { liveWhiteboardSession: true },
+          include: {
+            liveWhiteboardSession: true,
+            lecture: { select: { id: true, recordedMedia: { select: { id: true } } } },
+          },
         });
       }
     }
 
     if (!schedule) return apiError("Scheduled class not found", 404);
+    if (schedule.classMode === "RECORDED" || Boolean(schedule.lecture?.recordedMedia)) {
+      return apiError(
+        "Recorded lectures cannot be started as live classes. Use Watch / Play Recording instead.",
+        400,
+        { code: "RECORDED_CLASS_NOT_STARTABLE" }
+      );
+    }
     if (schedule.type !== "LIVE_CLASS") {
       return apiError("Only Live Class sessions can be transitioned to LIVE.", 400);
     }
