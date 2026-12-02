@@ -2,6 +2,7 @@ import "server-only";
 import type { GlobalRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { computeTeachingStats, type TeacherTeachingStats } from "@/lib/teaching/stats";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 /**
  * Team performance for the Super Admin board.
@@ -40,14 +41,14 @@ export async function teacherBoard(opts: { from?: Date; to?: Date } = {}): Promi
     computeTeachingStats({ teacherIds: ids, from: opts.from, to: opts.to }),
     prisma.batchSchedule.groupBy({
       by: ["teacherId", "status"],
-      where: { teacherId: { in: ids }, isTest: false, type: "LIVE_CLASS", ...(range && { startsAt: range }) },
+      where: { teacherId: { in: ids }, isTest: false, type: "LIVE_CLASS", ...NON_ORPHAN_SCHEDULE_WHERE, ...(range && { startsAt: range }) },
       _count: { _all: true },
     }),
-    prisma.dpp.groupBy({ by: ["createdById"], where: { createdById: { in: userIds } }, _count: { _all: true } }),
-    prisma.test.groupBy({ by: ["createdById"], where: { createdById: { in: userIds } }, _count: { _all: true } }),
-    prisma.doubt.groupBy({ by: ["resolvedById"], where: { resolvedById: { in: userIds } }, _count: { _all: true } }),
+    prisma.dpp.groupBy({ by: ["createdById"], where: { createdById: { in: userIds }, ...(range && { createdAt: range }) }, _count: { _all: true } }),
+    prisma.test.groupBy({ by: ["createdById"], where: { createdById: { in: userIds }, ...(range && { createdAt: range }) }, _count: { _all: true } }),
+    prisma.doubt.groupBy({ by: ["resolvedById"], where: { resolvedById: { in: userIds }, ...(range && { resolvedAt: range }) }, _count: { _all: true } }),
     prisma.liveClassAttendance.findMany({
-      where: { whiteboardSession: { teacherId: { in: ids }, batchSchedule: { isTest: false } } },
+      where: { whiteboardSession: { teacherId: { in: ids }, batchSchedule: { isTest: false } }, ...(range && { joinedAt: range }) },
       select: { whiteboardSession: { select: { teacherId: true } } },
     }),
   ]);
@@ -74,46 +75,114 @@ export async function teacherBoard(opts: { from?: Date; to?: Date } = {}): Promi
     .sort((a, b) => b.totalMinutes - a.totalMinutes || b.totalViews - a.totalViews);
 }
 
+export type StaffTeamField = "ACADEMIC_CONTENT" | "TECH_OPS" | "SUPPORT_CRM" | "LEADERSHIP";
+
 export interface StaffBoardRow {
   userId: string;
   name: string;
   email: string;
   role: string;
+  department: string | null;
+  teamField: StaffTeamField;
   status: string;
   lastLoginAt: Date | null;
+  lastActiveAt: Date | null;
   actions30d: number;
   actionsTotal: number;
   lastActionAt: Date | null;
+  questionsCreated: number;
+  chaptersCreated: number;
+  dppsAndTestsCreated: number;
+  doubtsResolved: number;
+  portalActions30d: number;
   topWork: Array<{ entityType: string; count: number }>;
 }
 
-/** Non-teacher staff: what the audit trail shows they actually did. */
+function classifyTeamField(roleName: string, department: string | null): StaffTeamField {
+  const r = roleName.toUpperCase();
+  const d = (department || "").toUpperCase();
+  if (r.includes("CONTENT") || r.includes("ACADEMIC") || r.includes("SME") || r.includes("REVIEWER") || d.includes("ACADEMIC") || d.includes("CONTENT")) {
+    return "ACADEMIC_CONTENT";
+  }
+  if (r.includes("TECH") || r.includes("DEV") || r.includes("OPS") || r.includes("OPERATION") || r.includes("STUDIO") || r.includes("DESIGN") || d.includes("TECH") || d.includes("OPS")) {
+    return "TECH_OPS";
+  }
+  if (r === "ADMIN" || r === "FOUNDER" || r.includes("MANAGER") || r.includes("HEAD")) {
+    return "LEADERSHIP";
+  }
+  return "SUPPORT_CRM";
+}
+
+/** Non-teacher staff: real output across content, doubts, portal actions, and audit logs. */
 export async function staffBoard(): Promise<StaffBoardRow[]> {
   const users = await prisma.user.findMany({
     where: { teacher: null, role: { name: { notIn: STAFF_EXCLUDED_ROLES } }, student: null },
-    select: { id: true, name: true, email: true, status: true, lastLoginAt: true, role: { select: { name: true } } },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      department: true,
+      status: true,
+      lastLoginAt: true,
+      lastActiveAt: true,
+      role: { select: { name: true } },
+    },
   });
   const ids = users.map((u) => u.id);
   if (ids.length === 0) return [];
   const since = new Date(Date.now() - 30 * 86_400_000);
-  const [total, recent, byType] = await Promise.all([
+  const [total, recent, byType, questions, chapters, dpps, tests, doubts, portal30d] = await Promise.all([
     prisma.auditLog.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }, _max: { createdAt: true } }),
     prisma.auditLog.groupBy({ by: ["userId"], where: { userId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
     prisma.auditLog.groupBy({ by: ["userId", "entityType"], where: { userId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
+    prisma.question.groupBy({ by: ["createdById"], where: { createdById: { in: ids } }, _count: { _all: true } }),
+    prisma.chapter.groupBy({ by: ["createdById"], where: { createdById: { in: ids }, isDeleted: false }, _count: { _all: true } }),
+    prisma.dpp.groupBy({ by: ["createdById"], where: { createdById: { in: ids } }, _count: { _all: true } }),
+    prisma.test.groupBy({ by: ["createdById"], where: { createdById: { in: ids } }, _count: { _all: true } }),
+    prisma.doubt.groupBy({ by: ["resolvedById"], where: { resolvedById: { in: ids } }, _count: { _all: true } }),
+    prisma.pageActivityLog.groupBy({ by: ["userId"], where: { userId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true }, _max: { createdAt: true } }),
   ]);
+
   return users
     .map<StaffBoardRow>((u) => {
       const t = total.find((x) => x.userId === u.id);
+      const p = portal30d.find((x) => x.userId === u.id);
+      const roleName = u.role?.name ?? "—";
+      const qCount = questions.find((x) => x.createdById === u.id)?._count._all ?? 0;
+      const cCount = chapters.find((x) => x.createdById === u.id)?._count._all ?? 0;
+      const dCount = dpps.find((x) => x.createdById === u.id)?._count._all ?? 0;
+      const tCount = tests.find((x) => x.createdById === u.id)?._count._all ?? 0;
+      const doubtCount = doubts.find((x) => x.resolvedById === u.id)?._count._all ?? 0;
+      const audit30 = recent.find((x) => x.userId === u.id)?._count._all ?? 0;
+      const portalCount = p?._count._all ?? 0;
+      const realOutputTotal = qCount + cCount + dCount + tCount + doubtCount + (t?._count._all ?? 0);
+
+      const lastActionCandidates = [t?._max.createdAt, p?._max.createdAt, u.lastActiveAt].filter(
+        (d): d is Date => Boolean(d)
+      );
+      const lastActionAt =
+        lastActionCandidates.length > 0
+          ? new Date(Math.max(...lastActionCandidates.map((d) => d.getTime())))
+          : null;
+
       return {
         userId: u.id,
         name: u.name,
         email: u.email,
-        role: u.role?.name ?? "—",
+        role: roleName,
+        department: u.department,
+        teamField: classifyTeamField(roleName, u.department),
         status: u.status,
         lastLoginAt: u.lastLoginAt,
-        actionsTotal: t?._count._all ?? 0,
-        lastActionAt: t?._max.createdAt ?? null,
-        actions30d: recent.find((x) => x.userId === u.id)?._count._all ?? 0,
+        lastActiveAt: u.lastActiveAt,
+        actionsTotal: realOutputTotal,
+        lastActionAt,
+        actions30d: audit30 + portalCount,
+        questionsCreated: qCount,
+        chaptersCreated: cCount,
+        dppsAndTestsCreated: dCount + tCount,
+        doubtsResolved: doubtCount,
+        portalActions30d: portalCount,
         topWork: byType
           .filter((x) => x.userId === u.id)
           .map((x) => ({ entityType: x.entityType, count: x._count._all }))
@@ -121,5 +190,5 @@ export async function staffBoard(): Promise<StaffBoardRow[]> {
           .slice(0, 4),
       };
     })
-    .sort((a, b) => b.actions30d - a.actions30d);
+    .sort((a, b) => b.actions30d - a.actions30d || b.actionsTotal - a.actionsTotal);
 }

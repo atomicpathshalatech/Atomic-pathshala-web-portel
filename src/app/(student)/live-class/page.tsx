@@ -3,6 +3,7 @@ import Link from "next/link";
 import { WhiteboardPdfDownloadButton } from "@/components/whiteboard/WhiteboardPdfDownloadButton";
 import { requireStudentSession } from "@/lib/auth/session";
 import { withoutUnchosenRecordedSlots } from "@/lib/recorded-lectures/viewers";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 import { prisma } from "@/lib/db";
 import type { BatchSchedule, Teacher, User, Batch } from "@prisma/client";
 
@@ -48,6 +49,7 @@ export default async function LiveClassesListPage() {
           batchId: { in: batchIds },
           type: "LIVE_CLASS",
           endsAt: { gte: dayAgo },
+          ...NON_ORPHAN_SCHEDULE_WHERE,
         },
         orderBy: { startsAt: "asc" },
         include: {

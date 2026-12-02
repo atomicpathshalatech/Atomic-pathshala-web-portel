@@ -10,6 +10,7 @@ import { allowedChapterIds, allowedChapters } from "@/lib/recorded-lectures/view
 import { recordedWatchPath } from "@/lib/recorded-lectures/service";
 import { signedThumbnailUrl } from "@/lib/recorded-lectures/storage";
 import { pickPremiere, premiereState, RECORDED_CLASS_MODE } from "@/lib/recorded-lectures/premiere";
+import { ACTIVE_CHAPTER_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,12 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
     // Only the chapters this student was chosen for (nobody else sees them).
     const chosen = allowedChapterIds(await allowedChapters(student.id, [enrolled.batch.id]), enrolled.batch.id);
     const lectures = await prisma.lecture.findMany({
-      where: recordedForChosenWhere(chosen),
+      where: {
+        ...recordedForChosenWhere(chosen),
+        isDeleted: false,
+        deletedAt: null,
+        chapter: ACTIVE_CHAPTER_WHERE,
+      },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,

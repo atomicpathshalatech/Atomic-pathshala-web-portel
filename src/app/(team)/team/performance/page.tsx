@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 type Tab = "teachers" | "staff" | "students";
 type Period = "all" | "30d" | "month";
-type Params = { tab?: string; q?: string; page?: string; period?: string; refreshed?: string; sort?: string; dir?: string; dept?: string; role?: string; batch?: string; activity?: string };
+type Params = { tab?: string; q?: string; page?: string; period?: string; refreshed?: string; sort?: string; dir?: string; dept?: string; role?: string; team?: string; batch?: string; activity?: string };
 type LinkFn = (over: Record<string, string | number | undefined>) => string;
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -88,6 +88,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     dir: searchParams.dir,
     dept: searchParams.dept,
     role: searchParams.role,
+    team: searchParams.team,
     batch: searchParams.batch,
     activity: searchParams.activity,
   };
@@ -104,14 +105,23 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
           <h1 className="font-headline-lg text-headline-lg text-on-surface font-black">Performance Boards</h1>
           <p className="text-sm text-on-surface-variant mt-1">What people actually did — taught, watched, attempted. Click any column heading to sort (click again to flip). Super Admin only.</p>
         </div>
-        {tab === "teachers" && (
-          <form method="post" action="/api/team/performance/refresh-youtube">
-            <button type="submit" className="px-4 py-2 rounded-xl border border-outline-variant/40 text-xs font-bold text-on-surface hover:bg-surface-container-high flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-base">sync</span>
-              Refresh YouTube numbers
-            </button>
-          </form>
-        )}
+        <div className="flex items-center gap-2">
+          <Link
+            href="/team/analytics"
+            className="px-3.5 py-2 rounded-xl border border-outline-variant/40 text-xs font-bold text-on-surface hover:bg-surface-container-high flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-base">monitoring</span>
+            Portal Analytics →
+          </Link>
+          {tab === "teachers" && (
+            <form method="post" action="/api/team/performance/refresh-youtube">
+              <button type="submit" className="px-4 py-2 rounded-xl border border-outline-variant/40 text-xs font-bold text-on-surface hover:bg-surface-container-high flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-base">sync</span>
+                Refresh YouTube numbers
+              </button>
+            </form>
+          )}
+        </div>
       </div>
       {searchParams.refreshed && (
         <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -283,7 +293,18 @@ async function TeachersTable({ params, period, q, link }: { params: Params; peri
 async function StaffTable({ params, q, link }: { params: Params; q: string; link: LinkFn }) {
   const all = await staffBoard();
   const roles = Array.from(new Set(all.map((r) => r.role))).sort();
-  const filtered = all.filter((r) => (!q || `${r.name} ${r.email}`.toLowerCase().includes(q.toLowerCase())) && (!params.role || r.role === params.role));
+  const TEAM_LABELS: Record<string, string> = {
+    ACADEMIC_CONTENT: "Academic & Content",
+    TECH_OPS: "Tech & Ops",
+    SUPPORT_CRM: "Support & CRM",
+    LEADERSHIP: "Leadership",
+  };
+  const filtered = all.filter(
+    (r) =>
+      (!q || `${r.name} ${r.email}`.toLowerCase().includes(q.toLowerCase())) &&
+      (!params.role || r.role === params.role) &&
+      (!params.team || r.teamField === params.team)
+  );
   const sort = pickSort(STAFF_SORT, params.sort, "actions30d");
   const dir = pickDir(params.dir, TEXT_COLUMNS.has(sort) ? "asc" : "desc");
   const rows = sortRows(filtered, STAFF_SORT, sort, dir);
@@ -292,6 +313,14 @@ async function StaffTable({ params, q, link }: { params: Params; q: string; link
     <section className="glass-card rounded-2xl border border-outline-variant/30 overflow-hidden">
       <FilterForm tab="staff" params={params}>
         <input name="q" defaultValue={q} placeholder="Search name or email…" className={`${input} flex-1 min-w-[180px]`} />
+        <select name="team" defaultValue={params.team ?? ""} className={input}>
+          <option value="">All teams</option>
+          {Object.entries(TEAM_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
         <select name="role" defaultValue={params.role ?? ""} className={input}>
           <option value="">All roles</option>
           {roles.map((r) => (
@@ -305,18 +334,19 @@ async function StaffTable({ params, q, link }: { params: Params; q: string; link
         </span>
       </FilterForm>
       <p className="px-4 py-2 border-b border-outline-variant/20 text-[11px] text-on-surface-variant">
-        Everyone on the team who isn&apos;t a teacher. Work = actions they performed in the portal (from the audit trail); tell us any role-specific numbers you want here (leads, admissions, tickets…).
+        Role &amp; team-based output across Academic/Content, Tech/Ops, Support/CRM, and Leadership — computed from real questions, chapters, DPPs/tests, doubts, portal actions, and audit logs.
       </p>
       <div className="overflow-x-auto">
         <table className="min-w-full">
           <thead className="bg-surface-container-high/40">
             <tr>
               {h("Name", "name")}
+              <th className={th}>Team</th>
               {h("Role", "role")}
-              <th className={th}>Status</th>
-              {h("Actions (30 days)", "actions30d")}
-              {h("Actions (all time)", "actionsTotal")}
-              <th className={th}>Mostly worked on (30 days)</th>
+              {h("30d Activity", "actions30d")}
+              {h("Total Output", "actionsTotal")}
+              <th className={th}>Qs / Chs / DPPs+Tests</th>
+              <th className={th}>Doubts</th>
               {h("Last action", "lastAction")}
               {h("Last login", "lastLogin")}
             </tr>
@@ -325,21 +355,30 @@ async function StaffTable({ params, q, link }: { params: Params; q: string; link
             {rows.map((r) => (
               <tr key={r.userId}>
                 <td className={td}>
-                  <p className="font-bold">{r.name}</p>
+                  <Link href={`/team/users/${r.userId}`} className="font-bold hover:underline">
+                    {r.name}
+                  </Link>
                   <p className="text-[10px] text-on-surface-variant">{r.email}</p>
                 </td>
+                <td className={td}>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
+                    {TEAM_LABELS[r.teamField] ?? r.teamField}
+                  </span>
+                </td>
                 <td className={td}>{r.role.replace(/_/g, " ")}</td>
-                <td className={td}>{r.status}</td>
                 <td className={`${td} font-bold`}>{n(r.actions30d)}</td>
                 <td className={td}>{n(r.actionsTotal)}</td>
-                <td className={td}>{r.topWork.length ? r.topWork.map((w) => `${w.entityType} (${w.count})`).join(", ") : "—"}</td>
+                <td className={td}>
+                  {n(r.questionsCreated)} Qs · {n(r.chaptersCreated)} Ch · {n(r.dppsAndTestsCreated)} D/T
+                </td>
+                <td className={td}>{n(r.doubtsResolved)}</td>
                 <td className={td}>{when(r.lastActionAt)}</td>
                 <td className={td}>{when(r.lastLoginAt)}</td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td className={td} colSpan={8}>
+                <td className={td} colSpan={9}>
                   No staff member matches these filters.
                 </td>
               </tr>

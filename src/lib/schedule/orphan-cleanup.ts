@@ -5,6 +5,31 @@ import { prisma } from "@/lib/db";
 const MAX_GRACE_MS = 120 * 60 * 1000; // 2 hours max late-start grace after startsAt
 const MIN_GRACE_MS = 30 * 60 * 1000;  // 30 mins minimum late-start grace after startsAt
 
+/** Reusable query filters ensuring soft-deleted chapters/lectures and orphaned schedules never surface. */
+export const ACTIVE_CHAPTER_WHERE: Prisma.ChapterWhereInput = {
+  isDeleted: false,
+  deletedAt: null,
+};
+
+export const ACTIVE_LECTURE_WHERE: Prisma.LectureWhereInput = {
+  isDeleted: false,
+  deletedAt: null,
+  chapter: ACTIVE_CHAPTER_WHERE,
+};
+
+export const NON_ORPHAN_SCHEDULE_WHERE: Prisma.BatchScheduleWhereInput = {
+  NOT: { notes: "Chapter deleted" },
+  AND: [
+    { OR: [{ chapterId: null }, { chapter: ACTIVE_CHAPTER_WHERE }] },
+    {
+      OR: [
+        { lectureId: null },
+        { lecture: { isDeleted: false, deletedAt: null, chapter: ACTIVE_CHAPTER_WHERE } },
+      ],
+    },
+  ],
+};
+
 /**
  * Computes the authoritative late-start expiration cutoff for an unstarted class.
  * Matches `getScheduleWindowDates` in `src/lib/schedule/access-rules.ts`.
@@ -16,11 +41,12 @@ export function computeClassGraceEndMs(startsAt: Date, endsAt: Date): number {
 }
 
 /**
- * Cleans up all BatchSchedule rows associated with a chapter before the chapter
- * is deleted so they never remain as orphaned active schedules.
- * - Unstarted SCHEDULED classes with no watch/session history are deleted.
+ * Cleans up ALL BatchSchedule rows associated with a chapter before the chapter
+ * is deleted (hard or soft) so they never remain as orphaned schedules in any
+ * batch timetable, lecture list, or student/teacher feed.
  * - Live classes block non-forced deletion.
- * - Classes with historical recordings/watches are preserved as COMPLETED/CANCELLED.
+ * - Clears any Test Attempt records on tests linked to those schedules first
+ *   (Attempt.testId is Restrict), then deletes all linked BatchSchedule rows.
  */
 export async function cleanupSchedulesForChapter(
   chapterId: string,
@@ -36,10 +62,15 @@ export async function cleanupSchedulesForChapter(
       id: true,
       title: true,
       status: true,
-      liveWhiteboardSession: { select: { actualStartedAt: true, livePhase: true } },
-      _count: { select: { videoWatches: true } },
+      liveWhiteboardSession: {
+        select: { id: true, actualStartedAt: true, livePhase: true, youtubeBroadcastId: true },
+      },
     },
   });
+
+  if (linked.length === 0) {
+    return { deletedCount: 0, cancelledCount: 0 };
+  }
 
   const liveRow = linked.find(
     (s) => s.status === "LIVE" || s.liveWhiteboardSession?.livePhase === "LIVE"
@@ -48,41 +79,48 @@ export async function cleanupSchedulesForChapter(
     return { deletedCount: 0, cancelledCount: 0, liveConflictTitle: liveRow.title };
   }
 
-  const toDeleteIds: string[] = [];
-  const toCancelIds: string[] = [];
+  const allIds = linked.map((s) => s.id);
 
+  // Clear Attempt rows on any Test hanging off these schedules (Attempt.testId is Restrict)
+  const linkedTests = await db.test.findMany({
+    where: { batchScheduleId: { in: allIds } },
+    select: { id: true },
+  });
+  if (linkedTests.length > 0) {
+    await db.attempt.deleteMany({
+      where: { testId: { in: linkedTests.map((t) => t.id) } },
+    });
+  }
+
+  // Cancel any open YouTube broadcasts (best-effort, non-blocking)
   for (const s of linked) {
-    const hasHistory =
-      Boolean(s.liveWhiteboardSession?.actualStartedAt) ||
-      s._count.videoWatches > 0 ||
-      s.status === "COMPLETED";
-
-    if (!hasHistory && s.status === "SCHEDULED") {
-      toDeleteIds.push(s.id);
-    } else if (s.status === "SCHEDULED" || s.status === "LIVE") {
-      toCancelIds.push(s.id);
+    if (s.liveWhiteboardSession?.youtubeBroadcastId) {
+      import("@/lib/live-class/youtube-broadcast")
+        .then(({ cancelYoutubeBroadcastForWhiteboard }) =>
+          cancelYoutubeBroadcastForWhiteboard(s.liveWhiteboardSession!.id)
+        )
+        .catch(() => null);
     }
   }
 
-  if (toDeleteIds.length > 0) {
-    await db.batchSchedule.deleteMany({
-      where: { id: { in: toDeleteIds } },
-    });
-  }
+  const deleted = await db.batchSchedule.deleteMany({
+    where: { id: { in: allIds } },
+  });
 
-  if (toCancelIds.length > 0) {
-    await db.batchSchedule.updateMany({
-      where: { id: { in: toCancelIds } },
-      data: {
-        status: "CANCELLED",
-        notes: "Chapter deleted",
-      },
-    });
-  }
+  // Cancel any pending scheduled notifications (best-effort)
+  import("@/lib/notifications/scheduler")
+    .then(async ({ cancelScheduledNotifications }) => {
+      const { NotificationType } = await import("@/lib/notifications/types");
+      for (const id of allIds) {
+        await cancelScheduledNotifications(NotificationType.CLASS_REMINDER_15_MIN, id);
+        await cancelScheduledNotifications(NotificationType.CLASS_STARTED, id);
+      }
+    })
+    .catch(() => null);
 
   return {
-    deletedCount: toDeleteIds.length,
-    cancelledCount: toCancelIds.length,
+    deletedCount: deleted.count,
+    cancelledCount: 0,
   };
 }
 

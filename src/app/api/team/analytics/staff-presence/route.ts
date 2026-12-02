@@ -4,6 +4,9 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
+import { toISTDateKey } from "@/lib/telemetry/presence";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,12 +21,12 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const dateStr = searchParams.get("date") || new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+    const dateStr = searchParams.get("date") || toISTDateKey(new Date()); // YYYY-MM-DD in IST
     const staffType = searchParams.get("type") || "ALL"; // ALL, TEACHER, ADMIN, OPERATIONS
     const searchQuery = searchParams.get("q")?.trim().toLowerCase() || "";
 
-    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
-    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
+    const startOfDay = new Date(`${dateStr}T00:00:00.000+05:30`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999+05:30`);
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
 
     // Fetch all users with staff/teacher roles

@@ -127,8 +127,23 @@ export function ActivityTelemetryProvider({ children }: { children: React.ReactN
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
+
+    // Lightweight 60s presence heartbeat while tab is visible & user is signed in
+    const heartbeatTimer = session?.user?.id
+      ? window.setInterval(() => {
+          if (typeof document !== "undefined" && document.visibilityState === "visible") {
+            sendTelemetry({
+              path: pathname,
+              action: "HEARTBEAT",
+              title: typeof document !== "undefined" ? document.title : pathname,
+            });
+          }
+        }, 60_000)
+      : null;
+
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
     };
   }, [pathname, searchParams, session?.user?.id]);
 

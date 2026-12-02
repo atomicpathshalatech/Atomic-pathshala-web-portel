@@ -216,7 +216,7 @@ const MODULES_MATRIX = PERMISSION_GROUPS.map((g) => ({
 export function UserDetailEffectiveAccessView({ userId }: { userId: string }) {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"effective" | "overrides" | "professional" | "scoping" | "audit">("effective");
+  const [activeTab, setActiveTab] = useState<"activity" | "effective" | "overrides" | "professional" | "scoping" | "audit">("activity");
 
   // Edit form state
   const [editRole, setEditRole] = useState("");
@@ -454,9 +454,68 @@ export function UserDetailEffectiveAccessView({ userId }: { userId: string }) {
         </div>
       </div>
 
+      {/* Compact Activity & Output Strip */}
+      {user.activitySummary && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Last Login / Active</p>
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+              {user.lastLoginAt
+                ? new Date(user.lastLoginAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+                : "Never"}
+            </p>
+            <p className="text-[11px] text-emerald-600 truncate">
+              Active:{" "}
+              {user.lastActiveAt
+                ? new Date(user.lastActiveAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+                : "—"}
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Portal Time</p>
+            <p className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+              {Math.floor((user.activitySummary.totalPortalTimeSec || 0) / 3600)}h{" "}
+              {Math.floor(((user.activitySummary.totalPortalTimeSec || 0) % 3600) / 60)}m
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {user.activitySummary.loginHistory?.length ?? 0} active days logged
+            </p>
+          </div>
+          {user.teacherId ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Classes Conducted</p>
+              <p className="text-base font-extrabold text-indigo-700 dark:text-indigo-400 mt-0.5 tabular-nums">
+                {user.activitySummary.conductedClasses} / {user.activitySummary.scheduledClasses}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {user.activitySummary.cancelledClasses} cancelled · {user.activitySummary.doubtsResolved} doubts resolved
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doubts Resolved</p>
+              <p className="text-base font-extrabold text-indigo-700 dark:text-indigo-400 mt-0.5 tabular-nums">
+                {user.activitySummary.doubtsResolved}
+              </p>
+              <p className="text-[11px] text-slate-500">Assigned &amp; resolved</p>
+            </div>
+          )}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Content Output</p>
+            <p className="text-base font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">
+              {user.activitySummary.questionsCreated + user.activitySummary.dppsCreated + user.activitySummary.testsCreated}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {user.activitySummary.questionsCreated} Qs · {user.activitySummary.dppsCreated} DPPs · {user.activitySummary.testsCreated} Tests
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* 2. TAB CONTROLS */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
         {[
+          { key: "activity", label: "Activity & Login History", icon: "monitoring" },
           { key: "effective", label: "Effective Access Matrix", icon: "security" },
           { key: "overrides", label: "Permission Overrides", icon: "tune" },
           { key: "professional", label: "Professional & Contract", icon: "badge" },
@@ -479,7 +538,46 @@ export function UserDetailEffectiveAccessView({ userId }: { userId: string }) {
         ))}
       </div>
 
-      {/* 3. TAB 1: EFFECTIVE ACCESS MATRIX */}
+      {/* 3. TAB 0: COMPACT ACTIVITY & LOGIN HISTORY */}
+      {activeTab === "activity" && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Recent Login &amp; Portal Sessions (IST)
+            </h3>
+            <span className="text-[11px] text-slate-400">Last 10 active days</span>
+          </div>
+          {!user.activitySummary?.loginHistory?.length ? (
+            <p className="px-4 py-6 text-xs text-slate-400 text-center">No portal activity recorded yet.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {user.activitySummary.loginHistory.map((day: any) => (
+                <div key={day.date} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 dark:text-slate-100">
+                      {day.formattedDate}{" "}
+                      <span className="text-[11px] font-normal text-slate-400">
+                        ({new Date(day.firstSeenAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })} –{" "}
+                        {new Date(day.lastSeenAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })})
+                      </span>
+                    </p>
+                    {day.topSections?.length > 0 && (
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Sections: {day.topSections.join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 tabular-nums shrink-0">
+                    {Math.floor(day.durationSec / 60)}m
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4. TAB 1: EFFECTIVE ACCESS MATRIX */}
       {activeTab === "effective" && (
         <div className="space-y-4">
           <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/40 rounded-2xl p-4 text-xs text-blue-900 dark:text-blue-200 flex items-start gap-3">

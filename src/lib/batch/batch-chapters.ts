@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { ACTIVE_CHAPTER_WHERE, NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 /**
  * The chapters a batch covers, worked out the same way the student's batch
@@ -20,9 +21,9 @@ export async function chaptersToBatchIds(batchIds: string[]): Promise<Map<string
 
   const [batches, assigned, schedules] = await Promise.all([
     prisma.batch.findMany({ where: { id: { in: batchIds } }, select: { id: true, courseId: true } }),
-    prisma.batchChapter.findMany({ where: { batchId: { in: batchIds } }, select: { batchId: true, chapterId: true } }),
+    prisma.batchChapter.findMany({ where: { batchId: { in: batchIds }, chapter: ACTIVE_CHAPTER_WHERE }, select: { batchId: true, chapterId: true } }),
     prisma.batchSchedule.findMany({
-      where: { batchId: { in: batchIds }, type: { in: ["LIVE_CLASS", "DPP", "TEST"] } },
+      where: { batchId: { in: batchIds }, type: { in: ["LIVE_CLASS", "DPP", "TEST"] }, ...NON_ORPHAN_SCHEDULE_WHERE },
       select: { batchId: true, chapterId: true, topic: true, title: true, chapter: { select: { title: true } } },
     }),
   ]);
@@ -45,7 +46,7 @@ export async function chaptersToBatchIds(batchIds: string[]): Promise<Map<string
   }
   if (courseToBatches.size) {
     const courseChapters = await prisma.chapter.findMany({
-      where: { subject: { courseId: { in: Array.from(courseToBatches.keys()) } } },
+      where: { subject: { courseId: { in: Array.from(courseToBatches.keys()) } }, ...ACTIVE_CHAPTER_WHERE },
       select: { id: true, subject: { select: { courseId: true } } },
     });
     for (const c of courseChapters) {
@@ -69,7 +70,7 @@ export async function chaptersToBatchIds(batchIds: string[]): Promise<Map<string
   }
   if (titleToBatches.size) {
     const byTitle = await prisma.chapter.findMany({
-      where: { title: { in: Array.from(titleToBatches.keys()) } },
+      where: { title: { in: Array.from(titleToBatches.keys()) }, ...ACTIVE_CHAPTER_WHERE },
       select: { id: true, title: true },
     });
     for (const c of byTitle) {

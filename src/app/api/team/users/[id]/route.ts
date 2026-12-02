@@ -79,6 +79,82 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       }
     });
 
+    // Fetch compact activity & role output summary in parallel
+    const [activityLogs, doubtsResolved, questionsCreated, dppsCreated, testsCreated, teacherSchedules] =
+      await Promise.all([
+        prisma.pageActivityLog.findMany({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          take: 300,
+          select: { path: true, title: true, durationSeconds: true, createdAt: true },
+        }),
+        prisma.doubt.count({ where: { resolvedById: userId } }),
+        prisma.question.count({ where: { createdById: userId } }),
+        prisma.dpp.count({ where: { createdById: userId } }),
+        prisma.test.count({ where: { createdById: userId } }),
+        user.teacher
+          ? prisma.batchSchedule.groupBy({
+              by: ["status"],
+              where: { teacherId: user.teacher.id, isTest: false },
+              _count: { _all: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+    let totalPortalTimeSec = 0;
+    const dayBuckets = new Map<
+      string,
+      { formattedDate: string; minMs: number; maxMs: number; durationSec: number; pathCounts: Map<string, number> }
+    >();
+    for (const log of activityLogs) {
+      const dt = new Date(log.createdAt);
+      const ms = dt.getTime();
+      const istKey = dt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const formattedDate = dt.toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+      const dur = Math.max(0, log.durationSeconds || 0);
+      totalPortalTimeSec += dur;
+      const b = dayBuckets.get(istKey) ?? {
+        formattedDate,
+        minMs: ms,
+        maxMs: ms,
+        durationSec: 0,
+        pathCounts: new Map(),
+      };
+      b.minMs = Math.min(b.minMs, ms);
+      b.maxMs = Math.max(b.maxMs, ms);
+      b.durationSec += dur;
+      const sectionLabel = (log.title || log.path || "/").replace(/\s*[|—-]\s*Atomic.*$/i, "").slice(0, 48);
+      b.pathCounts.set(sectionLabel, (b.pathCounts.get(sectionLabel) ?? 0) + Math.max(dur, 10));
+      dayBuckets.set(istKey, b);
+    }
+    const loginHistory = Array.from(dayBuckets.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 10)
+      .map(([date, b]) => ({
+        date,
+        formattedDate: b.formattedDate,
+        firstSeenAt: new Date(b.minMs).toISOString(),
+        lastSeenAt: new Date(b.maxMs).toISOString(),
+        durationSec: b.durationSec > 0 ? b.durationSec : Math.round((b.maxMs - b.minMs) / 1000),
+        topSections: Array.from(b.pathCounts.entries())
+          .sort((x, y) => y[1] - x[1])
+          .slice(0, 3)
+          .map(([label]) => label),
+      }));
+
+    const scheduleCounts = new Map(teacherSchedules.map((s) => [s.status, s._count._all]));
+    const conductedClasses = scheduleCounts.get("COMPLETED") ?? 0;
+    const scheduledClasses =
+      (scheduleCounts.get("SCHEDULED") ?? 0) +
+      (scheduleCounts.get("LIVE") ?? 0) +
+      conductedClasses;
+    const cancelledClasses = scheduleCounts.get("CANCELLED") ?? 0;
+
     return NextResponse.json({
       user: {
         id: user.id,
@@ -100,6 +176,18 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         reportingManagerId: user.reportingManagerId,
         createdAt: user.createdAt.toISOString(),
         lastLoginAt: user.lastLoginAt?.toISOString() || null,
+        lastActiveAt: user.lastActiveAt?.toISOString() || null,
+        activitySummary: {
+          totalPortalTimeSec,
+          loginHistory,
+          scheduledClasses,
+          conductedClasses,
+          cancelledClasses,
+          doubtsResolved,
+          questionsCreated,
+          dppsCreated,
+          testsCreated,
+        },
         overrides: user.userPermissionOverrides,
         effectivePermissions,
         auditLogs: user.auditLogs,

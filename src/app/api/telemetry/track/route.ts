@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { touchUserPresence } from "@/lib/telemetry/presence";
 
 function parseDevice(ua: string) {
   let deviceType = "DESKTOP";
@@ -78,37 +79,44 @@ export async function POST(request: NextRequest) {
       role = (session.user as { role?: string }).role || "STUDENT";
     }
 
-    // Insert activity log
-    await prisma.pageActivityLog.create({
-      data: {
-        visitorId: visitorId || null,
-        userId,
-        userName,
-        userEmail,
-        role,
-        path: path.slice(0, 500),
-        title: title ? String(title).slice(0, 200) : null,
-        action: String(action).slice(0, 50),
-        entityType: entityType ? String(entityType).slice(0, 50) : null,
-        entityId: entityId ? String(entityId).slice(0, 100) : null,
-        ipAddress: ipAddress.slice(0, 60),
-        city: city ? city.slice(0, 100) : null,
-        region: region ? region.slice(0, 100) : null,
-        country: country ? country.slice(0, 50) : null,
-        deviceType,
-        browser,
-        os,
-        durationSeconds: typeof durationSeconds === "number" ? Math.max(0, durationSeconds) : 0,
-        metadata: typeof metadata === "object" ? metadata : {},
-      },
-    });
+    // Skip writing PageActivityLog for lightweight HEARTBEAT pings, but still update presence timestamps
+    if (String(action) !== "HEARTBEAT") {
+      await prisma.pageActivityLog.create({
+        data: {
+          visitorId: visitorId || null,
+          userId,
+          userName,
+          userEmail,
+          role,
+          path: path.slice(0, 500),
+          title: title ? String(title).slice(0, 200) : null,
+          action: String(action).slice(0, 50),
+          entityType: entityType ? String(entityType).slice(0, 50) : null,
+          entityId: entityId ? String(entityId).slice(0, 100) : null,
+          ipAddress: ipAddress.slice(0, 60),
+          city: city ? city.slice(0, 100) : null,
+          region: region ? region.slice(0, 100) : null,
+          country: country ? country.slice(0, 50) : null,
+          deviceType,
+          browser,
+          os,
+          durationSeconds: typeof durationSeconds === "number" ? Math.max(0, durationSeconds) : 0,
+          metadata: typeof metadata === "object" ? metadata : {},
+        },
+      });
+    }
 
-    // Update DeviceSession lastActiveAt if logged in user has a session
+    // Update User.lastActiveAt (+ lastLoginAt on new IST day) and DeviceSession.lastActiveAt
     if (userId) {
-      await prisma.deviceSession.updateMany({
-        where: { userId, isBlocked: false, revokedAt: null },
-        data: { lastActiveAt: new Date(), ipAddress },
-      }).catch(() => {});
+      await Promise.all([
+        touchUserPresence(userId),
+        prisma.deviceSession
+          .updateMany({
+            where: { userId, isBlocked: false, revokedAt: null },
+            data: { lastActiveAt: new Date(), ipAddress },
+          })
+          .catch(() => {}),
+      ]);
     }
 
     return NextResponse.json({ ok: true });

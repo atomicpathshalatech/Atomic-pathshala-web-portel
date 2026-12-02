@@ -6,6 +6,7 @@ import { areResultsReleased } from "@/lib/tests/schedule-rules";
 import type { Prisma } from "@prisma/client";
 import { allowedChapterIds, allowedChapters, withoutUnchosenRecordedSlots } from "@/lib/recorded-lectures/viewers";
 import { WATCHABLE_MEDIA } from "@/lib/recorded-lectures/access";
+import { ACTIVE_CHAPTER_WHERE, NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 const IST = "Asia/Kolkata";
 const dayKey = (d: string | Date) => new Date(d).toLocaleDateString("en-CA", { timeZone: IST });
@@ -284,6 +285,8 @@ export async function loadStudentBatchHome(
   const chosenChapterIds = allowedChapterIds(await chosenPromise, batchId);
   const listedLectures: Prisma.LectureWhereInput = {
     status: "PUBLISHED",
+    isDeleted: false,
+    deletedAt: null,
     OR: [
       { NOT: { videoUrl: { startsWith: "/recorded-lectures/" } } },
       ...(chosenChapterIds.length ? [{ chapterId: { in: chosenChapterIds }, recordedMedia: { is: WATCHABLE_MEDIA } }] : []),
@@ -293,7 +296,7 @@ export async function loadStudentBatchHome(
   // 2. Fetch Assigned Chapters, Course Chapters, & Batch Schedules in parallel
   const [assignedChapters, courseChapters, allSchedules, dppSchedules] = await Promise.all([
     prisma.batchChapter.findMany({
-      where: { batchId },
+      where: { batchId, chapter: ACTIVE_CHAPTER_WHERE },
       include: {
         chapter: {
           include: {
@@ -317,7 +320,7 @@ export async function loadStudentBatchHome(
     }),
     batch.courseId
       ? prisma.chapter.findMany({
-          where: { subject: { courseId: batch.courseId } },
+          where: { subject: { courseId: batch.courseId }, ...ACTIVE_CHAPTER_WHERE },
           include: {
             subject: { select: { id: true, title: true } },
             lectures: {
@@ -337,7 +340,7 @@ export async function loadStudentBatchHome(
         })
       : Promise.resolve([]),
     prisma.batchSchedule.findMany({
-      where: { batchId, type: "LIVE_CLASS" },
+      where: { batchId, type: "LIVE_CLASS", ...NON_ORPHAN_SCHEDULE_WHERE },
       orderBy: { startsAt: "desc" },
       include: {
         teacher: {

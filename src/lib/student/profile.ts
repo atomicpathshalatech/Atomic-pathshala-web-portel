@@ -1,7 +1,9 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hasActiveSubscription } from "@/lib/subscription/guard";
 import type { ChapterStat } from "@/lib/test-engine/analysis-engine";
+import { ACTIVE_CHAPTER_WHERE, ACTIVE_LECTURE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 /**
  * Aggregated "student 360" profile — built because no such aggregator
@@ -48,6 +50,8 @@ export interface StudentCompleteProfile {
     academicStatus?: string;
     board?: string | null;
     createdAt: Date;
+    lastLoginAt: Date | null;
+    lastActiveAt: Date | null;
   };
   subscription: {
     status: string;
@@ -106,6 +110,38 @@ export interface StudentCompleteProfile {
   improvementPlan: string[];
   strongZones: StudentZone[];
   weakZones: StudentZone[];
+  portalActivity: {
+    totalPortalTimeSec: number;
+    loginHistory: {
+      date: string;
+      formattedDate: string;
+      firstSeenAt: string;
+      lastSeenAt: string;
+      durationSec: number;
+      topSections: string[];
+    }[];
+  };
+  watchHistory: {
+    totalWatchSec: number;
+    recordedWatchSec: number;
+    liveWatchSec: number;
+    recentWatched: {
+      id: string;
+      title: string;
+      watchedSec: number;
+      durationSec: number | null;
+      lastWatchedAt: Date;
+    }[];
+  };
+  practiceBreakdown: {
+    atomicGuruChatQuestions: number;
+    atomicGuruQuizQuestions: number;
+    atomicGuruTotal: number;
+    testAndDppQuestions: number;
+    exerciseQuestions: number;
+    generalTotal: number;
+    totalSolved: number;
+  };
 }
 
 const MIN_ATTEMPTS_FOR_ZONE = 3;
@@ -116,7 +152,7 @@ export async function getStudentCompleteProfile(studentId: string): Promise<Stud
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: {
-      user: { select: { id: true, name: true, email: true, phone: true, photoUrl: true, status: true } },
+      user: { select: { id: true, name: true, email: true, phone: true, photoUrl: true, status: true, lastLoginAt: true, lastActiveAt: true } },
       subscription: true,
       batchEnrollments: {
         where: { status: "ACTIVE" },
@@ -177,14 +213,14 @@ export async function getStudentCompleteProfile(studentId: string): Promise<Stud
   let completedCount = 0;
   if (batchIds.length > 0) {
     const assignedChapterIds = await prisma.batchChapter
-      .findMany({ where: { batchId: { in: batchIds } }, select: { chapterId: true }, distinct: ["chapterId"] })
+      .findMany({ where: { batchId: { in: batchIds }, chapter: ACTIVE_CHAPTER_WHERE }, select: { chapterId: true }, distinct: ["chapterId"] })
       .then((rows) => rows.map((r) => r.chapterId));
 
     if (assignedChapterIds.length > 0) {
       const [total, completed] = await Promise.all([
-        prisma.lecture.count({ where: { chapterId: { in: assignedChapterIds }, status: "PUBLISHED" } }),
+        prisma.lecture.count({ where: { chapterId: { in: assignedChapterIds }, status: "PUBLISHED", ...ACTIVE_LECTURE_WHERE } }),
         prisma.lectureProgress.count({
-          where: { studentId, lecture: { chapterId: { in: assignedChapterIds }, status: "PUBLISHED" } },
+          where: { studentId, lecture: { chapterId: { in: assignedChapterIds }, status: "PUBLISHED", ...ACTIVE_LECTURE_WHERE } },
         }),
       ]);
       assignedCount = total;
@@ -267,6 +303,115 @@ export async function getStudentCompleteProfile(studentId: string): Promise<Stud
     improvementPlan.push("Attempt a few more tests so we can identify your weak chapters with confidence.");
   }
 
+  // ---- Portal Activity, Video Watch Duration, and Practice Breakdown ----
+  const [activityLogs, videoWatches, liveAttendanceAgg, quizAttemptsAgg, exerciseAttemptsAgg, testDppAnsweredRows] =
+    await Promise.all([
+      prisma.pageActivityLog.findMany({
+        where: { userId: student.userId },
+        orderBy: { createdAt: "desc" },
+        take: 400,
+        select: { path: true, title: true, durationSeconds: true, createdAt: true },
+      }),
+      prisma.videoWatch.findMany({
+        where: { studentId },
+        orderBy: { lastWatchedAt: "desc" },
+        select: {
+          id: true,
+          watchedSec: true,
+          durationSec: true,
+          lastWatchedAt: true,
+          lecture: { select: { title: true } },
+          batchSchedule: { select: { title: true } },
+        },
+      }),
+      prisma.liveClassAttendance.aggregate({
+        where: { studentId },
+        _sum: { activeDurationSec: true },
+      }),
+      prisma.quizAttempt.aggregate({
+        where: { userId: student.userId },
+        _sum: { correct: true, wrong: true },
+      }),
+      prisma.exerciseAttempt.aggregate({
+        where: { userId: student.userId },
+        _sum: { correctCount: true, incorrectCount: true },
+      }),
+      prisma.$queryRaw<Array<{ answered: bigint }>>`
+        SELECT COUNT(*) FILTER (
+          WHERE jsonb_typeof(aa."selectedOptionIds") = 'array'
+            AND jsonb_array_length(aa."selectedOptionIds") > 0
+        ) AS answered
+        FROM attempt_answers aa
+        JOIN attempts a ON a.id = aa."attemptId"
+        WHERE a."studentId" = ${studentId}
+      `,
+    ]);
+
+  let totalPortalTimeSec = 0;
+  const dayBuckets = new Map<
+    string,
+    { formattedDate: string; minMs: number; maxMs: number; durationSec: number; pathCounts: Map<string, number> }
+  >();
+  for (const log of activityLogs) {
+    const dt = new Date(log.createdAt);
+    const ms = dt.getTime();
+    const istKey = dt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const formattedDate = dt.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    const dur = Math.max(0, log.durationSeconds || 0);
+    totalPortalTimeSec += dur;
+    const b = dayBuckets.get(istKey) ?? {
+      formattedDate,
+      minMs: ms,
+      maxMs: ms,
+      durationSec: 0,
+      pathCounts: new Map(),
+    };
+    b.minMs = Math.min(b.minMs, ms);
+    b.maxMs = Math.max(b.maxMs, ms);
+    b.durationSec += dur;
+    const sectionLabel = (log.title || log.path || "/").replace(/\s*[|—-]\s*Atomic.*$/i, "").slice(0, 48);
+    b.pathCounts.set(sectionLabel, (b.pathCounts.get(sectionLabel) ?? 0) + Math.max(dur, 10));
+    dayBuckets.set(istKey, b);
+  }
+  const loginHistory = Array.from(dayBuckets.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 14)
+    .map(([date, b]) => ({
+      date,
+      formattedDate: b.formattedDate,
+      firstSeenAt: new Date(b.minMs).toISOString(),
+      lastSeenAt: new Date(b.maxMs).toISOString(),
+      durationSec: b.durationSec > 0 ? b.durationSec : Math.round((b.maxMs - b.minMs) / 1000),
+      topSections: Array.from(b.pathCounts.entries())
+        .sort((x, y) => y[1] - x[1])
+        .slice(0, 3)
+        .map(([label]) => label),
+    }));
+
+  const recordedWatchSec = videoWatches.reduce((s, v) => s + (v.watchedSec || 0), 0);
+  const liveWatchSec = liveAttendanceAgg._sum.activeDurationSec ?? 0;
+  const totalWatchSec = recordedWatchSec + liveWatchSec;
+  const recentWatched = videoWatches.slice(0, 8).map((v) => ({
+    id: v.id,
+    title: v.lecture?.title || v.batchSchedule?.title || "Recorded Lecture",
+    watchedSec: v.watchedSec || 0,
+    durationSec: v.durationSec ?? null,
+    lastWatchedAt: v.lastWatchedAt,
+  }));
+
+  const atomicGuruQuizQuestions =
+    (quizAttemptsAgg._sum.correct ?? 0) + (quizAttemptsAgg._sum.wrong ?? 0);
+  const atomicGuruTotal = questionsAsked + atomicGuruQuizQuestions;
+  const testAndDppQuestions = Number(testDppAnsweredRows[0]?.answered ?? 0);
+  const exerciseQuestions =
+    (exerciseAttemptsAgg._sum.correctCount ?? 0) + (exerciseAttemptsAgg._sum.incorrectCount ?? 0);
+  const generalTotal = testAndDppQuestions + exerciseQuestions;
+
   return {
     student: {
       id: student.id,
@@ -292,6 +437,8 @@ export async function getStudentCompleteProfile(studentId: string): Promise<Stud
       academicStatus: student.status,
       board: student.board,
       createdAt: student.createdAt,
+      lastLoginAt: student.user.lastLoginAt,
+      lastActiveAt: student.user.lastActiveAt,
     },
     subscription: student.subscription
       ? {
@@ -352,5 +499,24 @@ export async function getStudentCompleteProfile(studentId: string): Promise<Stud
     improvementPlan,
     strongZones,
     weakZones,
+    portalActivity: {
+      totalPortalTimeSec,
+      loginHistory,
+    },
+    watchHistory: {
+      totalWatchSec,
+      recordedWatchSec,
+      liveWatchSec,
+      recentWatched,
+    },
+    practiceBreakdown: {
+      atomicGuruChatQuestions: questionsAsked,
+      atomicGuruQuizQuestions,
+      atomicGuruTotal,
+      testAndDppQuestions,
+      exerciseQuestions,
+      generalTotal,
+      totalSolved: atomicGuruTotal + generalTotal,
+    },
   };
 }

@@ -11,6 +11,7 @@ import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { clearAttemptsForSchedules } from "@/lib/team/resource-delete";
 import { thumbnailFields } from "@/lib/creative/thumbnail";
 import { teamRecordedSlotFilter } from "@/lib/recorded-lectures/visibility";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -28,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
           orderBy: { enrolledAt: "desc" },
         },
         schedules: {
-          where: recordedSlots,
+          where: { ...recordedSlots, ...NON_ORPHAN_SCHEDULE_WHERE },
           include: { teacher: { include: { user: true } } },
           orderBy: { startsAt: "asc" },
         },

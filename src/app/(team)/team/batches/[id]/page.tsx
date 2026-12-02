@@ -9,6 +9,7 @@ import { BatchDetailClient } from "@/components/team-portal/BatchDetailClient";
 import { extractYouTubeVideoId } from "@/lib/live-class/youtube";
 import { isSuperAdminUser } from "@/lib/rbac/guard";
 import { teamRecordedSlotFilter } from "@/lib/recorded-lectures/visibility";
+import { NON_ORPHAN_SCHEDULE_WHERE } from "@/lib/schedule/orphan-cleanup";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -42,7 +43,7 @@ export default async function BatchDetailPage({ params }: { params: { id: string
       },
       schedules: {
         // Scheduled recorded lectures: only the owner sees them on the team side.
-        where: recordedSlots,
+        where: { ...recordedSlots, ...NON_ORPHAN_SCHEDULE_WHERE },
         // The chapter rides along because the Content tab lists the chapters
         // imported into this batch, and a batch only knows its chapters
         // through the schedules that reference them — there is no direct
