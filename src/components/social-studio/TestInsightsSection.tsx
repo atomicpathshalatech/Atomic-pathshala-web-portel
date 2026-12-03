@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type {
   TestCatalogItem,
   TestInsightsDetail,
-} from "@/lib/social-studio/test-insights-service";
+} from "@/lib/social-studio/insights-test-service";
 import {
   EmptyDataState,
   formatMetric,

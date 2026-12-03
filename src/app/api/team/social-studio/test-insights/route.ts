@@ -4,7 +4,7 @@ import { requireSocialStudioContext } from "@/lib/social-studio/auth";
 import {
   getTestInsightsCatalog,
   getTestInsightsDetail,
-} from "@/lib/social-studio/test-insights-service";
+} from "@/lib/social-studio/insights-test-service";
 
 export async function GET(request: NextRequest) {
   try {
