@@ -376,6 +376,13 @@ export const PERMISSIONS = {
   COMMUNICATION_DRAFT_EDIT: "communication.draft.edit",
   COMMUNICATION_APPROVAL_SUBMIT: "communication.approval.submit",
   COMMUNICATION_CAMPAIGN_VIEW: "communication.campaign.view",
+
+  // Social Media Studio & Analytics Center
+  SOCIAL_STUDIO_ACCESS: "social_studio.access",
+  SOCIAL_STUDIO_DESIGN: "social_studio.design",
+  SOCIAL_STUDIO_APPROVE: "social_studio.approve",
+  SOCIAL_STUDIO_SETTINGS: "social_studio.settings",
+  SOCIAL_STUDIO_FINANCE_VIEW: "social_studio.finance.view",
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -748,6 +755,9 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.HOME_VIEW,
     PERMISSIONS.BANNER_MANAGE,
     PERMISSIONS.FOUNDER_MANAGE,
+    PERMISSIONS.SOCIAL_STUDIO_ACCESS,
+    PERMISSIONS.SOCIAL_STUDIO_DESIGN,
+    PERMISSIONS.ANALYTICS_SOCIAL_VIEW,
   ],
   DEPARTMENT_HEAD: [
     PERMISSIONS.TEAM_PORTAL_ACCESS,

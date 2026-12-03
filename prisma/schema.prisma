@@ -10982,5 +10982,226 @@ model UserActivityEvent {
   @@map("user_activity_events")
 }
 
+// ============================================================================
+// ATOMIC OPS — SOCIAL MEDIA STUDIO & ANALYTICS CENTER
+// ============================================================================
+
+model SocialMediaBrandSettings {
+  id               String   @id @default(cuid())
+  brandName        String   @default("Atomic Pathshala")
+  tagline          String   @default("Empowering NEET & JEE Aspirants with Precision Analytics")
+  taglineHindi     String   @default("सटीक विश्लेषण और स्मार्ट तैयारी के साथ NEET और JEE की सफलता")
+  primaryColor     String   @default("#0B5ED7")
+  secondaryColor   String   @default("#0F172A")
+  accentColor      String   @default("#38BDF8")
+  successColor     String   @default("#16A34A")
+  warningColor     String   @default("#EA580C")
+  logoUrl          String   @default("/brand/logo.png")
+  websiteUrl       String   @default("atomicpathshala.com")
+  defaultFooter    String   @default("Atomic Pathshala • atomicpathshala.com")
+  linkedinHandle   String?
+  instagramHandle  String?
+  linkedinApiReady Boolean  @default(false)
+  instagramApiReady Boolean @default(false)
+  defaultLanguage  String   @default("EN")
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("social_media_brand_settings")
+}
+
+model SocialMediaTemplate {
+  id               String   @id @default(cuid())
+  name             String
+  category         String   // TEST_PERFORMANCE | SUBJECT_PERFORMANCE | CHAPTER_INSIGHTS | TOPPER_ANNOUNCEMENT | STUDENT_IMPROVEMENT | MONTHLY_GROWTH | WEEKLY_LEARNING | PLATFORM_MILESTONE | FEATURE_SHOWCASE | AI_TECH_SHOWCASE | NEW_BATCH | FACULTY_INTRO | EDUCATIONAL_INSIGHTS | PRODUCT_UPDATE | QUESTION_OF_THE_DAY | EXAM_PREP_TIPS
+  description      String?
+  supportedFormats String[] @default(["LINKEDIN_PORTRAIT", "IG_PORTRAIT", "IG_SQUARE"])
+  defaultFormat    String   @default("LINKEDIN_PORTRAIT")
+  colorTheme       Json     // { primary, secondary, accent, background, text }
+  elements         Json     // Array of editable CanvasElement definitions
+  dataBindings     Json?    // Mapping of element IDs to metric keys
+  previewUrl       String?
+  isDefault        Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  graphics SocialMediaGraphic[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("social_media_templates")
+}
+
+model SocialMediaReport {
+  id           String   @id @default(cuid())
+  title        String
+  category     String   // OVERVIEW | TEST_PERFORMANCE | SUBJECT_CHAPTER | STUDENT_GROWTH | PLATFORM_GROWTH | LEARNING_ACTIVITY
+  sourcePeriod String   // e.g. "last_30_days", "2026-11", "custom:2026-11-01..2026-11-30"
+  filters      Json?
+  summaryData  Json     // Verified server-aggregated snapshot
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  graphics SocialMediaGraphic[]
+
+  @@index([category])
+  @@index([createdById])
+  @@map("social_media_reports")
+}
+
+model SocialMediaGraphic {
+  id                String    @id @default(cuid())
+  title             String
+  category          String
+  format            String    @default("LINKEDIN_PORTRAIT") // LINKEDIN_PORTRAIT | LINKEDIN_SQUARE | LINKEDIN_LANDSCAPE | IG_PORTRAIT | IG_SQUARE | IG_STORY | CAROUSEL | PDF_A4
+  width             Int       @default(1080)
+  height            Int       @default(1350)
+  templateId        String?
+  reportId          String?
+  relatedEntityId   String?   // e.g. testId, batchId, studentId
+  sourceDataPeriod  String?
+  dataSnapshot      Json?
+  elements          Json      @default("[]")
+  background        Json?     // { type: "solid" | "gradient", value: string }
+  status            String    @default("DRAFT") // DRAFT | READY_FOR_REVIEW | APPROVED | EXPORTED | PUBLISHED | ARCHIVED
+  consentVerified   Boolean   @default(false)
+  anonymizeStudents Boolean   @default(true)
+  isDeleted         Boolean   @default(false)
+  deletedAt         DateTime?
+  createdById       String
+  approvedById      String?
+  approvedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  template     SocialMediaTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  report       SocialMediaReport?       @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  slides       SocialMediaSlide[]
+  captions     SocialMediaCaption[]
+  exports      SocialMediaExport[]
+  approvals    SocialMediaApproval[]
+  publications SocialMediaPublication[]
+
+  @@index([status, isDeleted])
+  @@index([category])
+  @@index([createdById])
+  @@map("social_media_graphics")
+}
+
+model SocialMediaSlide {
+  id         String   @id @default(cuid())
+  graphicId  String
+  order      Int      @default(0)
+  title      String?
+  background Json?
+  elements   Json     @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  graphic SocialMediaGraphic @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+
+  @@index([graphicId, order])
+  @@map("social_media_slides")
+}
+
+model SocialMediaCaption {
+  id               String   @id @default(cuid())
+  graphicId        String?
+  title            String?
+  language         String   @default("EN") // EN | HI | HINGLISH
+  style            String   @default("DATA_DRIVEN") // PROFESSIONAL | EDUCATIONAL | DATA_DRIVEN | MOTIVATIONAL | PRODUCT_FOCUSED | TECH_FOCUSED
+  linkedinHeadline String?
+  linkedinCaption  String?  @db.Text
+  instagramCaption String?  @db.Text
+  shortCopy        String?  @db.Text
+  cta              String?
+  hashtags         String[] @default([])
+  createdById      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  graphic SocialMediaGraphic? @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+
+  @@index([graphicId])
+  @@map("social_media_captions")
+}
+
+model SocialMediaExport {
+  id             String   @id @default(cuid())
+  graphicId      String?
+  title          String
+  format         String   // PNG | JPG | PDF | ZIP
+  platformFormat String?  // LINKEDIN_PORTRAIT | IG_STORY | etc.
+  fileName       String
+  fileUrl        String?
+  templateId     String?
+  reportSource   String?
+  exportedById   String
+  createdAt      DateTime @default(now())
+
+  graphic SocialMediaGraphic? @relation(fields: [graphicId], references: [id], onDelete: SetNull)
+
+  @@index([graphicId])
+  @@index([exportedById])
+  @@index([createdAt])
+  @@map("social_media_exports")
+}
+
+model SocialMediaApproval {
+  id        String   @id @default(cuid())
+  graphicId String
+  action    String   // SUBMITTED | APPROVED | REJECTED | CHANGES_REQUESTED
+  note      String?
+  actorId   String
+  createdAt DateTime @default(now())
+
+  graphic SocialMediaGraphic @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+
+  @@index([graphicId, createdAt])
+  @@map("social_media_approvals")
+}
+
+model SocialMediaPublication {
+  id             String    @id @default(cuid())
+  graphicId      String
+  platform       String    // LINKEDIN | INSTAGRAM
+  status         String    @default("MANUAL_SHARE") // PENDING | PUBLISHED | FAILED | MANUAL_SHARE
+  externalPostId String?
+  externalUrl    String?
+  captionUsed    String?   @db.Text
+  errorMessage   String?
+  publishedById  String
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  graphic SocialMediaGraphic @relation(fields: [graphicId], references: [id], onDelete: Cascade)
+
+  @@index([graphicId])
+  @@map("social_media_publications")
+}
+
+model StudentRecognitionConsent {
+  id            String    @id @default(cuid())
+  studentId     String    @unique
+  consentStatus String    @default("PENDING") // PENDING | APPROVED | REVOKED
+  allowName     Boolean   @default(false)
+  allowPhoto    Boolean   @default(false)
+  allowScore    Boolean   @default(false)
+  consentedBy   String?
+  consentedAt   DateTime?
+  notes         String?
+  updatedById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([consentStatus])
+  @@map("student_recognition_consents")
+}
+
+
 
 

@@ -145,6 +145,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
   {
     title: "Insights & Security",
     items: [
+      { href: "/team/social-media-studio", label: "Social Media Studio", icon: "auto_awesome_mosaic", permission: PERMISSIONS.SOCIAL_STUDIO_ACCESS, description: "Analytics center, test insights, graphic designer & social content library" },
       { href: "/team/analytics", label: "Analytics", icon: "analytics", permission: PERMISSIONS.ANALYTICS_VIEW, description: "Platform-wide engagement analytics" },
       { href: "/team/performance", label: "Performance Boards", icon: "monitoring", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, superAdminOnly: true, description: "Executive KPI board" },
       { href: "/team/live-diagnostics", label: "Live Class Diagnostics", icon: "monitor_heart", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, superAdminOnly: true, description: "WebRTC and live class stream health" },
