@@ -792,6 +792,30 @@ export function TeacherLiveClassRoom({
   const [pollStagePos, setPollStagePos] = useState<{ x: number; y: number } | null>(null);
   // "Class Status": everything that must be working, in one place.
   const [statusOpen, setStatusOpen] = useState(false);
+  const [goLiveOpen, setGoLiveOpen] = useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
+  const [appChannelInfo, setAppChannelInfo] = useState<{
+    configured: boolean;
+    verified: boolean;
+    channelId: string | null;
+    channelTitle: string | null;
+    error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/team/live-class/delivery-options")
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && json?.success && json?.data?.appChannel) {
+          setAppChannelInfo(json.data.appChannel);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   // The leaderboard the teacher just published — the teacher sees the same popup as the students.
   const [shownLeaderboard, setShownLeaderboard] = useState<PublishedLeaderboard | null>(null);
   const [pollModalTab, setPollModalTab] = useState<"quiz" | "ranks">("quiz");
@@ -3648,279 +3672,90 @@ export function TeacherLiveClassRoom({
         </button>
       </aside>
 
-      {/* Header */}
-      <header className="live-header teacher-compact-header flex flex-nowrap items-center justify-between gap-x-2 sm:gap-x-3 px-3 sm:px-4 lg:px-6 py-1.5 border-b border-[#2d2e3b] bg-[#1a1b23] min-w-0">
-        <div className="min-w-0 shrink flex flex-nowrap items-center gap-x-3">
+      {/* Header — compact, zero-overflow responsive toolbar */}
+      <header className="live-header teacher-compact-header relative flex flex-nowrap items-center justify-between gap-x-2 px-2.5 sm:px-4 py-1.5 border-b border-[#2d2e3b] bg-[#1a1b23] min-w-0">
+        {/* Left: Back + Title + optional PDF reload */}
+        <div className="min-w-0 shrink flex flex-nowrap items-center gap-x-2">
           <button
             type="button"
             onClick={onBackClick}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition shrink-0 cursor-pointer shadow-xs"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition shrink-0 cursor-pointer"
             title="Leave this screen without ending class for students"
+            aria-label="Back / Leave"
           >
             <span className="material-symbols-outlined text-sm">arrow_back</span>
-            <span className="hidden sm:inline">Back / Leave</span>
+            <span className="hidden md:inline">Back</span>
           </button>
-          <div className="min-w-0">
-            <p className="text-[11px] text-gray-500 truncate">{batchName}</p>
-            <h1 className="text-sm font-medium text-gray-200 truncate">{scheduleTitle}</h1>
+          <div className="min-w-0 max-w-[140px] sm:max-w-[200px] lg:max-w-[240px]">
+            <p className="text-[10px] text-gray-400 truncate leading-tight">{batchName}</p>
+            <h1 className="text-xs sm:text-sm font-medium text-gray-100 truncate leading-tight">{scheduleTitle}</h1>
           </div>
           {wbSession.presentationUrl ? (
             <button
               type="button"
               disabled={pdfLoadState.loading}
               onClick={() => handleLoadPresentationPdf()}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/40 transition active:scale-95 shadow cursor-pointer"
-              title="Click to load or reload PDF presentation onto whiteboard slides"
+              className="hidden sm:inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/40 transition shrink-0 cursor-pointer"
+              title={`Reload presentation: ${wbSession.presentationName || "PDF"}`}
             >
               <span className="material-symbols-outlined text-xs">picture_as_pdf</span>
-              <span className="truncate max-w-[200px]">{wbSession.presentationName || "Presentation PDF"}</span>
+              <span className="hidden xl:inline truncate max-w-[110px]">{wbSession.presentationName || "Slides"}</span>
               <span className={`material-symbols-outlined text-xs text-blue-400 ${pdfLoadState.loading ? "animate-spin" : ""}`}>
                 {pdfLoadState.loading ? "progress_activity" : "sync"}
               </span>
             </button>
-          ) : wbSession.presentationName ? (
-            <span className="hidden lg:inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md bg-blue-500/10 text-blue-300 border border-blue-500/30">
-              <span className="material-symbols-outlined text-xs">description</span>
-              {wbSession.presentationName}
-            </span>
           ) : null}
         </div>
 
-        {/* One line always — before and after Start (it used to wrap to two). Overflow scrolls sideways. */}
-        <div className="flex flex-nowrap items-center gap-1.5 min-w-0 overflow-x-auto teacher-header-scroll">
+        {/* Center: Essential live controls (no horizontal scroll) */}
+        <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
           <SaveIndicator state={saveState} />
 
-          {/* Stream mic mute (students stop hearing the teacher) */}
+          {/* Stream mic mute */}
           <button
             type="button"
             onClick={() => setStreamMicMuted((m) => !m)}
-            className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition ${
+            className={`flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer ${
               streamMicMuted
                 ? "bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30"
                 : "bg-slate-800/80 text-slate-300 border-slate-700/80 hover:bg-slate-700 hover:text-white"
             }`}
             title={streamMicMuted ? "Unmute microphone for students" : "Mute microphone for students"}
+            aria-label={streamMicMuted ? "Unmute microphone" : "Mute microphone"}
           >
             <span className="material-symbols-outlined text-sm">{streamMicMuted ? "mic_off" : "mic"}</span>
-            <span className="hidden xl:inline">{streamMicMuted ? "Muted" : "Mic"}</span>
           </button>
 
-          {/* Quick Camera Toggle (Ctrl+X) — also takes the camera out of the class video */}
+          {/* Quick Camera Toggle (Ctrl+X) */}
           <button
             type="button"
             onClick={() => setCameraHidden((prev) => !prev)}
-            className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition ${
+            className={`flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer ${
               cameraHidden
                 ? "bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30"
                 : "bg-slate-800/80 text-slate-300 border-slate-700/80 hover:bg-slate-700 hover:text-white"
             }`}
             title="Toggle Teacher Camera overlay (Shortcut: Ctrl + X)"
+            aria-label={cameraHidden ? "Show camera" : "Hide camera"}
           >
             <span className="material-symbols-outlined text-sm">{cameraHidden ? "videocam_off" : "videocam"}</span>
-            <span className="hidden xl:inline">{cameraHidden ? "Show cam" : "Cam"}</span>
           </button>
 
-          {/* Chroma Key Green Screen Toggle */}
-          <button
-            type="button"
-            onClick={toggleChromaKey}
-            className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition ${
-              chromaKeyEnabled
-                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30 shadow-xs"
-                : "bg-slate-800/80 text-slate-400 border-slate-700/80 hover:bg-slate-700 hover:text-white"
-            }`}
-            title="Toggle Chroma Key Green Screen Removal on Teacher Camera"
+          {/* Compact Student Count */}
+          <span
+            className="hidden sm:inline-flex items-center gap-1 text-xs text-gray-300 px-2 py-1 rounded-md bg-slate-800/60 border border-slate-700/60"
+            title={`${studentCount} ${isClassLive ? "watching" : "waiting"}`}
           >
-            <span className="material-symbols-outlined text-sm">filter_vintage</span>
-            <span className="hidden xl:inline">{chromaKeyEnabled ? "Chroma on" : "Chroma"}</span>
-          </button>
-
-          {/* Pre-Flight Wizard Trigger */}
-          <button
-            type="button"
-            onClick={() => setShowPreFlightWizard(true)}
-            className="flex items-center gap-1.5 text-xs font-medium text-blue-300 bg-blue-950/40 hover:bg-blue-900/50 border border-blue-500/30 px-3 py-1.5 rounded-lg transition"
-            title="Configure Teaching Material, Theme, and Video Devices"
-          >
-            <span className="material-symbols-outlined text-sm">tune</span>
-            <span className="hidden xl:inline">Setup</span>
-          </button>
-
-          {/* Authoritative Live Status & Timers */}
-          {isClassLive ? (
-            <div className="flex items-center gap-2">
-              {/* Class lifecycle as it really is: Starting until the encoder is sending (or YouTube confirms), then LIVE; a failed encoder says so. */}
-              {desktopStream?.state === "failed" ? (
-                <span
-                  className="flex items-center gap-1.5 text-xs font-bold text-rose-300 border border-rose-500/40 bg-rose-950/40 px-3 py-1 rounded-full"
-                  title={desktopStream.error || "The encoder stopped sending to YouTube"}
-                >
-                  <span className="w-2 h-2 rounded-full bg-rose-400" />
-                  Stream failed
-                </span>
-              ) : youtubeGateActive || desktopStream?.state === "starting" || desktopStream?.state === "reconnecting" ? (
-                <span
-                  className="flex items-center gap-1.5 text-xs font-bold text-sky-300 border border-sky-500/40 bg-sky-950/40 px-3 py-1 rounded-full"
-                  title={
-                    desktopStream?.state === "reconnecting"
-                      ? "The connection to YouTube dropped — reconnecting by itself"
-                      : "Students will see the class once YouTube receives the stream"
-                  }
-                >
-                  <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-                  {desktopStream?.state === "reconnecting" ? "Reconnecting…" : "Starting…"}
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 text-xs font-bold text-red-400 border border-red-500/40 bg-red-950/40 px-3 py-1 rounded-full">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                  LIVE
-                </span>
-              )}
-
-              {/* Elapsed Time */}
-              <span
-                className="text-xs font-mono font-semibold text-gray-300 bg-black/40 border border-gray-700/60 px-2.5 py-1 rounded-md"
-                title={`Class runtime: ${formatDurationFriendly(elapsedSeconds)} since start`}
-              >
-                {formatHms(elapsedSeconds)}
-              </span>
-
-              {/* YouTube Live Stream Indicator when running on YouTube (or simulcasting alongside the interactive room) */}
-              {(wbSession?.videoTransport === "YOUTUBE" || wbSession?.videoTransport === "BOTH") && wbSession?.youtubeVideoId && !youtubeGateActive && (
-                <a
-                  href={`https://www.youtube.com/watch?v=${wbSession.youtubeVideoId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 px-2.5 py-1 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/40 rounded-lg text-xs font-bold transition ml-1.5"
-                  title="Open YouTube Live Broadcast in new tab"
-                >
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                  <span>YouTube</span>
-                  <span className="material-symbols-outlined text-xs">open_in_new</span>
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-amber-400 border border-amber-500/40 bg-amber-950/40 px-3 py-1 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                PRE-CLASS
-              </span>
-              {secondsUntilStart > 0 ? (
-                <span className="text-xs font-mono font-medium text-amber-300 bg-amber-950/30 border border-amber-800/40 px-2.5 py-1 rounded-md">
-                  Starts in: {formatHms(secondsUntilStart)}
-                </span>
-              ) : (
-                <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/30 border border-emerald-800/40 px-2.5 py-1 rounded-md">
-                  Ready to Start
-                </span>
-              )}
-            </div>
-          )}
-
-          <span className="flex items-center gap-1.5 text-xs text-gray-400">
-            <span className="material-symbols-outlined text-base">groups</span>
-            {studentCount} {isClassLive ? "watching" : "waiting"}
+            <span className="material-symbols-outlined text-sm text-gray-400">groups</span>
+            <span className="tabular-nums font-medium">{studentCount}</span>
           </span>
 
-          {/* Authoritative Start Class Button */}
-          {!isClassLive && (
-            <div className="flex items-center gap-2">
-              {/* One way to start a class: the YouTube stream's Video ID + Stream key, then Start Class.
-                  Left empty, the class uses the stream already set up for it (on its schedule, or its own automatic one). */}
-              <input
-                type="text"
-                value={youtubeInputUrl}
-                onChange={(e) => {
-                  setYoutubeInputUrl(e.target.value);
-                  setYoutubeInputError(null);
-                }}
-                aria-label="YouTube Video ID"
-                placeholder={
-                  wbSession?.youtubeVideoId
-                    ? `Video ID: ${wbSession.youtubeVideoId}`
-                    : classMode !== "APP_ONLY" && scheduledYoutubeUrl && extractYouTubeVideoId(scheduledYoutubeUrl)
-                    ? `Video ID: ${extractYouTubeVideoId(scheduledYoutubeUrl)}`
-                    : "YouTube Video ID (or link)"
-                }
-                title="The Video ID of the live stream in YouTube Studio (the 11 characters after youtube.com/live/ or watch?v=). A full link works too. Public or Unlisted is chosen in YouTube Studio; Unlisted is not private — anyone with the link can watch on YouTube (only the app checks enrolment)."
-                className="w-44 h-8 rounded-lg bg-[#1a1c27] border border-[#2d2e3b] px-2.5 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-red-500/60"
-              />
-              <div className="flex">
-                <input
-                  type={streamKeyInputVisible ? "text" : "password"}
-                  value={streamKeyInput}
-                  onChange={(e) => {
-                    setStreamKeyInput(e.target.value);
-                    setYoutubeInputError(null);
-                  }}
-                  aria-label="YouTube Stream Key"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={wbSession?.youtubeStreamKey ? "Stream key saved ✓" : "Stream key"}
-                  title="YouTube Studio → Go live → Stream → Stream key. Sent once over HTTPS, kept encrypted for this class only, never shown again."
-                  className="w-40 h-8 rounded-l-lg bg-[#1a1c27] border border-[#2d2e3b] px-2.5 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-red-500/60"
-                />
-                <button
-                  type="button"
-                  onClick={() => setStreamKeyInputVisible((v) => !v)}
-                  className="h-8 w-8 shrink-0 rounded-r-lg border border-l-0 border-[#2d2e3b] text-gray-300 hover:text-white"
-                  title={streamKeyInputVisible ? "Hide key" : "Show key"}
-                >
-                  <span className="material-symbols-outlined text-sm">{streamKeyInputVisible ? "visibility_off" : "visibility"}</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={startingClass || !canStartClass}
-                onClick={() => startClass()}
-                className={`flex items-center gap-1.5 text-xs font-bold px-4 py-1.5 rounded-lg shadow-md transition active:scale-95 ${
-                  canStartClass
-                    ? "text-white bg-red-600 hover:bg-red-500 shadow-red-600/30 ring-2 ring-red-400/40 animate-pulse cursor-pointer"
-                    : "text-gray-400 bg-gray-800 border border-gray-700 cursor-not-allowed opacity-60"
-                }`}
-                title="Start the class for all students — any time"
-              >
-                <span className="material-symbols-outlined text-base">sensors</span>
-                {startingClass ? "Starting…" : "Start Class"}
-              </button>
-              {youtubeInputError && (
-                <span className="text-xs text-rose-300 max-w-md line-clamp-2" title={youtubeInputError}>
-                  {youtubeInputError}
-                </span>
-              )}
-              {startClassError && (
-                <span className="text-xs text-red-400 max-w-md line-clamp-2" title={startClassError}>
-                  {startClassError}
-                </span>
-              )}
-            </div>
-          )}
-          {recordingWarning && (
-            <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-xs font-semibold text-amber-300">
-              <span className="material-symbols-outlined text-sm">warning</span>
-              {recordingWarning}
-            </div>
-          )}
-          {youtubeSimulcastWarning && (
-            <div
-              className="fixed left-1/2 top-16 z-[80] w-[min(92vw,720px)] -translate-x-1/2 flex items-start gap-2 rounded-xl bg-amber-950/95 border border-amber-500/60 px-4 py-3 text-xs font-semibold leading-snug text-amber-100 shadow-2xl"
-              role="alert"
-            >
-              <span className="material-symbols-outlined text-base text-amber-300">warning</span>
-              <span className="flex-1">{youtubeSimulcastWarning}</span>
-              <button type="button" onClick={() => setYoutubeSimulcastWarning(null)} className="text-amber-300 hover:text-white" title="Dismiss">
-                <span className="material-symbols-outlined text-base">close</span>
-              </button>
-            </div>
-          )}
+          {/* Live / Pre-Class Status + Timer Pill (opens Status Popover) */}
           {(() => {
             const yt = wbSession.videoTransport === "YOUTUBE" || wbSession.videoTransport === "BOTH";
             const streaming = desktopStream?.state === "streaming";
             const fps = desktopStream?.fps ?? null;
             const low = desktopStream?.quality === "480p" || desktopStream?.quality === "360p";
-            // Stream health from what the encoder really sends (and YouTube's own verdict when known).
             const health: "Excellent" | "Good" | "Poor" | "Disconnected" | null = !yt
               ? null
               : !desktopStream
@@ -3956,18 +3791,44 @@ export function TeacherLiveClassRoom({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setStatusOpen((o) => !o)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                  onClick={() => {
+                    setStatusOpen((o) => !o);
+                    setGoLiveOpen(false);
+                    setHeaderMoreOpen(false);
+                  }}
+                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                     problem
                       ? "bg-amber-500/15 border-amber-500/50 text-amber-200"
                       : isClassLive
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
-                      : "bg-slate-500/15 border-slate-500/40 text-slate-200"
+                      ? desktopStream?.state === "failed"
+                        ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                        : youtubeGateActive
+                        ? "bg-sky-500/15 border-sky-500/40 text-sky-200"
+                        : "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                      : "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700"
                   }`}
-                  title="Class status — camera, mic, board, chat, poll, YouTube"
+                  title="Class status & stream health"
                 >
-                  <span className={`w-2 h-2 rounded-full ${problem ? "bg-amber-400" : isClassLive ? "bg-emerald-400 animate-pulse" : "bg-slate-400"}`} />
-                  {isClassLive ? "CLASS LIVE" : youtubeGateActive ? "CONNECTING" : "NOT STARTED"}
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      problem
+                        ? "bg-amber-400"
+                        : isClassLive
+                        ? youtubeGateActive
+                          ? "bg-sky-400 animate-pulse"
+                          : "bg-emerald-400 animate-pulse"
+                        : "bg-amber-400"
+                    }`}
+                  />
+                  <span className="tabular-nums font-mono">
+                    {isClassLive
+                      ? youtubeGateActive
+                        ? "CONNECTING"
+                        : formatHms(elapsedSeconds)
+                      : secondsUntilStart > 0
+                      ? formatHms(secondsUntilStart)
+                      : "READY"}
+                  </span>
                   <span className="material-symbols-outlined text-sm">expand_more</span>
                 </button>
                 {statusOpen && (
@@ -4005,6 +3866,19 @@ export function TeacherLiveClassRoom({
                             <span className="text-gray-400 pl-6">Stream health</span>
                             <span className={`font-bold ${healthTone}`}>{health}</span>
                           </div>
+                          {wbSession?.youtubeVideoId && (
+                            <div className="pl-6 pt-1">
+                              <a
+                                href={`https://www.youtube.com/watch?v=${wbSession.youtubeVideoId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] text-red-400 hover:underline font-semibold"
+                              >
+                                Open on YouTube
+                                <span className="material-symbols-outlined text-xs">open_in_new</span>
+                              </a>
+                            </div>
+                          )}
                           {desktopStream && (
                             <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 pl-6 text-[11px] text-gray-400">
                               <span>Bitrate</span>
@@ -4038,108 +3912,295 @@ export function TeacherLiveClassRoom({
               </div>
             );
           })()}
-          {(desktopStream || desktopStreamError) && (
-            <span
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                desktopStreamError || desktopStream?.state === "reconnecting" || desktopStream?.state === "failed"
-                  ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
-                  : "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
-              }`}
-              title={desktopStream?.warnings?.join(" · ") || undefined}
-            >
-              <span className="material-symbols-outlined text-sm">
-                {desktopStreamError ? "error" : desktopStream?.state === "streaming" ? "cast_connected" : "sync"}
-              </span>
-              {desktopStreamError
-                ? `Built-in encoder: ${desktopStreamError}`
-                : desktopStream?.state === "streaming"
-                ? `On air · ${desktopStream.quality ? desktopStream.quality.replace("-low", "") + " · " : ""}${Math.round(desktopStream.bitrateKbps ?? 0)} kbps${desktopStream.networkLimited ? " · slow internet, quality lowered" : ""}`
-                : desktopStream?.state === "reconnecting"
-                ? "Reconnecting to YouTube…"
-                : "Starting…"}
-            </span>
+
+          {/* Pre-class: Compact YouTube Stream Setup Popover + Start Class */}
+          {!isClassLive && (
+            <div className="relative flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setGoLiveOpen((o) => !o);
+                  setStatusOpen(false);
+                  setHeaderMoreOpen(false);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                  youtubeInputUrl.trim() || wbSession?.youtubeVideoId || (classMode !== "APP_ONLY" && scheduledYoutubeUrl)
+                    ? "bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25"
+                    : "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700"
+                }`}
+                title="Configure YouTube link, channel, and stream key"
+              >
+                <span className="material-symbols-outlined text-sm text-red-400">smart_display</span>
+                <span className="hidden md:inline">
+                  {youtubeInputUrl.trim()
+                    ? "Link Set"
+                    : wbSession?.youtubeVideoId
+                    ? wbSession.youtubeVideoId
+                    : "YouTube"}
+                </span>
+                <span className="material-symbols-outlined text-sm">expand_more</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={startingClass || !canStartClass}
+                onClick={() => startClass()}
+                className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95 ${
+                  canStartClass
+                    ? "text-white bg-red-600 hover:bg-red-500 ring-1 ring-red-400/50 cursor-pointer"
+                    : "text-gray-400 bg-gray-800 border border-gray-700 cursor-not-allowed opacity-60"
+                }`}
+                title="Start the class for all students"
+              >
+                <span className="material-symbols-outlined text-sm">sensors</span>
+                <span>{startingClass ? "Starting…" : "Start Class"}</span>
+              </button>
+
+              {goLiveOpen && (
+                <div className="absolute right-0 top-full mt-2 z-[70] w-80 sm:w-96 rounded-2xl border border-[#2d2e3b] bg-[#12131c] p-4 shadow-2xl text-white space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#252836]">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-base text-red-400">smart_display</span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-200">YouTube Live Setup</span>
+                    </div>
+                    <button type="button" onClick={() => setGoLiveOpen(false)} className="text-gray-400 hover:text-white">
+                      <span className="material-symbols-outlined text-base">close</span>
+                    </button>
+                  </div>
+
+                  {/* Verified Channel Identity */}
+                  <div className="rounded-xl bg-[#1a1c27] border border-[#2d2e3b] p-2.5 text-xs">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Authorized App Channel</div>
+                    {appChannelInfo ? (
+                      appChannelInfo.verified ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-emerald-300 truncate">{appChannelInfo.channelTitle || "Verified Channel"}</span>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">{appChannelInfo.channelId}</span>
+                        </div>
+                      ) : (
+                        <p className="text-amber-300 text-[11px]">{appChannelInfo.error || "Channel not verified. Paste a YouTube link below or contact admin."}</p>
+                      )
+                    ) : (
+                      <span className="text-slate-400 text-[11px]">Checking channel authorization…</span>
+                    )}
+                  </div>
+
+                  {/* YouTube Link / Video ID */}
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-300">
+                      YouTube Live Link or Video ID <span className="text-slate-400 font-normal">(optional for App Unlisted)</span>
+                    </label>
+                    <input
+                      type="text"
+                      data-dark-input="true"
+                      value={youtubeInputUrl}
+                      onChange={(e) => {
+                        setYoutubeInputUrl(e.target.value);
+                        setYoutubeInputError(null);
+                      }}
+                      aria-label="YouTube Video ID"
+                      placeholder={
+                        wbSession?.youtubeVideoId
+                          ? `Current: ${wbSession.youtubeVideoId}`
+                          : classMode !== "APP_ONLY" && scheduledYoutubeUrl && extractYouTubeVideoId(scheduledYoutubeUrl)
+                          ? `Scheduled: ${extractYouTubeVideoId(scheduledYoutubeUrl)}`
+                          : "https://youtube.com/live/... or 11-char ID"
+                      }
+                      className="w-full h-9 rounded-lg bg-[#1a1c27] border border-[#2d2e3b] px-3 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-red-500 font-mono"
+                    />
+                  </div>
+
+                  {/* Optional Stream Key */}
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-300">
+                      Stream Key <span className="text-slate-400 font-normal">(only if using own YouTube Studio stream)</span>
+                    </label>
+                    <div className="flex">
+                      <input
+                        type={streamKeyInputVisible ? "text" : "password"}
+                        data-dark-input="true"
+                        value={streamKeyInput}
+                        onChange={(e) => {
+                          setStreamKeyInput(e.target.value);
+                          setYoutubeInputError(null);
+                        }}
+                        aria-label="YouTube Stream Key"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={wbSession?.youtubeStreamKey ? "Stream key saved ✓" : "Paste stream key"}
+                        className="flex-1 h-9 rounded-l-lg bg-[#1a1c27] border border-[#2d2e3b] px-3 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-red-500 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setStreamKeyInputVisible((v) => !v)}
+                        className="h-9 w-9 shrink-0 rounded-r-lg border border-l-0 border-[#2d2e3b] bg-[#1a1c27] text-gray-300 hover:text-white flex items-center justify-center"
+                        title={streamKeyInputVisible ? "Hide key" : "Show key"}
+                      >
+                        <span className="material-symbols-outlined text-sm">{streamKeyInputVisible ? "visibility_off" : "visibility"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {(youtubeInputError || startClassError) && (
+                    <div className="rounded-lg bg-rose-950/70 border border-rose-500/40 p-2.5 text-[11px] text-rose-200">
+                      {youtubeInputError || startClassError}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={startingClass || !canStartClass}
+                    onClick={() => {
+                      setGoLiveOpen(false);
+                      startClass();
+                    }}
+                    className="w-full h-9 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-sm">sensors</span>
+                    <span>{startingClass ? "Starting…" : "Save & Start Class"}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
+
           {youtubeGateActive && !desktopStream && (
             <button
               type="button"
               onClick={() => setShowObsStreamInfo(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 transition"
+              className="hidden lg:flex items-center gap-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 px-2.5 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 transition"
               title="Open OBS setup"
             >
               <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
-              {youtubeGate?.state === "LIVE"
-                ? "🔴 LIVE on YouTube — Broadcast active"
-                : youtubeGate?.state === "YOUTUBE_ACTIVE"
-                ? "YouTube is receiving your stream — going live…"
-                : youtubeGate?.streamStatus === "active"
-                ? "Stream connected — YouTube is receiving video data…"
-                : "Waiting for stream ingestion — students will see the class once YouTube receives it"}
+              <span>{youtubeGate?.streamStatus === "active" ? "Stream active…" : "Waiting for stream…"}</span>
             </button>
           )}
-          {/* OBS Stream Key & Setup Button (shown whenever mode is YOUTUBE or BOTH) */}
-          {(isClassLive || wbSession?.videoTransport === "YOUTUBE" || wbSession?.videoTransport === "BOTH") && (
+        </div>
+
+        {/* Right: Secondary Tools Menu + End Class */}
+        <div className="shrink-0 z-20 flex items-center gap-1.5 pl-2 border-l border-[#2d2e3b]">
+          <div className="relative">
             <button
               type="button"
               onClick={() => {
-                setShowObsStreamInfo(true);
-                if (!wbSession?.youtubeStreamKey || !obsBroadcastUrl) {
-                  fetchStreamKey();
-                }
+                setHeaderMoreOpen((o) => !o);
+                setStatusOpen(false);
+                setGoLiveOpen(false);
               }}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition shadow-sm ${
-                !isClassLive
-                  ? "bg-red-600/30 hover:bg-red-600/50 border-red-500 text-red-200 ring-1 ring-red-400/50 cursor-pointer"
-                  : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 cursor-pointer"
-              }`}
-              title="Open OBS Studio Stream Key, RTMP URL & Browser Source URL"
+              className="flex items-center gap-1 text-xs font-semibold text-gray-300 bg-slate-800/80 border border-slate-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-700 hover:text-white transition cursor-pointer"
+              title="More classroom tools & settings"
+              aria-label="More tools"
             >
-              <span className="material-symbols-outlined text-sm text-red-400">key</span>
-              <span>Stream key</span>
+              <span className="material-symbols-outlined text-sm">tune</span>
+              <span className="hidden lg:inline">Tools</span>
             </button>
-          )}
 
-        </div>
-
-        {/* Pinned Right-Hand Action Bar (Never scrolled out of view on any resolution) */}
-        <div className="shrink-0 z-20 flex items-center gap-2 pl-2 sm:pl-3 border-l border-[#2d2e3b]">
-          {stagePreviewAvailable && (
-            <button
-              type="button"
-              onClick={() => setStagePreviewOpen((o) => !o)}
-              className={`text-xs font-semibold border px-2.5 py-1.5 rounded-md transition ${
-                stagePreviewOpen ? "text-white border-sky-500 bg-sky-900/40" : "text-gray-300 border-gray-600 hover:bg-gray-700"
-              }`}
-              title="Show exactly what the class video (YouTube) shows"
-            >
-              Preview
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="text-xs font-semibold text-gray-300 border border-gray-600 px-2.5 py-1.5 rounded-md hover:bg-gray-700 transition"
-          >
-            Settings
-          </button>
+            {headerMoreOpen && (
+              <div className="absolute right-0 top-full mt-2 z-[70] w-56 rounded-2xl border border-[#2d2e3b] bg-[#12131c] p-1.5 shadow-2xl text-white space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleChromaKey();
+                    setHeaderMoreOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-sm text-emerald-400">filter_vintage</span>
+                    Chroma Key
+                  </span>
+                  <span className={`text-[10px] font-bold ${chromaKeyEnabled ? "text-emerald-400" : "text-slate-500"}`}>
+                    {chromaKeyEnabled ? "ON" : "OFF"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPreFlightWizard(true);
+                    setHeaderMoreOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                >
+                  <span className="material-symbols-outlined text-sm text-blue-400">checklist</span>
+                  Pre-Flight Setup
+                </button>
+                {(isClassLive || wbSession?.videoTransport === "YOUTUBE" || wbSession?.videoTransport === "BOTH") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowObsStreamInfo(true);
+                      if (!wbSession?.youtubeStreamKey || !obsBroadcastUrl) fetchStreamKey();
+                      setHeaderMoreOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                  >
+                    <span className="material-symbols-outlined text-sm text-red-400">key</span>
+                    OBS Stream Key & Link
+                  </button>
+                )}
+                {stagePreviewAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStagePreviewOpen((o) => !o);
+                      setHeaderMoreOpen(false);
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-sm text-sky-400">preview</span>
+                      Stage Preview
+                    </span>
+                    <span className={`text-[10px] font-bold ${stagePreviewOpen ? "text-sky-400" : "text-slate-500"}`}>
+                      {stagePreviewOpen ? "ON" : "OFF"}
+                    </span>
+                  </button>
+                )}
+                {wbSession.presentationUrl && (
+                  <button
+                    type="button"
+                    disabled={pdfLoadState.loading}
+                    onClick={() => {
+                      handleLoadPresentationPdf();
+                      setHeaderMoreOpen(false);
+                    }}
+                    className="sm:hidden w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                  >
+                    <span className="material-symbols-outlined text-sm text-blue-400">picture_as_pdf</span>
+                    Reload Presentation
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(true);
+                    setHeaderMoreOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-slate-800/80 transition text-left"
+                >
+                  <span className="material-symbols-outlined text-sm text-slate-300">settings</span>
+                  Classroom Settings
+                </button>
+              </div>
+            )}
+          </div>
 
           {isClassLive && (!confirmingEnd ? (
             <button
               type="button"
               onClick={() => setConfirmingEnd(true)}
-              className="text-xs font-bold text-white bg-red-600 hover:bg-red-700 border border-red-500 px-3.5 py-1.5 rounded-lg shadow-md hover:shadow-red-600/30 transition active:scale-95 flex items-center gap-1.5"
+              className="text-xs font-bold text-white bg-red-600 hover:bg-red-700 border border-red-500 px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95 flex items-center gap-1 cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">call_end</span>
-              End class
+              <span>End</span>
             </button>
           ) : (
-            <div className="flex items-center gap-1.5 bg-red-950/90 border border-red-500/60 p-1 rounded-lg">
-              <span className="text-[11px] font-medium text-red-200 pl-1 hidden sm:inline">End class?</span>
+            <div className="flex items-center gap-1 bg-red-950/90 border border-red-500/60 p-1 rounded-lg">
               <button
                 type="button"
                 disabled={ending}
                 onClick={endClass}
-                className="text-xs font-bold text-white bg-red-600 hover:bg-red-500 px-3 py-1 rounded-md disabled:opacity-60 transition shadow"
+                className="text-xs font-bold text-white bg-red-600 hover:bg-red-500 px-2.5 py-1 rounded-md disabled:opacity-60 transition"
               >
                 {ending ? "Ending…" : "Confirm"}
               </button>
@@ -4153,6 +4214,55 @@ export function TeacherLiveClassRoom({
             </div>
           ))}
         </div>
+
+        {/* Floating Error & Retry Banner (never clipped by header overflow) */}
+        {(startClassError || youtubeInputError) && !goLiveOpen && (
+          <div
+            className="fixed left-1/2 top-16 z-[80] w-[min(92vw,680px)] -translate-x-1/2 flex items-start gap-2.5 rounded-xl bg-rose-950/95 border border-rose-500/60 px-4 py-3 text-xs font-medium text-rose-100 shadow-2xl"
+            role="alert"
+          >
+            <span className="material-symbols-outlined text-base text-rose-300 shrink-0">error</span>
+            <span className="flex-1 leading-snug">{youtubeInputError || startClassError}</span>
+            <button
+              type="button"
+              onClick={() => startClass()}
+              disabled={startingClass}
+              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStartClassError(null);
+                setYoutubeInputError(null);
+              }}
+              className="text-rose-300 hover:text-white shrink-0"
+              title="Dismiss"
+            >
+              <span className="material-symbols-outlined text-base">close</span>
+            </button>
+          </div>
+        )}
+
+        {recordingWarning && (
+          <div className="fixed left-1/2 top-16 z-[79] -translate-x-1/2 flex items-center gap-1.5 rounded-lg bg-amber-950/95 border border-amber-500/50 px-3 py-2 text-xs font-semibold text-amber-200 shadow-xl">
+            <span className="material-symbols-outlined text-sm">warning</span>
+            {recordingWarning}
+          </div>
+        )}
+        {youtubeSimulcastWarning && (
+          <div
+            className="fixed left-1/2 top-16 z-[80] w-[min(92vw,720px)] -translate-x-1/2 flex items-start gap-2 rounded-xl bg-amber-950/95 border border-amber-500/60 px-4 py-3 text-xs font-semibold leading-snug text-amber-100 shadow-2xl"
+            role="alert"
+          >
+            <span className="material-symbols-outlined text-base text-amber-300">warning</span>
+            <span className="flex-1">{youtubeSimulcastWarning}</span>
+            <button type="button" onClick={() => setYoutubeSimulcastWarning(null)} className="text-amber-300 hover:text-white" title="Dismiss">
+              <span className="material-symbols-outlined text-base">close</span>
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main canvas area */}
@@ -6130,6 +6240,7 @@ export function TeacherLiveClassRoom({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    data-dark-input="true"
                     placeholder="https://youtube.com/live/xxxx or 11-char Video ID"
                     value={manualObsYtLink}
                     onChange={(e) => {

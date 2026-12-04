@@ -175,7 +175,7 @@ export async function getYoutubeChannelAccessToken(key: YoutubeChannelKey, force
 // ---------------------------------------------------------------------------
 
 const IDENTITY_TTL_MS = 6 * 60 * 60 * 1000;
-const verifiedIdentity = new Map<YoutubeChannelKey, { channelId: string; at: number }>();
+const verifiedIdentity = new Map<YoutubeChannelKey, { channelId: string; title: string | null; at: number }>();
 const warnedUnverified = new Set<YoutubeChannelKey>();
 
 export function clearVerifiedYoutubeChannelIdentity(key?: YoutubeChannelKey): void {
@@ -207,23 +207,16 @@ export async function fetchAuthorizedChannel(
  * anything — it logs once per process and lets the call through, so existing
  * single-channel deployments keep working until the id is set.
  */
-export async function ensureYoutubeChannelIdentity(key: YoutubeChannelKey): Promise<void> {
+export async function ensureYoutubeChannelIdentity(key: YoutubeChannelKey): Promise<{ channelId: string; title: string | null }> {
   const cfg = getYoutubeChannelConfig(key);
-  if (!cfg.expectedChannelId) {
-    if (!warnedUnverified.has(key)) {
-      warnedUnverified.add(key);
-      console.warn(`[youtube_channel_unverified] ${cfg.channelIdEnv} is not set — cannot verify which channel the ${key} token belongs to.`);
+  const hit = verifiedIdentity.get(key);
+  if (hit && Date.now() - hit.at < IDENTITY_TTL_MS) {
+    if (!cfg.expectedChannelId || hit.channelId === cfg.expectedChannelId) {
+      return { channelId: hit.channelId, title: hit.title };
     }
-    return;
   }
 
-  const hit = verifiedIdentity.get(key);
-  if (hit && hit.channelId === cfg.expectedChannelId && Date.now() - hit.at < IDENTITY_TTL_MS) return;
-
-  // A channel id looks like UC + 22 characters. Anything else (a refresh
-  // token pasted into the wrong variable has happened) is reported by name
-  // only — the value itself never goes into an error or a log.
-  if (!/^UC[\w-]{22}$/.test(cfg.expectedChannelId)) {
+  if (cfg.expectedChannelId && !/^UC[\w-]{22}$/.test(cfg.expectedChannelId)) {
     throw new YoutubeApiError({
       kind: "CONFIG",
       status: null,
@@ -234,14 +227,87 @@ export async function ensureYoutubeChannelIdentity(key: YoutubeChannelKey): Prom
   }
 
   const channel = await fetchAuthorizedChannel(key);
-  if (!channel || channel.id !== cfg.expectedChannelId) {
+  if (!channel) {
+    throw new YoutubeApiError({
+      kind: "CONFIG",
+      status: null,
+      reason: "channelNotFound",
+      operation: `${key} channel identity check`,
+      detail: `The OAuth token for ${key} (${cfg.refreshTokenEnv}) did not resolve to any YouTube channel.`,
+    });
+  }
+
+  // Prevent APP from ever using MAIN's channel or vice-versa even when expectedChannelId is unset
+  const otherKey: YoutubeChannelKey = key === "APP" ? "MAIN" : "APP";
+  const otherCfg = getYoutubeChannelConfig(otherKey);
+  if (otherCfg.expectedChannelId && channel.id === otherCfg.expectedChannelId) {
     throw new YoutubeApiError({
       kind: "CONFIG",
       status: null,
       reason: "channelIdentityMismatch",
       operation: `${key} channel identity check`,
-      detail: `channel identity mismatch: ${cfg.refreshTokenEnv} belongs to ${channel?.id ?? "no channel"}, not the channel set in ${cfg.channelIdEnv}.`,
+      detail: `Channel identity collision: ${cfg.refreshTokenEnv} belongs to ${otherKey} channel (${channel.id}). Refusing to proceed.`,
     });
   }
-  verifiedIdentity.set(key, { channelId: channel.id, at: Date.now() });
+
+  if (cfg.expectedChannelId && channel.id !== cfg.expectedChannelId) {
+    throw new YoutubeApiError({
+      kind: "CONFIG",
+      status: null,
+      reason: "channelIdentityMismatch",
+      operation: `${key} channel identity check`,
+      detail: `channel identity mismatch: ${cfg.refreshTokenEnv} belongs to ${channel.id} (${channel.title ?? "unnamed"}), not ${cfg.channelIdEnv}.`,
+    });
+  }
+
+  if (!cfg.expectedChannelId && !warnedUnverified.has(key)) {
+    warnedUnverified.add(key);
+    console.warn(`[youtube_channel_unpinned] ${cfg.channelIdEnv} is not set; resolved ${key} token to ${channel.id} (${channel.title ?? "unnamed"}).`);
+  }
+
+  verifiedIdentity.set(key, { channelId: channel.id, title: channel.title, at: Date.now() });
+  return { channelId: channel.id, title: channel.title };
+}
+
+export interface YoutubeChannelIdentitySummary {
+  key: YoutubeChannelKey;
+  configured: boolean;
+  verified: boolean;
+  channelId: string | null;
+  channelTitle: string | null;
+  error: string | null;
+}
+
+/** Safe, non-secret channel identity summary for teacher/admin UIs. */
+export async function getYoutubeChannelIdentitySummary(key: YoutubeChannelKey): Promise<YoutubeChannelIdentitySummary> {
+  if (!youtubeChannelConfigured(key)) {
+    return {
+      key,
+      configured: false,
+      verified: false,
+      channelId: null,
+      channelTitle: null,
+      error: `YouTube ${key} channel credentials are not configured.`,
+    };
+  }
+  try {
+    const resolved = await ensureYoutubeChannelIdentity(key);
+    return {
+      key,
+      configured: true,
+      verified: true,
+      channelId: resolved.channelId,
+      channelTitle: resolved.title,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      key,
+      configured: true,
+      verified: false,
+      channelId: null,
+      channelTitle: null,
+      error: err instanceof Error ? err.message : "Failed to verify YouTube channel identity.",
+    };
+  }
 }

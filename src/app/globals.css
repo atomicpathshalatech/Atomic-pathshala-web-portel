@@ -115,9 +115,9 @@
    * `dark:bg-slate-800` in light mode! Match only unprefixed dark background
    * classes (`[class^="bg-..."]` or `[class*=" bg-..."]`).
    */
-  html:not(.dark) select:not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]),
-  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]),
-  html:not(.dark) textarea:not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]) {
+  html:not(.dark) select:not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]):not([class*="bg-[#0"]):not([class*="bg-[#1"]):not([class*="bg-[#2"]):not([data-dark-input]),
+  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]):not([class*="bg-[#0"]):not([class*="bg-[#1"]):not([class*="bg-[#2"]):not([data-dark-input]),
+  html:not(.dark) textarea:not([class^="bg-slate-800"]):not([class*=" bg-slate-800"]):not([class^="bg-slate-900"]):not([class*=" bg-slate-900"]):not([class^="bg-slate-950"]):not([class*=" bg-slate-950"]):not([class^="bg-black"]):not([class*=" bg-black"]):not([class^="bg-gray-800"]):not([class*=" bg-gray-800"]):not([class^="bg-gray-900"]):not([class*=" bg-gray-900"]):not([class^="bg-zinc-900"]):not([class*=" bg-zinc-900"]):not([class^="bg-surface-dark"]):not([class*=" bg-surface-dark"]):not([class^="bg-atomic-navy"]):not([class*=" bg-atomic-navy"]):not([class^="bg-atomic-slate"]):not([class*=" bg-atomic-slate"]):not([class*="bg-[#0"]):not([class*="bg-[#1"]):not([class*="bg-[#2"]):not([data-dark-input]) {
     color-scheme: light !important;
     color: #0f172a !important;
   }
@@ -131,9 +131,17 @@
   }
 
   /* Form controls with explicit unprefixed dark background classes in light mode */
-  :is(select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea):is([class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-gray-800"], [class*=" bg-gray-800"], [class^="bg-gray-900"], [class*=" bg-gray-900"], [class^="bg-gray-950"], [class*=" bg-gray-950"], [class^="bg-zinc-900"], [class*=" bg-zinc-900"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-surface-dark"], [class*=" bg-surface-dark"], [class^="bg-atomic-navy"], [class*=" bg-atomic-navy"], [class^="bg-atomic-slate"], [class*=" bg-atomic-slate"]) {
+  :is(select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea):is([class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-gray-800"], [class*=" bg-gray-800"], [class^="bg-gray-900"], [class*=" bg-gray-900"], [class^="bg-gray-950"], [class*=" bg-gray-950"], [class^="bg-zinc-900"], [class*=" bg-zinc-900"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-surface-dark"], [class*=" bg-surface-dark"], [class^="bg-atomic-navy"], [class*=" bg-atomic-navy"], [class^="bg-atomic-slate"], [class*=" bg-atomic-slate"], [class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2"], [data-dark-input]) {
     color-scheme: dark !important;
     color: #f8fafc !important;
+  }
+
+  /* Prevent browser autofill from forcing dark text on dark-themed inputs */
+  :is(input, textarea):is([class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-gray-800"], [class*=" bg-gray-800"], [class^="bg-gray-900"], [class*=" bg-gray-900"], [class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2"], [data-dark-input]):-webkit-autofill,
+  .dark :is(input, textarea):-webkit-autofill {
+    -webkit-text-fill-color: #f8fafc !important;
+    caret-color: #f8fafc !important;
+    transition: background-color 5000s ease-in-out 0s;
   }
 
   /*
@@ -162,7 +170,7 @@
     opacity: 1 !important;
   }
   .dark ::placeholder,
-  :is(input, textarea):is([class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-black"], [class*=" bg-black"])::placeholder {
+  :is(input, textarea):is([class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-black"], [class*=" bg-black"], [class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2"], [data-dark-input])::placeholder {
     color: #94a3b8 !important;
     opacity: 1 !important;
   }

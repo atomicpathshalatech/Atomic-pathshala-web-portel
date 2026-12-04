@@ -125,10 +125,24 @@ export async function endWhiteboardSession(
   // Every scheduled class has an ACTIVE session row from the moment it is
   // scheduled, so the auto-end also reaches classes nobody ever started.
   // Those were never taught: they are CANCELLED, not COMPLETED (no "Play
-  // Class", no empty board PDF).
+  // Class", no empty board PDF). HOWEVER, if the teacher actually taught on
+  // the whiteboard (multiple pages or drawn strokes exist), never discard it
+  // as CANCELLED — treat it as taught so its PDF is generated and preserved.
+  let hasDrawnContent = false;
+  if (opts.reason === "auto_grace_expired" && !existing.actualStartedAt) {
+    const pages = await prisma.whiteboardPage.findMany({
+      where: { sessionId },
+      select: { objects: true },
+    });
+    hasDrawnContent =
+      pages.length > 1 ||
+      pages.some((p) => Array.isArray(p.objects) && p.objects.length > 0);
+  }
+
   const neverStarted =
     opts.reason === "auto_grace_expired" &&
     !existing.actualStartedAt &&
+    !hasDrawnContent &&
     existing.livePhase !== "LIVE" &&
     existing.livePhase !== "ENDING";
 

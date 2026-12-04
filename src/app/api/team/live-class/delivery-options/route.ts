@@ -4,6 +4,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { appYoutubeAvailable } from "@/lib/live-session/delivery-options";
+import { getYoutubeChannelIdentitySummary } from "@/lib/youtube/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,11 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.WHITEBOARD_ACCESS);
-    return apiSuccess({ appYoutube: await appYoutubeAvailable().catch(() => false) });
+    const [appYoutube, appChannel] = await Promise.all([
+      appYoutubeAvailable().catch(() => false),
+      getYoutubeChannelIdentitySummary("APP").catch(() => null),
+    ]);
+    return apiSuccess({ appYoutube, appChannel });
   } catch (error) {
     return handleApiError(error);
   }

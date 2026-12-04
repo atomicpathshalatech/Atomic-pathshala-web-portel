@@ -56,11 +56,13 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
                     liveWhiteboardSession: {
                       select: {
                         id: true,
+                        status: true,
                         recordingStatus: true,
                         pdfStatus: true,
                         youtubeArchiveStatus: true,
                         youtubeArchiveVideoUrl: true,
                         youtubeVideoId: true,
+                        _count: { select: { pages: true } },
                       },
                     },
                   },
@@ -118,8 +120,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
           recordingStatus = "SCHEDULED";
         }
 
-        const slidesAvailable = Boolean(lecture.slidesUrl) || wb?.pdfStatus === "READY";
-        const slidesSessionId = !lecture.slidesUrl && wb?.pdfStatus === "READY" ? wb.id : null;
+        const hasEndedBoardPages = Boolean(wb && wb.status === "ENDED" && (wb._count?.pages ?? 0) > 0);
+        const slidesAvailable = Boolean(lecture.slidesUrl) || wb?.pdfStatus === "READY" || hasEndedBoardPages;
+        const slidesSessionId = !lecture.slidesUrl && (wb?.pdfStatus === "READY" || hasEndedBoardPages) ? wb!.id : null;
 
         return {
           id: lecture.id,

@@ -70,12 +70,22 @@ export async function GET(req: NextRequest) {
     }
 
     const retryCutoff = new Date(Date.now() - 5 * 60_000);
+    const stuckGeneratingCutoff = new Date(Date.now() - 10 * 60_000);
     const staleFinalization = await prisma.whiteboardSession.findMany({
       where: {
         endedAt: { lt: retryCutoff, not: null },
         // A class that was never started (auto-cancelled) has no board to export.
         livePhase: { not: "CANCELLED" },
-        OR: [{ pdfStatus: { in: ["NONE", "FAILED"] } }, { pptxStatus: { in: ["NONE", "FAILED"] } }],
+        OR: [
+          { pdfStatus: { in: ["NONE", "FAILED"] } },
+          { pptxStatus: { in: ["NONE", "FAILED"] } },
+          {
+            AND: [
+              { endedAt: { lt: stuckGeneratingCutoff } },
+              { OR: [{ pdfStatus: "GENERATING" }, { pptxStatus: "GENERATING" }] },
+            ],
+          },
+        ],
       },
       select: { id: true },
       take: 50,

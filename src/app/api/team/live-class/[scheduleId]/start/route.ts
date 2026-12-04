@@ -110,28 +110,36 @@ export async function POST(
 
     const now = new Date();
 
-    // 1. Authoritative Server Time Validation (T-15 to T+Grace)
+    // 1. Authoritative Server Time Validation (T-15 onwards)
+    // Never auto-cancel a SCHEDULED class just because a teacher clicked Start
+    // past the nominal grace window; only block if the class was explicitly
+    // cancelled/completed in the DB or if it's still too early (< T-15).
     const evaluation = canTeacherStartClass(schedule, now);
     if (!evaluation.allowed) {
-      if (evaluation.isCancelled && schedule.status === "SCHEDULED") {
-        await prisma.batchSchedule.update({
-          where: { id: schedule.id },
-          data: { status: "CANCELLED", notes: "Expired: class was not started within the scheduled window." },
-        }).catch(() => {});
+      const onlyExpiredGrace =
+        evaluation.isCancelled &&
+        schedule.status === "SCHEDULED" &&
+        now.getTime() >= evaluation.opensAt.getTime();
+      if (!onlyExpiredGrace) {
+        return apiError(
+          evaluation.reason || "Start Class is not available yet. Classes can be started from 15 minutes before scheduled start time.",
+          403,
+          {
+            code: evaluation.code || "START_TOO_EARLY",
+            details: {
+              opensAt: evaluation.opensAt.toISOString(),
+              startOpensAt: evaluation.startOpensAt.toISOString(),
+              secondsUntilStartOpens: evaluation.secondsUntilStartOpens,
+              serverTime: now.toISOString(),
+            },
+          }
+        );
       }
-      return apiError(
-        evaluation.reason || "Start Class is not available. Classes can only be started from 15 minutes before scheduled start time until the grace window closes.",
-        403,
-        {
-          code: evaluation.code || "START_TOO_EARLY",
-          details: {
-            opensAt: evaluation.opensAt.toISOString(),
-            startOpensAt: evaluation.startOpensAt.toISOString(),
-            secondsUntilStartOpens: evaluation.secondsUntilStartOpens,
-            serverTime: now.toISOString(),
-          },
-        }
-      );
+      console.warn("[live_class_start_past_grace]", {
+        scheduleId: schedule.id,
+        startsAt: schedule.startsAt,
+        now: now.toISOString(),
+      });
     }
 
     // 2. Authoritative Teacher Authorization — the schedule's assigned
@@ -252,11 +260,15 @@ export async function POST(
         prisma.whiteboardPage.deleteMany({ where: { sessionId: existingSession!.id } })
       );
     }
+    const willWaitForAppYoutube =
+      (requestedTransport === "BOTH" || requestedTransport === "YOUTUBE") && !requestedYouTubeId && !existingSession?.youtubeVideoId;
+    const initialLivePhase = willWaitForAppYoutube ? "WAITING_FOR_STREAM" : "LIVE";
+
     transactionOps.push(
       prisma.whiteboardSession.upsert({
         where: { batchScheduleId: schedule.id },
         update: {
-          livePhase: "LIVE",
+          livePhase: initialLivePhase,
           status: "ACTIVE",
           videoTransport: requestedTransport,
           youtubeVideoId: requestedYouTubeId,
@@ -318,7 +330,7 @@ export async function POST(
           teacherId: teacher.id,
           title: schedule.title,
           status: "ACTIVE",
-          livePhase: "LIVE",
+          livePhase: initialLivePhase,
           videoTransport: requestedTransport,
           youtubeVideoId: requestedYouTubeId,
           actualStartedAt: now,
@@ -392,7 +404,8 @@ export async function POST(
         console.warn("[live_class_youtube_fallback_to_app_room]", reason);
         effectiveTransport = "LIVEKIT";
         wbSession.videoTransport = "LIVEKIT";
-        await prisma.whiteboardSession.update({ where: { id: wbSession.id }, data: { videoTransport: "LIVEKIT" } }).catch(() => null);
+        wbSession.livePhase = "LIVE";
+        await prisma.whiteboardSession.update({ where: { id: wbSession.id }, data: { videoTransport: "LIVEKIT", livePhase: "LIVE" } }).catch(() => null);
         youtubeSimulcastWarning = `YouTube could not be used for this class (${reason}). The class is running in the app's own video room instead — students see your camera and board in the app.`;
         return null;
       };
@@ -439,13 +452,18 @@ export async function POST(
           appYoutubeConnecting = began.liveSession.state !== "LIVE";
         }
       } catch (youtubeError) {
-        console.error("[live_class_youtube_broadcast_error]", youtubeError);
+        console.error("[live_class_youtube_broadcast_error]", {
+          scheduleId: schedule.id,
+          teacherId: teacher.id,
+          userId: session.user.id,
+          error: youtubeError instanceof Error ? youtubeError.message : String(youtubeError),
+        });
         const { describeYoutubeError } = await import("@/lib/youtube/errors");
         const { NoIngestCapacityError } = await import("@/lib/youtube/stream-pool");
         const reason =
           youtubeError instanceof NoIngestCapacityError ? youtubeError.message : describeYoutubeError(youtubeError);
         const stopped = await undoStart(
-          `The class could not start: the app could not create its YouTube stream (${reason}). Press Start again in a moment — or add the class's YouTube live link on its schedule (chapter page → the lecture), or enter it here.`
+          `The class could not start: the app could not create its YouTube stream (${reason}). Press Start again in a moment — or paste your YouTube Live link / Video ID and try again.`
         );
         if (stopped) return stopped;
       }
