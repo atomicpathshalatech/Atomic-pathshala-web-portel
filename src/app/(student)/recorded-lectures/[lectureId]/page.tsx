@@ -27,7 +27,15 @@ export default async function RecordedLectureWatchPage({ params }: { params: { l
 
   const access = await studentRecordedAccess(student.id, lectureId);
   if (!access.ok) {
-    if (access.reason === "NOT_FOUND") notFound();
+    if (access.reason === "NOT_FOUND") {
+      // If this is a regular Lecture (or BatchSchedule) without recordedMedia,
+      // hand off to /watch/<id> instead of 404ing.
+      const fallback = await prisma.lecture.findUnique({ where: { id: lectureId }, select: { id: true } });
+      if (fallback) redirect(`/watch/${encodeURIComponent(lectureId)}`);
+      const fallbackSchedule = await prisma.batchSchedule.findUnique({ where: { id: lectureId }, select: { id: true } });
+      if (fallbackSchedule) redirect(`/watch/${encodeURIComponent(lectureId)}`);
+      notFound();
+    }
     redirect(`/courses?blocked=1&reason=${encodeURIComponent(access.reason === "NOT_ENROLLED" ? "This lecture is for students of another batch." : "This lecture is not available right now.")}`);
   }
 

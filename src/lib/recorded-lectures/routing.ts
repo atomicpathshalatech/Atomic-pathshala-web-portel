@@ -23,7 +23,15 @@ async function recordedLectureIdFor(id: string): Promise<string | null> {
   if (!id) return null;
   const [media, slot] = await Promise.all([
     prisma.recordedLectureMedia.findUnique({ where: { lectureId: id }, select: { lectureId: true } }),
-    prisma.batchSchedule.findFirst({ where: { id, classMode: RECORDED_CLASS_MODE, lectureId: { not: null } }, select: { lectureId: true } }),
+    prisma.batchSchedule.findFirst({
+      where: {
+        id,
+        classMode: RECORDED_CLASS_MODE,
+        lectureId: { not: null },
+        lecture: { recordedMedia: { isNot: null } },
+      },
+      select: { lectureId: true },
+    }),
   ]);
   return media?.lectureId ?? slot?.lectureId ?? null;
 }

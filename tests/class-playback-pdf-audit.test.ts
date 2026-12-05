@@ -94,3 +94,17 @@ test("Class PDFs are wired in chapter roadmap, batch classes, assets API, and An
     "Schedule assets API must fall back to PDF presentationUrl when board pages are empty"
   );
 });
+
+test("Recorded lecture routing and page never 404 for regular lectures/schedules without recordedMedia", () => {
+  const routing = readSrc("src/lib/recorded-lectures/routing.ts");
+  const recordedPage = readSrc("src/app/(student)/recorded-lectures/[lectureId]/page.tsx");
+
+  assert.ok(
+    routing.includes("recordedMedia: { isNot: null }"),
+    "recordedLecturePathFor must require recordedMedia before redirecting to /recorded-lectures"
+  );
+  assert.ok(
+    recordedPage.includes("redirect(`/watch/${encodeURIComponent(lectureId)}`)"),
+    "recorded-lectures/[lectureId] must fall back to /watch/[lectureId] when recordedMedia is absent"
+  );
+});
