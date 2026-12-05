@@ -50,7 +50,10 @@ export function WhiteboardPdfDownloadButton({
 
       const json = await res.json();
       if (json.success && json.data?.downloadUrl) {
-        window.open(json.data.downloadUrl, "_blank");
+        const opened = window.open(json.data.downloadUrl, "_blank", "noopener,noreferrer");
+        if (!opened) {
+          window.location.assign(json.data.downloadUrl);
+        }
       } else if (onUnavailable) {
         onUnavailable(json.error || "This isn't available for this class.");
       } else {

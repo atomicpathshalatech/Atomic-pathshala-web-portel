@@ -175,7 +175,7 @@ export function ClassesSection({ course }: { course?: any }) {
                         </span>
                       ) : null}
 
-                      {wb?.id && (
+                      {wb?.id ? (
                         <WhiteboardPdfDownloadButton
                           sessionId={wb.id}
                           format="pdf"
@@ -185,7 +185,18 @@ export function ClassesSection({ course }: { course?: any }) {
                           <span className="material-symbols-outlined text-[14px] text-rose-500">picture_as_pdf</span>
                           <span>Download Notes</span>
                         </WhiteboardPdfDownloadButton>
-                      )}
+                      ) : cls.lecture?.slidesUrl ? (
+                        <a
+                          href={cls.lecture.slidesUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-[11px] font-bold shadow-xs transition active:scale-95"
+                          title="View Class Notes PDF"
+                        >
+                          <span className="material-symbols-outlined text-[14px] text-rose-500">picture_as_pdf</span>
+                          <span>Download Notes</span>
+                        </a>
+                      ) : null}
                     </>
                   ) : isLive ? (
                     <Link

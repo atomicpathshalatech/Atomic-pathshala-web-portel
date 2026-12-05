@@ -883,8 +883,8 @@ export function StudentLiveClassRoom({
         }
         if (wb && (wb.status === "ACTIVE" || wb.livePhase === "LIVE")) {
           setWbSession(wb);
-          const hasYouTubeStream = Boolean(wb.youtubeVideoId) && wb.livePhase !== "ENDED" && wb.status !== "ENDED";
-          if (wb.livePhase === "LIVE" || json.data.schedule?.status === "LIVE" || hasYouTubeStream) {
+          const hasStartedLegacy = Boolean(wb.actualStartedAt && wb.livePhase !== "ENDED" && wb.status !== "ENDED");
+          if (wb.livePhase === "LIVE" || json.data.schedule?.status === "LIVE" || hasStartedLegacy) {
             setPhase("live");
             // Keep polling at a slower rate to catch ENDED state
             if (!cancelled) timer = setTimeout(poll, jitter(60_000, 15_000));
@@ -1485,8 +1485,7 @@ export function StudentLiveClassRoom({
     ? phase === "live" || liveState === "LIVE" || liveState === "ENDING"
     : phase === "live" ||
       wbSession?.livePhase === "LIVE" ||
-      Boolean(wbSession?.actualStartedAt && wbSession?.livePhase !== "ENDED" && wbSession?.status !== "ENDED" && phase !== "ended") ||
-      (Boolean(wbSession?.youtubeVideoId) && wbSession?.livePhase !== "ENDED" && wbSession?.status !== "ENDED" && phase !== "ended");
+      Boolean(wbSession?.actualStartedAt && wbSession?.livePhase !== "ENDED" && wbSession?.status !== "ENDED" && phase !== "ended");
   const secondsUntilStart = scheduledStartMs > 0 ? Math.floor((scheduledStartMs - currentTimeMs) / 1000) : 0;
   const elapsedSeconds = actualStartedAtMs ? Math.max(0, Math.floor((currentTimeMs - actualStartedAtMs) / 1000)) : 0;
   const remainingSeconds = scheduledEndMs > 0 ? Math.floor((scheduledEndMs - currentTimeMs) / 1000) : 0;
@@ -1607,7 +1606,7 @@ export function StudentLiveClassRoom({
     >
       {/* Top Authoritative Studio Header */}
       {/* Phones/tablets have their own compact mobile header below */}
-      <header className="h-12 sm:h-14 px-3 sm:px-4 shrink-0 hidden lg:flex items-center justify-between border-b border-slate-800/80 bg-[#10131d] z-20">
+      <header className="h-12 sm:h-14 px-3 sm:px-4 shrink-0 hidden md:flex items-center justify-between border-b border-slate-800/80 bg-[#10131d] z-20">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -1788,7 +1787,7 @@ export function StudentLiveClassRoom({
             ref={stageContainerRef}
             className="flex-1 min-h-0 w-full relative flex items-center justify-center p-2 bg-[#0d0e16] overflow-hidden"
           >
-            {(!isLive || isYouTube || activeViewMode === "STREAM") ? (
+            {(!isLive || (isYouTube && activeViewMode === "STREAM")) ? (
               <div className="w-full h-full max-w-full max-h-full aspect-video flex items-center justify-center">
                 <YouTubeLivePlayer
                   silenced={isApprovedSpeaker || teacherAudioConnected || teacherVideoConnected}

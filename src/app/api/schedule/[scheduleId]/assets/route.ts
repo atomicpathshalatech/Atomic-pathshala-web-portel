@@ -338,6 +338,18 @@ export async function GET(
           contentDisposition: `attachment; filename="${encodeURIComponent(notesFilename)}"`,
           contentType: "application/pdf",
         });
+      } else if (
+        wbSession.presentationUrl &&
+        (wbSession.presentationType === "PDF" ||
+          wbSession.presentationName?.toLowerCase().endsWith(".pdf") ||
+          wbSession.presentationUrl.toLowerCase().includes(".pdf"))
+      ) {
+        notesStatus = "READY";
+        notesFilename =
+          wbSession.presentationName ||
+          `${schedule.title.replace(/[^a-zA-Z0-9_-]/g, "_")}_Notes.pdf`;
+        notesPreviewUrl = await resolveOriginalUrl(wbSession.presentationUrl, notesFilename, "inline");
+        notesDownloadUrl = await resolveOriginalUrl(wbSession.presentationUrl, notesFilename, "attachment");
       } else if (wbSession.pdfStatus === "GENERATING") {
         notesStatus = "PROCESSING";
       } else if (schedule.lecture?.slidesUrl) {

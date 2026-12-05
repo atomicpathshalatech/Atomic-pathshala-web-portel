@@ -14,6 +14,13 @@ export function ClassNotesPanel({ classId, fallbackPdfUrl }: { classId: string; 
   const [loading, setLoading] = useState(true);
   const [notesType, setNotesType] = useState<"annotated" | "original">("annotated");
   const [fullscreen, setFullscreen] = useState(false);
+  const [isAndroidView, setIsAndroidView] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined") {
+      setIsAndroidView(/Android/i.test(navigator.userAgent));
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -93,14 +100,16 @@ export function ClassNotesPanel({ classId, fallbackPdfUrl }: { classId: string; 
           </span>
         )}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFullscreen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition"
-          >
-            <span className="material-symbols-outlined text-sm">fullscreen</span>
-            Open Full
-          </button>
+          {!isAndroidView && (
+            <button
+              type="button"
+              onClick={() => setFullscreen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition"
+            >
+              <span className="material-symbols-outlined text-sm">fullscreen</span>
+              Open Full
+            </button>
+          )}
           {downloadUrl && (
             <a
               href={downloadUrl}
@@ -116,11 +125,44 @@ export function ClassNotesPanel({ classId, fallbackPdfUrl }: { classId: string; 
         </div>
       </div>
 
-      <iframe
-        src={`${previewUrl}#toolbar=0&navpanes=0`}
-        title="Class Notes PDF"
-        className="w-full h-[60vh] min-h-[340px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-      />
+      {isAndroidView ? (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-6 flex flex-col items-center justify-center text-center gap-3">
+          <span className="material-symbols-outlined text-4xl text-rose-500">picture_as_pdf</span>
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-slate-900 dark:text-white">{filename}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Tap below to open or download the class notes PDF on your device.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold"
+            >
+              <span className="material-symbols-outlined text-sm">open_in_new</span>
+              Open PDF
+            </a>
+            {downloadUrl && (
+              <a
+                href={downloadUrl}
+                download={filename}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold"
+              >
+                <span className="material-symbols-outlined text-sm">download</span>
+                Download PDF
+              </a>
+            )}
+          </div>
+        </div>
+      ) : (
+        <iframe
+          src={`${previewUrl}#toolbar=0&navpanes=0`}
+          title="Class Notes PDF"
+          className="w-full h-[60vh] min-h-[340px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+        />
+      )}
 
       {fullscreen && (
         <div className="fixed inset-0 z-[120] bg-slate-950 flex flex-col">

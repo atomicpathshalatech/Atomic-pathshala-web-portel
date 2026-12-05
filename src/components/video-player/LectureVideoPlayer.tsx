@@ -205,7 +205,16 @@ export function LectureVideoPlayer({
 
   const youtubeVideoId = useMemo(() => extractYouTubeVideoId(videoUrl), [videoUrl]);
   const isYouTube = Boolean(youtubeVideoId);
-  useEffect(() => setYtErrorCode(null), [youtubeVideoId]);
+  const [ytRetryKey, setYtRetryKey] = useState(0);
+  const [clientOrigin, setClientOrigin] = useState("");
+  useEffect(() => {
+    setYtErrorCode(null);
+  }, [youtubeVideoId]);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setClientOrigin(window.location.origin);
+    }
+  }, []);
   const ytPlayerElementId = useMemo(
     () => "atomic-yt-" + Math.random().toString(36).substring(2, 9),
     []
@@ -225,10 +234,9 @@ export function LectureVideoPlayer({
   // policy). The JS API is on only to save progress and resume.
   const youtubeEmbedUrl = useMemo(() => {
     if (!youtubeVideoId) return "";
-    const origin = typeof window !== "undefined" && window.location.origin ? window.location.origin : "";
-    const originParam = origin ? `&origin=${encodeURIComponent(origin)}` : "";
+    const originParam = clientOrigin ? `&origin=${encodeURIComponent(clientOrigin)}` : "";
     return `https://www.youtube.com/embed/${youtubeVideoId}?enablejsapi=1&controls=1&rel=0&playsinline=1&fs=1&iv_load_policy=3&autoplay=0${originParam}`;
-  }, [youtubeVideoId]);
+  }, [youtubeVideoId, clientOrigin]);
 
   const activeWatermark = useMemo(() => {
     if (watermarkText) return watermarkText;
@@ -983,45 +991,53 @@ export function LectureVideoPlayer({
     return (
       <div className={`w-full ${className}`}>
         <div ref={containerRef} className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden">
-          <iframe
-            id={ytPlayerElementId}
-            ref={iframeRef}
-            src={youtubeEmbedUrl}
-            title={title || "Atomic Pathshala Player"}
-            onLoad={() => {
-              try {
-                iframeRef.current?.contentWindow?.postMessage(
-                  JSON.stringify({ event: "listening", id: ytPlayerElementId }),
-                  "*"
-                );
-              } catch {}
-            }}
-            className="absolute inset-0 w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
-        </div>
-        {ytErrorCode !== null && (
-          <div role="alert" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 flex flex-wrap items-center gap-2">
-            <span className="flex-1 min-w-[12rem]">
-              {ytErrorCode === 100
-                ? "यह वीडियो YouTube पर Private है या हटा दी गई है, इसलिए ऐप में नहीं चल सकती। (This video is private or was removed on YouTube.)"
-                : ytErrorCode === 101 || ytErrorCode === 150
-                ? "वीडियो के मालिक ने इसे दूसरी वेबसाइट/ऐप में चलाना बंद किया है (Allow embedding off)। (Embedding is turned off for this video.)"
-                : "YouTube इस वीडियो को अभी यहाँ नहीं चला पा रहा। (YouTube could not play this video here.)"}
-            </span>
-            {youtubeVideoId && (
-              <a
-                href={`https://www.youtube.com/watch?v=${youtubeVideoId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 rounded-full bg-red-600 text-white font-semibold hover:bg-red-700"
+          {ytErrorCode !== null ? (
+            <div role="alert" className="absolute inset-0 bg-[#0a0c16] text-white flex flex-col items-center justify-center p-6 text-center gap-3">
+              <span className="material-symbols-outlined text-3xl text-amber-400">error_outline</span>
+              <h3 className="text-sm sm:text-base font-bold line-clamp-2">{title}</h3>
+              <p className="text-xs text-slate-300 max-w-md">
+                {ytErrorCode === 100
+                  ? "This video is private or was removed, so it cannot be played in the app."
+                  : ytErrorCode === 101 || ytErrorCode === 150
+                  ? "Embedding is disabled by the video owner for this class. Please contact your teacher or support."
+                  : ytErrorCode === 153
+                  ? "Player configuration blocked this video stream. Tap Retry or refresh the page."
+                  : "Unable to play this video inside the app right now. Please try again."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setYtErrorCode(null);
+                  setYtRetryKey((k) => k + 1);
+                }}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
-                YouTube पर देखें
-              </a>
-            )}
-          </div>
-        )}
+                <span className="material-symbols-outlined text-sm">refresh</span>
+                Retry Playback
+              </button>
+            </div>
+          ) : (
+            <iframe
+              key={`${youtubeVideoId}-${ytRetryKey}`}
+              id={ytPlayerElementId}
+              ref={iframeRef}
+              src={youtubeEmbedUrl}
+              title={title || "Atomic Pathshala Player"}
+              referrerPolicy="strict-origin-when-cross-origin"
+              onLoad={() => {
+                try {
+                  iframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: "listening", id: ytPlayerElementId }),
+                    "*"
+                  );
+                } catch {}
+              }}
+              className="absolute inset-0 w-full h-full border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          )}
+        </div>
         <div className="mt-1.5 px-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
           <span className="font-mono truncate select-none">{activeWatermark}</span>
           {showResumeBanner && !isLive && (

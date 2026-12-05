@@ -47,11 +47,19 @@ export function YouTubeLivePlayer({
   const playerRef = useRef<any>(null);
 
   const [hasEmbedError, setHasEmbedError] = useState(false);
+  const [embedErrorCode, setEmbedErrorCode] = useState<number | null>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [retryKey, setRetryKey] = useState(0);
+  const [clientOrigin, setClientOrigin] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setClientOrigin(window.location.origin);
+    }
+  }, []);
 
   const ytPlayerElementId = useMemo(
     () => "atomic-yt-live-" + Math.random().toString(36).substring(2, 9),
@@ -64,16 +72,16 @@ export function YouTubeLivePlayer({
 
   useEffect(() => {
     setHasEmbedError(false);
+    setEmbedErrorCode(null);
     setIsMuted(true);
   }, [playerKey]);
 
   const embedUrl = useMemo(() => {
     if (!youtubeVideoId) return "";
-    const origin = typeof window !== "undefined" && window.location.origin ? window.location.origin : "";
-    const originParam = origin ? `&origin=${encodeURIComponent(origin)}` : "";
+    const originParam = clientOrigin ? `&origin=${encodeURIComponent(clientOrigin)}` : "";
     return `https://www.youtube.com/embed/${youtubeVideoId}?enablejsapi=1&autoplay=1&mute=1&controls=1&fs=1&rel=0&playsinline=1${originParam}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerKey]);
+  }, [playerKey, clientOrigin]);
 
   // Countdown / "teacher connecting" clock for the pre-class card.
   useEffect(() => {
@@ -120,8 +128,10 @@ export function YouTubeLivePlayer({
               if (e.data === YT.PlayerState.PLAYING) setHasEmbedError(false);
             },
             onError: (e: any) => {
-              console.warn("[YouTubeLivePlayer] Player error code:", e.data);
-              if (e.data === 150 || e.data === 101 || e.data === 100 || e.data === 5) {
+              const code = Number(e?.data) || 0;
+              console.warn("[YouTubeLivePlayer] Player error code:", code);
+              if (code === 150 || code === 101 || code === 100 || code === 153 || code === 5) {
+                setEmbedErrorCode(code);
                 setHasEmbedError(true);
               }
             },
@@ -317,16 +327,25 @@ export function YouTubeLivePlayer({
       <div className="relative w-full flex-1 min-h-0 bg-black overflow-hidden">
         {hasEmbedError ? (
           <div className="absolute inset-0 bg-[#0a0c16] flex flex-col items-center justify-center p-6 text-center gap-3">
-            <span className="material-symbols-outlined text-3xl text-amber-400">sync</span>
+            <span className="material-symbols-outlined text-3xl text-amber-400">
+              {embedErrorCode === 101 || embedErrorCode === 150 || embedErrorCode === 100 ? "error_outline" : "sync"}
+            </span>
             <h3 className="text-sm sm:text-base font-bold text-white line-clamp-2">{title}</h3>
             <p className="text-xs text-slate-400 max-w-sm">
-              Connecting to live stream... If the stream doesn&apos;t load, tap Reconnect below.
+              {embedErrorCode === 101 || embedErrorCode === 150
+                ? "Embedding is disabled for this live stream by the channel owner. Please notify your teacher."
+                : embedErrorCode === 100
+                ? "This live stream is private or unavailable."
+                : embedErrorCode === 153
+                ? "Stream player configuration error. Tap Reconnect below to reload."
+                : "Connecting to live stream... If the stream doesn't load, tap Reconnect below."}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setHasEmbedError(false);
+                  setEmbedErrorCode(null);
                   setRetryKey((k) => k + 1);
                 }}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"

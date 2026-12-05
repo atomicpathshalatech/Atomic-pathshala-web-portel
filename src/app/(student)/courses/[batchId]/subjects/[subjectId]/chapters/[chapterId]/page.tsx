@@ -68,6 +68,8 @@ export default async function ChapterPage({
                 livePhase: true,
                 recordingStatus: true,
                 recordingStorageKey: true,
+                pdfStatus: true,
+                pdfStorageKey: true,
               },
             },
           },
@@ -90,6 +92,8 @@ export default async function ChapterPage({
             livePhase: true,
             recordingStatus: true,
             recordingStorageKey: true,
+            pdfStatus: true,
+            pdfStorageKey: true,
           },
         },
       },
@@ -164,7 +168,14 @@ export default async function ChapterPage({
         {
           id: `notes-${l.id}`,
           title: `${l.title} — Class Notes (PDF)`,
-          pdfUrl: l.slidesUrl || undefined,
+          pdfUrl:
+            l.slidesUrl ||
+            (matchedSchedule?.liveWhiteboardSession &&
+            (matchedSchedule.liveWhiteboardSession.pdfStatus === "READY" ||
+              Boolean(matchedSchedule.liveWhiteboardSession.pdfStorageKey) ||
+              matchedSchedule.liveWhiteboardSession.status === "ENDED")
+              ? `/api/whiteboard/sessions/${matchedSchedule.liveWhiteboardSession.id}/slides?format=pdf&open=1`
+              : undefined),
         },
       ],
     };
@@ -195,7 +206,19 @@ export default async function ChapterPage({
           isCancelled,
         },
       ],
-      notes: [],
+      notes:
+        s.liveWhiteboardSession &&
+        (s.liveWhiteboardSession.pdfStatus === "READY" ||
+          Boolean(s.liveWhiteboardSession.pdfStorageKey) ||
+          s.liveWhiteboardSession.status === "ENDED")
+          ? [
+              {
+                id: `notes-sched-${s.id}`,
+                title: `${s.title} — Class Notes (PDF)`,
+                pdfUrl: `/api/whiteboard/sessions/${s.liveWhiteboardSession.id}/slides?format=pdf&open=1`,
+              },
+            ]
+          : [],
     };
   });
 
