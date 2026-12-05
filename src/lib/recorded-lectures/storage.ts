@@ -70,7 +70,7 @@ export async function startMultipartUpload(params: { key: string; contentType: s
       Bucket: config.bucket,
       Key: params.key,
       ContentType: params.contentType,
-      CacheControl: "private, max-age=0, no-store",
+      CacheControl: "private, max-age=3600",
     })
   );
   if (!out.UploadId) throw new Error("R2 did not return an upload id.");
@@ -167,7 +167,7 @@ export async function signedPlaybackUrl(key: string, expiresInSeconds = 600): Pr
       Bucket: config.bucket,
       Key: key,
       ResponseContentDisposition: "inline",
-      ResponseCacheControl: "private, max-age=0, no-store",
+      ResponseCacheControl: "private, max-age=3600",
     }),
     { expiresIn: expiresInSeconds }
   );

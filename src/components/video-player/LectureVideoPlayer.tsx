@@ -8,9 +8,24 @@ import React, {
   useMemo,
 } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useWatchHeartbeat } from "@/lib/video/use-watch-heartbeat";
 import { parseYouTubeVideoId } from "@/lib/youtube/video-link";
+import {
+  attachHlsStream,
+  clampSeekTime,
+  detectVideoAdapterKind,
+  type HlsAdapterHandle,
+  type PlaybackQualityLevel,
+} from "@/lib/video/adapters";
+import {
+  isCurrentlyInPictureInPicture,
+  isPictureInPictureSupported,
+  syncMediaSession,
+  togglePictureInPicture,
+} from "@/lib/video/platform-media";
+import { useMiniPlayer } from "./MiniPlayerContext";
 
 export interface LectureVideoPlayerProps {
   mode?: "recorded" | "live";
@@ -18,12 +33,15 @@ export interface LectureVideoPlayerProps {
   title: string;
   subtitle?: string;
   subjectTitle?: string;
+  chapterTitle?: string;
   educatorName?: string;
   videoUrl: string;
   posterUrl?: string | null;
   initialTime?: number;
   watermarkText?: string;
   onClose?: () => void;
+  onMinimize?: () => void;
+  allowPip?: boolean;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   /** "lecture:<id>" | "schedule:<id>" — records this student's real watch time for the class. */
   watchContentKey?: string;
@@ -40,7 +58,7 @@ export interface LectureVideoPlayerProps {
   onVideoError?: () => void;
 }
 
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0] as const;
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 // Controls, branding and the close button all fade out after this long
 // without interaction — whether the video is playing or paused.
@@ -119,12 +137,15 @@ export function LectureVideoPlayer({
   lectureId = "lecture",
   title,
   subjectTitle,
+  chapterTitle,
   educatorName,
   videoUrl,
   posterUrl,
   initialTime = 0,
   watermarkText,
   onClose,
+  onMinimize,
+  allowPip = true,
   onTimeUpdate,
   watchContentKey,
   onEnded,
@@ -135,10 +156,19 @@ export function LectureVideoPlayer({
   onVideoError,
 }: LectureVideoPlayerProps) {
   const { data: session } = useSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  const miniPlayer = useMiniPlayer();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const ytPlayerRef = useRef<any>(null);
+  const hlsHandleRef = useRef<HlsAdapterHandle | null>(null);
+  const [hlsLevels, setHlsLevels] = useState<PlaybackQualityLevel[]>([]);
+  const [pipSupported, setPipSupported] = useState(false);
+  const [isInPip, setIsInPip] = useState(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const miniResumeTimeRef = useRef<number | null>(null);
 
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -203,8 +233,9 @@ export function LectureVideoPlayer({
     return () => window.removeEventListener("resize", check);
   }, [isPseudoFullscreen]);
 
+  const adapterKind = useMemo(() => detectVideoAdapterKind(videoUrl, mode), [videoUrl, mode]);
   const youtubeVideoId = useMemo(() => extractYouTubeVideoId(videoUrl), [videoUrl]);
-  const isYouTube = Boolean(youtubeVideoId);
+  const isYouTube = adapterKind === "youtube";
   const [ytRetryKey, setYtRetryKey] = useState(0);
   const [clientOrigin, setClientOrigin] = useState("");
   useEffect(() => {
@@ -287,9 +318,89 @@ export function LectureVideoPlayer({
     } catch {}
   }, []);
 
+  // Hand off from mini-player if returning to full player
+  useEffect(() => {
+    if (!miniPlayer || !lectureId) return;
+    const resumed = miniPlayer.consumeForFullPlayer(lectureId);
+    if (resumed !== null && resumed > 0) {
+      miniResumeTimeRef.current = resumed;
+      if (videoRef.current && videoRef.current.readyState >= 1) {
+        videoRef.current.currentTime = resumed;
+        void videoRef.current.play().catch(() => {});
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lectureId]);
+
+  // Attach HLS.js or native HTML5 video source
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || isYouTube || !videoUrl) return;
+    setStreamError(null);
+    hlsHandleRef.current?.destroy();
+    hlsHandleRef.current = null;
+
+    if (adapterKind === "hls") {
+      let cancelled = false;
+      void attachHlsStream({
+        video: v,
+        url: videoUrl,
+        mode,
+        onLevels: (levels) => {
+          if (cancelled) return;
+          setHlsLevels(levels);
+          setQualityOptions(levels.map((l) => l.label));
+          setSelectedQuality("Auto");
+        },
+        onError: (msg) => {
+          if (!cancelled) setStreamError(msg);
+        },
+      }).then((handle) => {
+        if (cancelled) {
+          handle.destroy();
+          return;
+        }
+        hlsHandleRef.current = handle;
+      });
+      return () => {
+        cancelled = true;
+        hlsHandleRef.current?.destroy();
+        hlsHandleRef.current = null;
+      };
+    }
+
+    setHlsLevels([]);
+    if (v.src !== videoUrl) {
+      v.src = videoUrl;
+    }
+    return undefined;
+  }, [videoUrl, adapterKind, isYouTube, mode]);
+
+  // Picture-in-Picture feature detection & browser-driven state sync
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!allowPip || isYouTube || !v) {
+      setPipSupported(false);
+      return;
+    }
+    setPipSupported(isPictureInPictureSupported(v));
+    const onEnter = () => setIsInPip(true);
+    const onLeave = () => setIsInPip(false);
+    const onWebkitMode = () => setIsInPip(isCurrentlyInPictureInPicture(v));
+    v.addEventListener("enterpictureinpicture", onEnter);
+    v.addEventListener("leavepictureinpicture", onLeave);
+    v.addEventListener("webkitpresentationmodechanged", onWebkitMode);
+    return () => {
+      v.removeEventListener("enterpictureinpicture", onEnter);
+      v.removeEventListener("leavepictureinpicture", onLeave);
+      v.removeEventListener("webkitpresentationmodechanged", onWebkitMode);
+    };
+  }, [allowPip, isYouTube, videoUrl]);
+
   // Saved resume position for recorded lectures
   useEffect(() => {
     if (isLive || !lectureId) return;
+    if (miniResumeTimeRef.current && miniResumeTimeRef.current > 0) return;
     try {
       const saved = localStorage.getItem(`atomic_progress_${lectureId}`);
       if (saved) {
@@ -395,8 +506,7 @@ export function LectureVideoPlayer({
 
   const commitSeek = useCallback(
     (targetTime: number) => {
-      const activeDur = duration || 999999;
-      const clamped = Math.max(0, Math.min(targetTime, activeDur));
+      const clamped = clampSeekTime(targetTime, duration);
       setCurrentTime(clamped);
       lastReportedTimeRef.current = clamped;
       seekCooldownUntilRef.current = Date.now() + 1200;
@@ -709,12 +819,118 @@ export function LectureVideoPlayer({
       try {
         localStorage.setItem("atomic_player_quality", q);
       } catch {}
-      if (isYouTube) sendYouTubeCommand("setPlaybackQuality", [YT_QUALITY_MAP[q] || "default"]);
+      if (isYouTube) {
+        sendYouTubeCommand("setPlaybackQuality", [YT_QUALITY_MAP[q] || "default"]);
+      } else if (adapterKind === "hls" && hlsHandleRef.current) {
+        const match = hlsLevels.find((l) => l.label === q);
+        hlsHandleRef.current.setQuality(match ? match.index : -1);
+      }
       triggerFeedback("high_quality", q);
       setShowQualityMenu(false);
     },
-    [isYouTube, sendYouTubeCommand, triggerFeedback]
+    [isYouTube, adapterKind, hlsLevels, sendYouTubeCommand, triggerFeedback]
   );
+
+  const handleTogglePip = useCallback(async () => {
+    const v = videoRef.current;
+    if (!v || !pipSupported) return;
+    const entered = await togglePictureInPicture(v);
+    setIsInPip(entered);
+    resetControlsTimer();
+  }, [pipSupported, resetControlsTimer]);
+
+  const handleClose = useCallback(() => {
+    if (isPseudoFullscreen) {
+      setIsPseudoFullscreen(false);
+      return;
+    }
+    if (!isLive && lectureId && currentTimeRef.current > 0) {
+      try {
+        localStorage.setItem(`atomic_progress_${lectureId}`, String(currentTimeRef.current));
+      } catch {}
+    }
+    videoRef.current?.pause();
+    if (onClose) onClose();
+    else if (typeof window !== "undefined" && window.history.length > 1) router.back();
+    else router.push("/courses");
+  }, [isPseudoFullscreen, isLive, lectureId, onClose, router]);
+
+  const handleMinimize = useCallback(() => {
+    if (!miniPlayer || isYouTube || !videoUrl) return;
+    const cur = videoRef.current?.currentTime ?? currentTimeRef.current;
+    const wasPlaying = videoRef.current ? !videoRef.current.paused : isPlaying;
+    videoRef.current?.pause();
+    miniPlayer.minimize({
+      lectureId,
+      title,
+      subjectTitle,
+      educatorName,
+      videoUrl,
+      posterUrl,
+      currentTime: cur,
+      playbackSpeed,
+      isPlaying: wasPlaying,
+      returnPath: pathname || `/recorded-lectures/${lectureId}`,
+      watchContentKey,
+    });
+    if (onMinimize) onMinimize();
+    else if (onClose) onClose();
+    else if (typeof window !== "undefined" && window.history.length > 1) router.back();
+    else router.push("/courses");
+  }, [
+    miniPlayer,
+    isYouTube,
+    videoUrl,
+    isPlaying,
+    lectureId,
+    title,
+    subjectTitle,
+    educatorName,
+    posterUrl,
+    playbackSpeed,
+    pathname,
+    watchContentKey,
+    onMinimize,
+    onClose,
+    router,
+  ]);
+
+  // Media Session metadata & lock-screen / OS media key handlers
+  useEffect(() => {
+    if (isYouTube || !hasStartedPlaying) return;
+    return syncMediaSession({
+      title,
+      artist: educatorName || "Atomic Pathshala",
+      album: subjectTitle || chapterTitle || "Recorded Lecture",
+      artworkUrl: posterUrl,
+      playbackState: isPlaying ? "playing" : "paused",
+      duration,
+      position: currentTime,
+      playbackRate: playbackSpeed,
+      handlers: {
+        onPlay: () => void videoRef.current?.play().catch(() => {}),
+        onPause: () => videoRef.current?.pause(),
+        onSeekBackward: isLive ? undefined : (off = 10) => skip(-off),
+        onSeekForward: isLive ? undefined : (off = 10) => skip(off),
+        onSeekTo: isLive ? undefined : (t) => commitSeek(t),
+      },
+    });
+  }, [
+    isYouTube,
+    hasStartedPlaying,
+    title,
+    educatorName,
+    subjectTitle,
+    chapterTitle,
+    posterUrl,
+    isPlaying,
+    duration,
+    currentTime,
+    playbackSpeed,
+    isLive,
+    skip,
+    commitSeek,
+  ]);
 
   const toggleAspect = useCallback(() => {
     setIsAspectFill((prev) => {
@@ -1134,8 +1350,6 @@ export function LectureVideoPlayer({
             (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
             if (videoElementRef) videoElementRef.current = el;
           }}
-          src={videoUrl}
-          disablePictureInPicture
           controlsList="nodownload noremoteplayback"
           onError={onVideoError}
           poster={posterUrl || undefined}
@@ -1151,7 +1365,14 @@ export function LectureVideoPlayer({
           onLoadedMetadata={() => {
             if (videoRef.current) {
               setDuration(videoRef.current.duration || 0);
-              if (initialTime > 0) videoRef.current.currentTime = initialTime;
+              const resumeAt = miniResumeTimeRef.current ?? (initialTime > 0 ? initialTime : 0);
+              if (resumeAt > 0) {
+                videoRef.current.currentTime = resumeAt;
+                if (miniResumeTimeRef.current !== null) {
+                  miniResumeTimeRef.current = null;
+                  void videoRef.current.play().catch(() => {});
+                }
+              }
               videoRef.current.volume = isMuted ? 0 : volume;
               videoRef.current.muted = isMuted;
               videoRef.current.playbackRate = playbackSpeed;
@@ -1226,12 +1447,32 @@ export function LectureVideoPlayer({
         </div>
       )}
 
-      {/* 2. ANTI-PIRACY WATERMARK */}
-      <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-[15] overflow-hidden select-none">
-        <div className="text-white/15 text-[10px] sm:text-xs font-mono tracking-wider font-semibold -rotate-12">
-          {activeWatermark}
+      {/* 2. SUBTLE IDENTITY WATERMARK (skipped when parent supplies its own overlay to avoid duplicates) */}
+      {!overlay && activeWatermark && (
+        <div className="absolute top-12 right-3 pointer-events-none z-[15] select-none">
+          <span className="text-white/25 text-[10px] font-mono tracking-wider font-semibold">
+            {activeWatermark}
+          </span>
         </div>
-      </div>
+      )}
+
+      {/* 2.5 STREAM ERROR OVERLAY */}
+      {streamError && (
+        <div role="alert" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/85 text-center px-6">
+          <span className="material-symbols-outlined text-3xl text-amber-400">error_outline</span>
+          <p className="text-white text-sm max-w-sm">{streamError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setStreamError(null);
+              onVideoError?.();
+            }}
+            className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+          >
+            Retry Playback
+          </button>
+        </div>
+      )}
 
       {/* 3. BUFFERING SPINNER */}
       {isBuffering && hasStartedPlaying && (
@@ -1280,33 +1521,40 @@ export function LectureVideoPlayer({
         </div>
       )}
 
-      {/* 6. TOP BAR — back/close, title, branding (auto-hides) */}
+      {/* 6. TOP BAR — title, chapter/subject context, minimize & close (always reachable when paused or before start) */}
       <div
-        className={`absolute top-0 left-0 right-0 z-30 flex items-center gap-2 px-2 sm:px-3 pt-2 pb-6 bg-gradient-to-b from-black/50 to-transparent ${fade}`}
+        className={`absolute top-0 left-0 right-0 z-30 flex items-center gap-2 px-2 sm:px-3 pt-2 pb-6 bg-gradient-to-b from-black/70 to-transparent transition-opacity duration-300 motion-reduce:transition-none ${
+          !hasStartedPlaying || !isPlaying || controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
       >
-        <button
-          type="button"
-          onClick={() => {
-            if (isPseudoFullscreen) {
-              setIsPseudoFullscreen(false);
-              return;
-            }
-            if (onClose) onClose();
-            else if (typeof window !== "undefined" && window.history.length > 1) window.history.back();
-          }}
-          className={iconBtn}
-          title="Back"
-        >
-          <span className={iconCls}>arrow_back</span>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] sm:text-xs font-semibold text-white/90 truncate">{title}</p>
-          {(subjectTitle || educatorName) && (
-            <p className="text-[10px] text-white/55 truncate">{[subjectTitle, educatorName].filter(Boolean).join(" • ")}</p>
+        <div className="min-w-0 flex-1 pl-1">
+          <p className="text-[11px] sm:text-xs font-semibold text-white/95 truncate">{title}</p>
+          {(subjectTitle || chapterTitle || educatorName) && (
+            <p className="text-[10px] text-blue-200/80 truncate">
+              {[subjectTitle, chapterTitle, educatorName].filter(Boolean).join(" • ")}
+            </p>
           )}
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-        <img src="/brand/logo.png" alt="Atomic Pathshala" className="w-5 h-5 sm:w-6 sm:h-6 object-contain opacity-60 shrink-0" />
+        {miniPlayer && !isYouTube && (
+          <button
+            type="button"
+            onClick={handleMinimize}
+            className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400`}
+            aria-label="Minimize to mini-player"
+            title="Minimize"
+          >
+            <span className={iconCls}>picture_in_picture_alt</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleClose}
+          className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400`}
+          aria-label="Close player"
+          title="Close"
+        >
+          <span className={iconCls}>close</span>
+        </button>
       </div>
 
       {/* 7. CENTER CONTROLS — small and translucent */}
@@ -1423,66 +1671,99 @@ export function LectureVideoPlayer({
                   setShowSpeedMenu((prev) => !prev);
                   setShowQualityMenu(false);
                 }}
-                className={`${iconBtn} !w-auto px-1.5 text-[11px] font-bold ${showSpeedMenu ? "bg-white/15" : ""}`}
+                aria-label="Playback speed"
+                aria-expanded={showSpeedMenu}
+                className={`${iconBtn} !w-auto px-1.5 text-[11px] font-bold focus-visible:ring-2 focus-visible:ring-blue-400 ${showSpeedMenu ? "bg-white/15" : ""}`}
                 title="Playback Speed"
               >
                 {playbackSpeed}x
               </button>
               {showSpeedMenu && (
-                <div className="absolute bottom-9 right-0 w-20 bg-black/75 backdrop-blur-md border border-white/10 rounded-xl p-1 z-50 max-h-60 overflow-y-auto">
+                <div role="menu" aria-label="Playback speed" className="absolute bottom-9 right-0 w-24 bg-slate-950/95 backdrop-blur-md border border-white/15 rounded-xl p-1 z-50 max-h-60 overflow-y-auto shadow-xl">
                   {SPEED_OPTIONS.map((s) => (
                     <button
                       key={s}
                       type="button"
+                      role="menuitemradio"
+                      aria-checked={playbackSpeed === s}
                       onClick={() => handleSpeedChange(s)}
                       className={`w-full text-left px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer ${
-                        playbackSpeed === s ? "bg-white/20 text-white font-bold" : "text-white/75 hover:bg-white/10"
+                        playbackSpeed === s ? "bg-blue-600 text-white font-bold" : "text-white/80 hover:bg-white/10"
                       }`}
                     >
                       {s}x
                     </button>
                   ))}
+                  {playbackSpeed !== 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSpeedChange(1)}
+                      className="w-full text-left px-2.5 py-1 mt-0.5 border-t border-white/10 text-[10px] text-blue-300 hover:bg-white/10 rounded-b-lg cursor-pointer"
+                    >
+                      Reset (1x)
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="relative">
+            {(isYouTube || hlsLevels.length > 1) && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQualityMenu((prev) => !prev);
+                    setShowSpeedMenu(false);
+                  }}
+                  aria-label="Video quality"
+                  aria-expanded={showQualityMenu}
+                  className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400 ${showQualityMenu ? "bg-white/15" : ""}`}
+                  title="Video Quality"
+                >
+                  <span className={iconCls}>settings</span>
+                </button>
+                {showQualityMenu && (
+                  <div role="menu" aria-label="Video quality" className="absolute bottom-9 right-0 w-28 bg-slate-950/95 backdrop-blur-md border border-white/15 rounded-xl p-1 z-50 max-h-60 overflow-y-auto shadow-xl">
+                    {qualityOptions.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selectedQuality === q}
+                        onClick={() => handleQualityChange(q)}
+                        className={`w-full text-left px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center justify-between ${
+                          selectedQuality === q ? "bg-blue-600 text-white font-bold" : "text-white/80 hover:bg-white/10"
+                        }`}
+                      >
+                        <span>{q}</span>
+                        {(q === "1080p" || q === "1440p" || q === "4K (2160p)") && (
+                          <span className="text-[8px] font-bold text-blue-200">HD</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {pipSupported && (
               <button
                 type="button"
-                onClick={() => {
-                  setShowQualityMenu((prev) => !prev);
-                  setShowSpeedMenu(false);
-                }}
-                className={`${iconBtn} ${showQualityMenu ? "bg-white/15" : ""}`}
-                title="Video Quality"
+                onClick={handleTogglePip}
+                aria-label={isInPip ? "Exit Picture-in-Picture" : "Picture-in-Picture"}
+                aria-pressed={isInPip}
+                className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400 ${isInPip ? "text-blue-400 bg-white/15" : ""}`}
+                title={isInPip ? "Exit Picture-in-Picture" : "Picture-in-Picture"}
               >
-                <span className={iconCls}>settings</span>
+                <span className={iconCls}>picture_in_picture</span>
               </button>
-              {showQualityMenu && (
-                <div className="absolute bottom-9 right-0 w-24 bg-black/75 backdrop-blur-md border border-white/10 rounded-xl p-1 z-50 max-h-60 overflow-y-auto">
-                  {qualityOptions.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => handleQualityChange(q)}
-                      className={`w-full text-left px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer flex items-center justify-between ${
-                        selectedQuality === q ? "bg-white/20 text-white font-bold" : "text-white/75 hover:bg-white/10"
-                      }`}
-                    >
-                      <span>{q}</span>
-                      {(q === "1080p" || q === "1440p" || q === "4K (2160p)") && (
-                        <span className="text-[8px] font-bold text-blue-300">HD</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
 
             <button
               type="button"
               onClick={toggleAspect}
-              className={iconBtn}
+              aria-label={isAspectFill ? "Fit to screen" : "Fill screen"}
+              className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400`}
               title={isAspectFill ? "Fit to screen" : "Fill screen"}
             >
               <span className={iconCls}>{isAspectFill ? "fit_screen" : "aspect_ratio"}</span>
@@ -1491,7 +1772,8 @@ export function LectureVideoPlayer({
             <button
               type="button"
               onClick={toggleFullscreen}
-              className={iconBtn}
+              aria-label={expanded ? "Exit Fullscreen" : "Fullscreen"}
+              className={`${iconBtn} focus-visible:ring-2 focus-visible:ring-blue-400`}
               title={expanded ? "Exit Fullscreen" : "Fullscreen"}
             >
               <span className={iconCls}>{expanded ? "fullscreen_exit" : "fullscreen"}</span>

@@ -12,8 +12,8 @@ import { RecordedStorageNotConfiguredError } from "@/lib/recorded-lectures/stora
 
 export const dynamic = "force-dynamic";
 
-// Short: a copied video link stops working within minutes.
-const URL_TTL_SECONDS = 300;
+// Short-lived signed URL: long enough to avoid mid-lecture stalls, short enough to prevent link sharing.
+const URL_TTL_SECONDS = 1800;
 
 /**
  * Playback authorisation for one recorded lecture: re-checks the student's

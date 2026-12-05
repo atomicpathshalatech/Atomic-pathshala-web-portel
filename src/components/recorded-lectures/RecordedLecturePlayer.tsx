@@ -18,13 +18,9 @@ function deviceId(): string {
   }
 }
 
-const POSITIONS = [
-  "top-[8%] left-[6%]",
-  "top-[12%] right-[6%]",
-  "top-[45%] left-[30%]",
-  "bottom-[22%] right-[10%]",
-  "bottom-[30%] left-[8%]",
-  "top-[30%] right-[28%]",
+const IDENTITY_POSITIONS = [
+  "top-14 left-3",
+  "bottom-16 right-3",
 ];
 
 /**
@@ -69,7 +65,6 @@ export function RecordedLecturePlayer({
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pos, setPos] = useState(0);
-  const [now, setNow] = useState(() => new Date());
   // In a scheduled slot: its times and the server clock's offset from this device.
   const [live, setLive] = useState<{ startsAt: string; endsAt: string; offsetMs: number } | null>(null);
   const liveRef = useRef(live);
@@ -147,10 +142,13 @@ export function RecordedLecturePlayer({
           };
           v.addEventListener("loadedmetadata", restore);
         }
-        // Renew at 80% of the URL's life.
+        // Renew only when paused or on error so active playback never stalls/reloads mid-lecture.
         if (refreshTimer.current) clearTimeout(refreshTimer.current);
-        const ttl = Number(json.data.expiresInSeconds) || 600;
-        refreshTimer.current = setTimeout(() => void authorise(true, true), ttl * 800);
+        const ttl = Number(json.data.expiresInSeconds) || 1800;
+        refreshTimer.current = setTimeout(() => {
+          const vid = videoRef.current;
+          if (!vid || vid.paused) void authorise(true, true);
+        }, ttl * 800);
       } catch {
         setError("Network problem. Check your connection and press Retry.");
       }
@@ -165,12 +163,11 @@ export function RecordedLecturePlayer({
     };
   }, [authorise]);
 
-  // Move the watermark and keep its clock current.
+  // Gently alternate subtle corner identity position every 60s (no 5s full-tree re-renders).
   useEffect(() => {
     const t = setInterval(() => {
-      setPos((p) => (p + 1) % POSITIONS.length);
-      setNow(new Date());
-    }, 5000);
+      setPos((p) => (p + 1) % IDENTITY_POSITIONS.length);
+    }, 60_000);
     return () => clearInterval(t);
   }, []);
 
@@ -211,9 +208,11 @@ export function RecordedLecturePlayer({
       quietUntil = Date.now() + 2000;
     };
     const onBlur = () => {
+      if (document.pictureInPictureElement) return;
       if (Date.now() > quietUntil) shield();
     };
     const onVisibility = () => {
+      if (document.pictureInPictureElement) return;
       if (document.visibilityState === "hidden") shield();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -312,18 +311,12 @@ export function RecordedLecturePlayer({
 
   const overlay = (
     <>
-      {/* Watermark: faint tiles over the whole picture + a clear moving one (student, id, time). */}
-      <div aria-hidden className="!pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -inset-1/4 grid grid-cols-3 gap-x-10 gap-y-16 -rotate-[24deg] place-items-center">
-          {Array.from({ length: 24 }, (_, i) => (
-            <span key={i} className="text-white/[0.08] text-xs sm:text-sm font-bold whitespace-nowrap">
-              {watermark}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div aria-hidden className={`!pointer-events-none absolute ${POSITIONS[pos]} transition-all duration-[1500ms] text-white/50 text-[11px] sm:text-sm font-black tracking-wide drop-shadow`}>
-        {watermark} · {now.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+      {/* Subtle single identity badge — no repeated 24-tile overlay clutter */}
+      <div
+        aria-hidden
+        className={`!pointer-events-none absolute ${IDENTITY_POSITIONS[pos]} transition-all duration-1000 text-white/35 text-[10px] sm:text-xs font-mono tracking-wide select-none`}
+      >
+        {watermark}
       </div>
 
       {/* Clean recorded lecture playback: no misleading LIVE badge */}

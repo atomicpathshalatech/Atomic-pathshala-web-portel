@@ -1,5 +1,6 @@
 import { requireStudentSession } from "@/lib/auth/session";
 import { StudentShell } from "@/components/student/StudentShell";
+import { MiniPlayerProvider } from "@/components/video-player/MiniPlayerContext";
 
 export default async function StudentPortalLayout({
   children,
@@ -19,15 +20,17 @@ export default async function StudentPortalLayout({
   const currentStreakDays = student?.currentStreakDays || 1;
 
   return (
-    <StudentShell
-      studentName={studentName}
-      studentIdCode={studentIdCode}
-      targetExam={targetExam}
-      currentStreakDays={currentStreakDays}
-      hasActiveSubscription={hasActiveSubscription}
-      teamPreview={teamPreview}
-    >
-      {children}
-    </StudentShell>
+    <MiniPlayerProvider>
+      <StudentShell
+        studentName={studentName}
+        studentIdCode={studentIdCode}
+        targetExam={targetExam}
+        currentStreakDays={currentStreakDays}
+        hasActiveSubscription={hasActiveSubscription}
+        teamPreview={teamPreview}
+      >
+        {children}
+      </StudentShell>
+    </MiniPlayerProvider>
   );
 }

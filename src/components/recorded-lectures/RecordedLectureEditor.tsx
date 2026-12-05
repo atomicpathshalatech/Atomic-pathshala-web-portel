@@ -10,6 +10,7 @@ import { StorageBanner } from "./RecordedLecturesManager";
 import { VideoUploadPanel, formatBytes } from "./VideoUploadPanel";
 import { uploadThumbnail } from "./RecordedLectureCreateForm";
 import { LectureSchedulePanel } from "./LectureSchedulePanel";
+import { LectureVideoPlayer } from "@/components/video-player/LectureVideoPlayer";
 
 type Lecture = {
   id: string;
@@ -174,7 +175,17 @@ export function RecordedLectureEditor({ lectureId }: { lectureId: string }) {
               {m.verifiedAt ? new Date(m.verifiedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : ""}
             </p>
             {preview ? (
-              <video src={preview.url} poster={preview.thumbnailUrl ?? undefined} controls controlsList="nodownload" playsInline className="w-full max-h-[60vh] rounded-xl bg-black" onContextMenu={(e) => e.preventDefault()} />
+              <LectureVideoPlayer
+                mode="recorded"
+                lectureId={lecture.id}
+                title={lecture.title}
+                subjectTitle={lecture.subject.title}
+                chapterTitle={lecture.chapter.title}
+                educatorName={lecture.teacher.name}
+                videoUrl={preview.url}
+                posterUrl={preview.thumbnailUrl}
+                onClose={() => setPreview(null)}
+              />
             ) : (
               <button type="button" onClick={openPreview} disabled={busy === "preview"} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-bold px-3 py-1.5">
                 <span className="material-symbols-outlined text-base">play_circle</span>

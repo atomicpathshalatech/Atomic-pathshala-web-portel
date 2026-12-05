@@ -17,6 +17,7 @@ import { StudentUpcomingTestBanner } from "@/components/student/StudentUpcomingT
 import { DownloadAppsModal } from "@/components/common/DownloadAppsModal";
 import { PortalSwitch } from "@/components/common/PortalSwitch";
 import { useIsNativeApp } from "@/lib/platform/use-native-app";
+import { FloatingMiniPlayer } from "@/components/video-player/FloatingMiniPlayer";
 
 export type StudentNavItem = {
   href: string;
@@ -610,6 +611,7 @@ export function StudentShell({
       <NotificationPopupLayer />
       <RateAppPrompt />
 
+      <FloatingMiniPlayer />
       <DownloadAppsModal isOpen={downloadAppOpen} onClose={() => setDownloadAppOpen(false)} />
     </div>
   );
