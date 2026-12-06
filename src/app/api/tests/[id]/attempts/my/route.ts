@@ -6,6 +6,7 @@ import { UnauthorizedError, ForbiddenError } from "@/lib/rbac/guard";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { computeDeadlineMs, finalizeAttempt } from "@/lib/test-engine/scoring";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
+import { isSourceReferenceUrl, resolveStudentQuestionImageUrl } from "@/lib/questions/student-image-guard";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;

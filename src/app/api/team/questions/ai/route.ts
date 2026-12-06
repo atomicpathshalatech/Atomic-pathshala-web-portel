@@ -13,8 +13,12 @@ import {
   checkAndTranslateQuestion,
   translateQuestionContent,
   generateExpandedSolution,
+  classifyQuestionMetadata,
 } from "@/lib/questions/gemini-engine";
 import { validateAcademicSolution } from "@/lib/questions/academic-solution-validator";
+import { normalizeCleanSolution } from "@/lib/solutions/clean-solution";
+import { generateAndPersistQuestionMetadata } from "@/lib/questions/metadata-service";
+import { toDifficulty, toQuestionType } from "@/lib/questions/create-with-code";
 import {
   parseQuestionFromRawText,
   verifyTranslation,
@@ -100,8 +104,8 @@ export async function POST(request: NextRequest) {
       return apiSuccess({ result });
     }
 
-    // 2. CHECK TRANSLATION Action (Aligns & translates missing language)
-    if (action === "check_translation") {
+    // 2. TRANSLATION ONLY vs. COMPLETE SYNC TRANSLATION & ALIGNMENT ENRICHMENT
+    if (action === "translation_only" || (action === "check_translation" && payload.onlyTranslation === true)) {
       const result = await checkAndTranslateQuestion({
         subject: payload.subject || "Biology",
         statementEn: payload.statementEn || "",
@@ -111,7 +115,137 @@ export async function POST(request: NextRequest) {
         solutionEn: payload.solutionEn || "",
         solutionHi: payload.solutionHi || "",
       });
-      return apiSuccess({ result });
+      return apiSuccess({ result, onlyTranslation: true });
+    }
+
+    if (action === "check_translation") {
+      const partialWarnings: string[] = [];
+      const translationResult = await checkAndTranslateQuestion({
+        subject: payload.subject || "Biology",
+        statementEn: payload.statementEn || "",
+        statementHi: payload.statementHi || "",
+        optionsEn: payload.optionsEn || {},
+        optionsHi: payload.optionsHi || {},
+        solutionEn: payload.solutionEn || "",
+        solutionHi: payload.solutionHi || "",
+      });
+
+      let solutionEn = normalizeCleanSolution(translationResult.solutionEn || payload.solutionEn || "");
+      let solutionHi = normalizeCleanSolution(translationResult.solutionHi || payload.solutionHi || "");
+
+      // Generate concise solution if missing or explicitly requested
+      if (!solutionEn || !solutionHi || payload.regenerateSolution) {
+        try {
+          const solOut = await generateSubjectAwareSolution({
+            subject: payload.subject || "Biology",
+            statementEn: translationResult.statementEn || payload.statementEn || "",
+            statementHi: translationResult.statementHi || payload.statementHi || "",
+            optionsEn: translationResult.optionsEn || payload.optionsEn || {},
+            optionsHi: translationResult.optionsHi || payload.optionsHi || {},
+            correctAnswer: Array.isArray(payload.correctAnswer)
+              ? payload.correctAnswer[0]
+              : payload.correctAnswer,
+            userProvidedSolution: solutionEn || solutionHi || undefined,
+          });
+          if (!solutionEn || payload.regenerateSolution) {
+            solutionEn = normalizeCleanSolution(solOut.solutionEn);
+          }
+          if (!solutionHi || payload.regenerateSolution) {
+            solutionHi = normalizeCleanSolution(solOut.solutionHi);
+          }
+        } catch (solErr: any) {
+          partialWarnings.push(`Solution generation skipped: ${solErr?.message || "AI unavailable"}`);
+        }
+      }
+
+      // Classify metadata (Topic, Sub-topic, Difficulty, Question Type, explicit Year only)
+      let metadataResult = null;
+      try {
+        metadataResult = await generateAndPersistQuestionMetadata({
+          questionId: typeof payload.questionId === "string" ? payload.questionId : undefined,
+          statement: translationResult.statementEn || translationResult.statementHi || "",
+          options: translationResult.optionsEn,
+          subjectHint: payload.subject,
+          chapterHint: payload.chapter,
+          force: Boolean(payload.regenerateMetadata),
+        });
+        if (metadataResult.warning) {
+          partialWarnings.push(`Metadata classification skipped: ${metadataResult.warning}`);
+        }
+      } catch (metaErr: any) {
+        partialWarnings.push(`Metadata classification skipped: ${metaErr?.message || "AI unavailable"}`);
+      }
+
+      let persisted = Boolean(metadataResult?.persisted);
+      if (typeof payload.questionId === "string" && payload.questionId.trim()) {
+        const qId = payload.questionId.trim();
+        await prisma.$transaction(async (tx) => {
+          const existing = await tx.question.findUnique({ where: { id: qId }, select: { id: true } });
+          if (!existing) return;
+
+          if (solutionEn) {
+            await tx.question.update({
+              where: { id: qId },
+              data: { solution: solutionEn },
+            });
+          }
+
+          if (translationResult.statementEn) {
+            await tx.questionTranslation.upsert({
+              where: { questionId_language: { questionId: qId, language: "ENGLISH" } },
+              create: {
+                questionId: qId,
+                language: "ENGLISH",
+                statement: translationResult.statementEn,
+                options: translationResult.optionsEn,
+                correctOptionIds: Array.isArray(payload.correctAnswer) ? payload.correctAnswer : [payload.correctAnswer || "A"],
+                solution: solutionEn || null,
+              },
+              update: {
+                statement: translationResult.statementEn,
+                options: translationResult.optionsEn,
+                ...(solutionEn ? { solution: solutionEn } : {}),
+              },
+            });
+          }
+
+          if (translationResult.statementHi) {
+            await tx.questionTranslation.upsert({
+              where: { questionId_language: { questionId: qId, language: "HINDI" } },
+              create: {
+                questionId: qId,
+                language: "HINDI",
+                statement: translationResult.statementHi,
+                options: translationResult.optionsHi,
+                correctOptionIds: Array.isArray(payload.correctAnswer) ? payload.correctAnswer : [payload.correctAnswer || "A"],
+                solution: solutionHi || null,
+              },
+              update: {
+                statement: translationResult.statementHi,
+                options: translationResult.optionsHi,
+                ...(solutionHi ? { solution: solutionHi } : {}),
+              },
+            });
+          }
+          persisted = true;
+        });
+      }
+
+      return apiSuccess({
+        result: {
+          ...translationResult,
+          solutionEn,
+          solutionHi,
+          metadata: metadataResult?.metadata ?? null,
+          metadataReviewRequired: metadataResult?.reviewRequired ?? false,
+          persisted,
+          partialWarnings,
+          report:
+            partialWarnings.length > 0
+              ? `Translation synced with partial warnings: ${partialWarnings.join("; ")}`
+              : "Translation, solution & metadata enriched successfully!",
+        },
+      });
     }
 
     // 3. Subject-Aware Solution Generation (with Intelligent Fallback & Normalized Payloads)
@@ -262,12 +396,24 @@ export async function POST(request: NextRequest) {
       return apiSuccess({ verification });
     }
 
-    if (action === "metadata") {
-      const metadata = generateAiMetadata(
-        payload.statement || "",
-        payload.options
-      );
-      return apiSuccess({ metadata });
+    if (action === "metadata" || action === "generate_metadata") {
+      const metaResult = await generateAndPersistQuestionMetadata({
+        questionId: typeof payload.questionId === "string" ? payload.questionId : undefined,
+        statement: payload.statement || payload.statementEn || "",
+        options: payload.options || payload.optionsEn,
+        subjectHint: payload.subject,
+        chapterHint: payload.chapter,
+        force: Boolean(payload.force),
+      });
+
+      return apiSuccess({
+        metadata: metaResult.metadata,
+        persisted: metaResult.persisted,
+        reviewRequired: metaResult.reviewRequired,
+        preservedVerified: metaResult.preservedVerified,
+        matchedTopicId: metaResult.matchedTopicId,
+        ...(metaResult.warning ? { warning: metaResult.warning } : {}),
+      });
     }
 
     return apiError("Unknown AI action requested", 400);

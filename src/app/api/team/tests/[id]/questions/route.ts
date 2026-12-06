@@ -103,6 +103,19 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       }
 
       if (toAdd.length > 0) {
+        if ((section.targetCount ?? 0) > 0) {
+          const currentSectionCount = await tx.sectionQuestion.count({
+            where: { sectionId: section.id },
+          });
+          if (currentSectionCount + toAdd.length > section.targetCount!) {
+            throw Object.assign(
+              new Error(
+                `Cannot add ${toAdd.length} question(s): section "${section.name}" already has ${currentSectionCount}/${section.targetCount} questions.`
+              ),
+              { statusCode: 422 }
+            );
+          }
+        }
         let nextOrder = await nextSectionQuestionOrder(section.id, tx);
         await tx.sectionQuestion.createMany({
           data: toAdd.map((q) => ({

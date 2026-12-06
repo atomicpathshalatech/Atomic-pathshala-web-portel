@@ -325,12 +325,83 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#039;");
 }
 
+function escapeHtmlAllowSubSup(s: string): string {
+  return escapeHtml(s).replace(/&lt;(\/?(?:sub|sup))&gt;/gi, (_m, tag: string) => `<${tag.toLowerCase()}>`);
+}
+
+const CHEM_ATOM_RE = /(?:He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|Np|Pu|[BCFHIKNOPSVWYUD])/;
+const CHEM_TOKEN_RE = /(^|[^A-Za-z0-9_\\])((?:\[[^\]]+\]|(?:\([A-Za-z0-9]+\)|(?:He|Li|Be|Ne|Na|Mg|Al|Si|Cl|Ar|Ca|Sc|Ti|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|Xe|Cs|Ba|La|Ce|Hf|Ta|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|At|Rn|Fr|Ra|Ac|Th|Pa|Np|Pu|[BCFHIKNOPSVWYUD])\d*)+)\d*(?:\^\{?\d*[+-]\}?|\+(?![A-Za-z0-9_(])|(?<=\])\d+[+-])?)(?![A-Za-z0-9_])/g;
+
+function countChemAtoms(core: string): number {
+  const matches = core.match(new RegExp(CHEM_ATOM_RE.source, "g"));
+  return matches ? matches.length : 0;
+}
+
+/**
+ * Formats plain-text chemical formulas, ions, and scientific powers of 10
+ * into semantic <sub> and <sup> tags without touching LaTeX math, URLs,
+ * question codes, or existing <sub>/<sup> tags.
+ */
+export function formatChemicalAndScientificText(input: string): string {
+  if (!input) return input;
+  // Skip URLs and existing <sub>...</sub> / <sup>...</sup> spans
+  const protectedRe = /(https?:\/\/\S+|<\/?(?:sub|sup)>[\s\S]*?<\/(?:sub|sup)>|<\/?(?:sub|sup)>)/gi;
+  return input
+    .split(protectedRe)
+    .map((chunk, idx) => {
+      if (idx % 2 === 1) return chunk;
+      // 1. Scientific notation powers of 10: 10^-3, 10^{-3}, 10^(-3) -> 10<sup>-3</sup>
+      let out = chunk.replace(/\b10\^(?:\{(-?\d+)\}|\((-?\d+)\)|(-?\d+))/g, (_m, a, b, c) => {
+        const exp = a ?? b ?? c ?? "";
+        return `10<sup>${exp}</sup>`;
+      });
+      // 2. Chemical formulas and ions
+      out = out.replace(CHEM_TOKEN_RE, (full, prefix: string, token: string) => {
+        if (/^(?:[A-Z]\d{4,}|Q\d+)$/.test(token)) return full;
+        if (!/[\d^+]/.test(token)) return full;
+        // Separate trailing charge if present
+        let core = token;
+        let charge = "";
+        const caretCharge = /\^\{?(\d*[+-])\}?$/.exec(core);
+        if (caretCharge) {
+          charge = caretCharge[1]!;
+          core = core.slice(0, caretCharge.index);
+        } else if (/\+$/.test(core)) {
+          charge = "+";
+          core = core.slice(0, -1);
+        } else {
+          const bracketCharge = /\](\d+[+-])$/.exec(core);
+          if (bracketCharge) {
+            charge = bracketCharge[1]!;
+            core = core.slice(0, bracketCharge.index + 1);
+          }
+        }
+        const atomCount = countChemAtoms(core);
+        const isDiatomicOrTriatomic = /^(?:H|N|O|F|Cl|Br|I)2$|^O3$/.test(core);
+        const hasDigit = /\d/.test(core);
+        const valid =
+          (atomCount >= 2 && (hasDigit || charge.length > 0)) ||
+          isDiatomicOrTriatomic ||
+          (atomCount === 1 && caretCharge !== null);
+        if (!valid) return full;
+
+        const formattedCore = core.replace(/([A-Za-z)\]])(\d+)/g, "$1<sub>$2</sub>");
+        const formattedCharge = charge ? `<sup>${charge}</sup>` : "";
+        return `${prefix}${formattedCore}${formattedCharge}`;
+      });
+      return out;
+    })
+    .join("");
+}
+
 /**
  * Renders any residual inline LaTeX expressions inside plain text chunks
  */
 function renderResidualLatexInText(raw: string, bulleted = false): string {
   // Markdown-style list lines in solutions ("- (i) ..." or "* ...") → a real bullet (once, on the whole text).
-  const text = bulleted ? raw : raw.replace(/(^|\n)[ \t]*(?:-|\*|•)[ \t]+(?=\S)/g, "$1• ");
+  const text = formatChemicalAndScientificText(
+    bulleted ? raw : raw.replace(/(^|\n)[ \t]*(?:-|\*|•)[ \t]+(?=\S)/g, "$1• ")
+  );
   // Text-mode commands outside $…$ ("\textbf{Statement-A :} …") are plain
   // formatting, not maths: make them HTML first (the maths scanner below cut
   // them apart at "-" and showed a red KaTeX error).
@@ -348,7 +419,7 @@ function renderResidualLatexInText(raw: string, bulleted = false): string {
   }
   // Check if text has any LaTeX commands like \frac, \sqrt, \hat, \vec, \cos, \sin, \tan, etc.
   if (!/\\[a-zA-Z]+|\^\{?[0-9a-zA-Z\+\-]+\}?|_\{?[0-9a-zA-Z\+\-]+\}?/.test(text)) {
-    return escapeHtml(text).replace(/\n/g, "<br/>");
+    return escapeHtmlAllowSubSup(text).replace(/\n/g, "<br/>");
   }
 
   // Regex to identify inline math chunks without swallowing surrounding prose words
@@ -360,22 +431,22 @@ function renderResidualLatexInText(raw: string, bulleted = false): string {
 
   while ((m = mathPattern.exec(text)) !== null) {
     if (m.index > lastIdx) {
-      result += escapeHtml(text.slice(lastIdx, m.index)).replace(/\n/g, "<br/>");
+      result += escapeHtmlAllowSubSup(text.slice(lastIdx, m.index)).replace(/\n/g, "<br/>");
     }
     const mathCandidate = m[0].trim();
     if (/\\[a-zA-Z]+|\^|_/.test(mathCandidate)) {
       try {
         result += katex.renderToString(mathCandidate, { throwOnError: false, displayMode: false });
       } catch {
-        result += escapeHtml(mathCandidate);
+        result += escapeHtmlAllowSubSup(mathCandidate);
       }
     } else {
-      result += escapeHtml(mathCandidate);
+      result += escapeHtmlAllowSubSup(mathCandidate);
     }
     lastIdx = mathPattern.lastIndex;
   }
   if (lastIdx < text.length) {
-    result += escapeHtml(text.slice(lastIdx)).replace(/\n/g, "<br/>");
+    result += escapeHtmlAllowSubSup(text.slice(lastIdx)).replace(/\n/g, "<br/>");
   }
 
   return result;
@@ -581,10 +652,10 @@ function renderSegments(segments: Segment[]): string {
         return `<div class="solution-heading" style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.925rem;margin-top:14px;margin-bottom:6px;color:#0f172a;"><span style="display:inline-block;width:4px;height:14px;border-radius:9999px;background-color:${accentColor};flex-shrink:0;"></span><span>${escapeHtml(clean)}</span></div>`;
       }
       if (seg.type === "bold") {
-        return `<strong>${escapeHtml(seg.content).replace(/\n/g, "<br/>")}</strong>`;
+        return `<strong>${escapeHtmlAllowSubSup(formatChemicalAndScientificText(seg.content)).replace(/\n/g, "<br/>")}</strong>`;
       }
       if (seg.type === "italic") {
-        return `<em>${escapeHtml(seg.content)}</em>`;
+        return `<em>${escapeHtmlAllowSubSup(formatChemicalAndScientificText(seg.content))}</em>`;
       }
       if (seg.type === "image") {
         let widthStyle = "max-width: 100%; max-height: 280px; width: auto; height: auto;";

@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { formatChemicalAndScientificText } from "@/lib/test-portal/formula";
 
 import "katex/dist/katex.min.css";
 
@@ -25,10 +26,31 @@ function autoBraceExponents(mathSegment: string): string {
   return mathSegment.replace(/([_^])(?!\{)(-?\d+)/g, "$1{$2}");
 }
 
+function subSupToKatex(chunk: string): string {
+  const formatted = formatChemicalAndScientificText(chunk);
+  return formatted
+    .replace(/<sub>([\s\S]*?)<\/sub>/gi, (_m, inner: string) => {
+      const clean = inner.trim();
+      return /^[0-9+\-]+$/.test(clean) ? `$_{${clean}}$` : `$_{\\text{${clean}}}$`;
+    })
+    .replace(/<sup>([\s\S]*?)<\/sup>/gi, (_m, inner: string) => {
+      const clean = inner.trim();
+      return /^[0-9+\-]+$/.test(clean) ? `$^{${clean}}$` : `$^{\\text{${clean}}}$`;
+    });
+}
+
 function fixMathFormatting(text: string): string {
-  return text.replace(/(\${1,2})([\s\S]+?)\1/g, (_match, delims: string, inner: string) => {
-    return `${delims}${autoBraceExponents(inner)}${delims}`;
-  });
+  // Split into math segments ($...$ / $$...$$) and plain text segments
+  const parts = text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
+  return parts
+    .map((part) => {
+      const m = /^(\${1,2})([\s\S]+)\1$/.exec(part);
+      if (m) {
+        return `${m[1]}${autoBraceExponents(m[2]!)}${m[1]}`;
+      }
+      return subSupToKatex(part);
+    })
+    .join("");
 }
 
 /**

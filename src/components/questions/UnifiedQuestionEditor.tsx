@@ -226,7 +226,7 @@ export function UnifiedQuestionEditor({
   );
   const [pyqYear, setPyqYear] = useState<string>(
     initialPyqYearProp ? String(initialPyqYearProp) :
-    initialQuestion?.pyqYear ? String(initialQuestion.pyqYear) : "2026"
+    initialQuestion?.pyqYear ? String(initialQuestion.pyqYear) : ""
   );
   const [pyqMonth, setPyqMonth] = useState<string>(
     pyqSession || initialQuestion?.pyqMonth || "January"
@@ -1107,29 +1107,37 @@ export function UnifiedQuestionEditor({
   };
 
   // G. Action: CHECK TRANSLATION (Translates or aligns both languages)
-  const handleCheckTranslation = async () => {
+  const handleCheckTranslation = async (onlyTranslation = false) => {
     if (!statementEn && !statementHi) {
       toast.error("Please provide at least an English or Hindi question statement first.");
       return;
     }
 
     setIsTranslating(true);
-    toast.info("Checking translation parity and terminology alignment...");
+    toast.info(
+      onlyTranslation
+        ? "Translating and aligning bilingual text..."
+        : "Running full AI enrichment (translation, solution & metadata)..."
+    );
 
     try {
       const res = await fetch("/api/team/questions/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "check_translation",
+          action: onlyTranslation ? "translation_only" : "check_translation",
           payload: {
+            questionId: initialQuestion?.id,
             subject,
+            chapter,
+            correctAnswer: [correctOption],
             statementEn,
             statementHi,
             optionsEn: { A: optionAEn, B: optionBEn, C: optionCEn, D: optionDEn },
             optionsHi: { A: optionAHi, B: optionBHi, C: optionCHi, D: optionDHi },
             solutionEn,
             solutionHi,
+            onlyTranslation,
           },
         }),
       });
@@ -1160,10 +1168,74 @@ export function UnifiedQuestionEditor({
         if (resData.solutionEn) setSolutionEn(resData.solutionEn);
         if (resData.solutionHi) setSolutionHi(resData.solutionHi);
 
-        toast.success(resData.report || "Translation checked and aligned successfully!");
+        if (resData.metadata) {
+          if (resData.metadata.subject) setSubject(resData.metadata.subject);
+          if (resData.metadata.chapter) setChapter(resData.metadata.chapter);
+          if (resData.metadata.topic) setTopic(resData.metadata.topic);
+          if (resData.metadata.subTopic) setSubTopic(resData.metadata.subTopic);
+          if (resData.metadata.difficulty) setDifficulty(resData.metadata.difficulty);
+          if (resData.metadata.questionType) setQuestionType(resData.metadata.questionType);
+          if (resData.metadata.pyqYear) setPyqYear(String(resData.metadata.pyqYear));
+        }
+
+        if (Array.isArray(resData.partialWarnings) && resData.partialWarnings.length > 0) {
+          toast.warning(resData.report || "Partial enrichment completed.");
+        } else {
+          toast.success(resData.report || "Translation and enrichment completed!");
+        }
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to check translation.");
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleGenerateMetadata = async () => {
+    if (!statementEn && !statementHi) {
+      toast.error("Please provide a question statement first.");
+      return;
+    }
+    setIsTranslating(true);
+    toast.info("Classifying chapter, topic, sub-topic and difficulty...");
+    try {
+      const res = await fetch("/api/team/questions/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate_metadata",
+          payload: {
+            questionId: initialQuestion?.id,
+            statement: statementEn || statementHi,
+            options: { A: optionAEn, B: optionBEn, C: optionCEn, D: optionDEn },
+            subject,
+            chapter,
+          },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(typeof json.error === "string" ? json.error : json.error?.message || "Metadata generation failed.");
+      }
+      const m = json.data?.metadata;
+      if (m) {
+        if (m.subject) setSubject(m.subject);
+        if (m.chapter) setChapter(m.chapter);
+        if (m.topic) setTopic(m.topic);
+        if (m.subTopic) setSubTopic(m.subTopic);
+        if (m.difficulty) setDifficulty(m.difficulty);
+        if (m.questionType) setQuestionType(m.questionType);
+        if (m.pyqYear) setPyqYear(String(m.pyqYear));
+        if (json.data?.preservedVerified) {
+          toast.info("Verified metadata preserved. Pass force to overwrite.");
+        } else if (json.data?.reviewRequired) {
+          toast.warning("Metadata applied, but manual review is required (uncertain or fallback classification).");
+        } else {
+          toast.success(json.data?.persisted ? "Metadata classified and saved!" : "Metadata classified and applied!");
+        }
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to generate metadata.");
     } finally {
       setIsTranslating(false);
     }
@@ -1475,7 +1547,7 @@ export function UnifiedQuestionEditor({
             solution: solutionEn.trim() || solutionHi.trim() || undefined,
             solutionEn: solutionEn.trim() || undefined,
             solutionHi: solutionHi.trim() || undefined,
-            imageUrl: diagramUrl || referenceImageUrl || undefined,
+            imageUrl: diagramUrl || null,
             referenceImageUrl: referenceImageUrl || undefined,
             solutionImageUrl: solutionImageUrl || undefined,
             camDrawData: camDrawData || undefined,
@@ -1669,14 +1741,14 @@ export function UnifiedQuestionEditor({
               <div>
                 <div className="flex items-center gap-2">
                   <h4 className="text-xs font-bold text-amber-950 uppercase tracking-wide">
-                    Source / Reference Screenshot
+                    ADMIN SOURCE REFERENCE — NOT STUDENT VISIBLE
                   </h4>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 font-bold">
-                    Editor Only
+                    Admin Only
                   </span>
                 </div>
                 <p className="text-[10px] text-amber-700">
-                  Visible to teacher/admin for verification. Will NOT appear on student tests, reviews, or PDF exports.
+                  Strictly for Admin verification. Never exposed in student APIs, tests, reviews, or PDF exports.
                 </p>
               </div>
             </div>
@@ -1993,10 +2065,10 @@ export function UnifiedQuestionEditor({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={handleCheckTranslation}
+              onClick={() => handleCheckTranslation(false)}
               disabled={isTranslating}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-xs font-bold text-blue-800 shadow-xs transition disabled:opacity-50 cursor-pointer"
             >
@@ -2006,6 +2078,24 @@ export function UnifiedQuestionEditor({
                 <Sparkles className="w-3.5 h-3.5 text-blue-600" />
               )}
               <span>Sync Translation &amp; Alignment</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCheckTranslation(true)}
+              disabled={isTranslating}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition disabled:opacity-50 cursor-pointer"
+              title="Translate & align text only without modifying solution or metadata"
+            >
+              <span>Translation Only</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleGenerateMetadata}
+              disabled={isTranslating}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 transition disabled:opacity-50 cursor-pointer"
+              title="Classify Chapter, Topic, Sub-topic & Difficulty"
+            >
+              <span>Generate Metadata</span>
             </button>
           </div>
         </div>
@@ -2021,7 +2111,7 @@ export function UnifiedQuestionEditor({
                 </span>
                 <button
                   type="button"
-                  onClick={handleCheckTranslation}
+                  onClick={() => handleCheckTranslation(true)}
                   disabled={isTranslating || (!statementHi && !statementEn)}
                   className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-900 transition disabled:opacity-40 cursor-pointer"
                   title="Translate Hindi content to English"
@@ -2137,7 +2227,7 @@ export function UnifiedQuestionEditor({
                 </span>
                 <button
                   type="button"
-                  onClick={handleCheckTranslation}
+                  onClick={() => handleCheckTranslation(true)}
                   disabled={isTranslating || (!statementHi && !statementEn)}
                   className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg text-[10px] font-bold text-blue-900 transition disabled:opacity-40 cursor-pointer"
                   title="Translate English content to Hindi"

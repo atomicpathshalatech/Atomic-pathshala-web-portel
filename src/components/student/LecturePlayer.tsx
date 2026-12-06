@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { lectureIssueReportSchema } from "@/lib/validation/lecture";
 import { FollowTeacherButton } from "@/components/student/FollowTeacherButton";
 import { LectureVideoPlayer } from "@/components/video-player/LectureVideoPlayer";
+import { ClassNotesPanel } from "@/components/video-player/ClassNotesPanel";
 
 type Props = {
   lectureId: string;
@@ -77,8 +79,11 @@ export function LecturePlayer({
   nextHref,
   isCompleted,
 }: Props) {
+  const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pdfPanelRef = useRef<HTMLDivElement>(null);
+  const [pdfPanelOpen, setPdfPanelOpen] = useState(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -470,16 +475,20 @@ export function LecturePlayer({
 
         <div className="flex items-center gap-2 shrink-0">
           {slidesUrl && (
-            <a
-              href={slidesUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 px-3 h-9 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 text-label-sm font-label-sm font-bold transition shadow-xs"
-              title="View & Download Official Class Slides PDF"
+            <button
+              type="button"
+              onClick={() => {
+                setPdfPanelOpen(true);
+                setTimeout(() => {
+                  pdfPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }, 50);
+              }}
+              className="flex items-center gap-1.5 px-3 h-9 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 text-label-sm font-label-sm font-bold transition shadow-xs cursor-pointer"
+              title="Open Class Slides PDF below video"
             >
               <span className="material-symbols-outlined text-base">description</span>
               <span>Class Slides (PDF)</span>
-            </a>
+            </button>
           )}
           <button
             type="button"
@@ -527,9 +536,9 @@ export function LecturePlayer({
 
       <div className="flex flex-col lg:flex-row gap-4">
         {/* Video area */}
-        <div className="relative flex-1 min-w-0 bg-black rounded-2xl overflow-hidden aspect-video shadow-xl">
+        <div className="relative flex-1 min-w-0">
           {slideMode && slidesUrl ? (
-            <div className="relative w-full h-full bg-white">
+            <div className="relative w-full aspect-video bg-white rounded-2xl overflow-hidden shadow-xl">
               <iframe src={slidesUrl} title="Slides" className="w-full h-full bg-white" />
               <button
                 type="button"
@@ -549,6 +558,10 @@ export function LecturePlayer({
               subjectTitle={subjectTitle}
               educatorName={teacherName}
               videoUrl={videoUrl}
+              onClose={() => {
+                if (typeof window !== "undefined" && window.history.length > 1) router.back();
+                else router.push("/courses");
+              }}
               onBookmarkAdd={(t) => {
                 addBookmark(t);
                 setSidePanelTab("bookmarks");
@@ -771,6 +784,40 @@ export function LecturePlayer({
           )}
         </div>
       </div>
+
+      {/* Dedicated Lower Class PDF Panel (collapsed by default; lazy-loads PDF on open without interrupting video) */}
+      <section
+        ref={pdfPanelRef}
+        aria-label="Class PDF Notes"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
+      >
+        <button
+          type="button"
+          onClick={() => setPdfPanelOpen((prev) => !prev)}
+          aria-expanded={pdfPanelOpen}
+          className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="material-symbols-outlined text-blue-600 text-xl shrink-0">picture_as_pdf</span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                Class PDF &amp; Lecture Slides
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {pdfPanelOpen ? "Click to collapse PDF panel" : "Tap to view lecture notes PDF below the video"}
+              </p>
+            </div>
+          </div>
+          <span className="material-symbols-outlined text-slate-500 shrink-0">
+            {pdfPanelOpen ? "expand_less" : "expand_more"}
+          </span>
+        </button>
+        {pdfPanelOpen && (
+          <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <ClassNotesPanel classId={lectureId} fallbackPdfUrl={slidesUrl} />
+          </div>
+        )}
+      </section>
 
       {/* Report issue modal */}
       {showReportModal && (

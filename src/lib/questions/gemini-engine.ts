@@ -706,8 +706,8 @@ export async function checkAndTranslateQuestion({
 Perform "CHECK TRANSLATION":
 1. If English exists and Hindi is missing: Translate statementEn, optionsEn (A, B, C, D), and solutionEn into authentic NCERT Hindi (Devanagari script).
 2. If Hindi exists and English is missing: Translate statementHi, optionsHi (A, B, C, D), and solutionHi into clear academic English.
-3. If both exist: Check alignment. Correct any discrepancies so Hindi Option A matches English Option A, terminology matches, and LaTeX formulas ($...$) are preserved identically.
-4. Never alter numerical values, constants, or option ordering.
+3. If both exist: Check alignment. Correct any discrepancies so Hindi Option A matches English Option A, terminology matches, and LaTeX formulas ($...$, $$...$$) are preserved identically.
+4. Never alter numerical values, constants, option ordering, chemical formulas, charges, reaction arrows (→, ⇌, ↔), Unicode subscripts/superscripts (₀-₉, ⁺, ⁻, ²⁺, etc.), HTML <sub>/<sup> tags, or markdown image references (![...](...)). Preserve all chemical structures and scientific notation verbatim.
 
 Current Inputs:
 Statement (En): "${statementEn || ""}"
@@ -794,5 +794,87 @@ export async function generateExpandedSolution(payload: any): Promise<any> {
     optionsEn: payload.optionsEn || payload.options || {},
     optionsHi: payload.optionsHi || {},
     correctAnswer: payload.correctAnswer || "A",
+  });
+}
+
+export interface ClassifiedQuestionMetadata {
+  subject: string;
+  chapter: string;
+  topic: string;
+  subTopic: string;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  questionType: string;
+  pyqYear: number | null;
+}
+
+/**
+ * Classifies Subject, NCERT Chapter, Topic, Sub-Topic, Difficulty, Question Type,
+ * and explicit PYQ Year (only if explicitly printed in the text — never fabricated).
+ */
+export async function classifyQuestionMetadata(input: {
+  statement: string;
+  options?: Record<string, string>;
+  subjectHint?: string;
+  chapterHint?: string;
+}): Promise<ClassifiedQuestionMetadata> {
+  const { canonicalChapter } = await import("@/lib/academic/canonical-chapter");
+  const { detectNeetQuestionType } = await import("@/lib/questions/neet-question-classifier");
+  const detectedType = detectNeetQuestionType(input.statement, input.options);
+
+  return executeGeminiInteractive(async (client, modelName) => {
+    const model = client.getGenerativeModel({
+      model: modelName,
+      generationConfig: { responseMimeType: "application/json", temperature: 0 },
+    });
+
+    const prompt = `You are a Senior NEET/JEE NCERT Syllabus Taxonomist.
+Classify the following question accurately using standard NCERT Class 11/12 taxonomy.
+
+Question: "${input.statement}"
+Options: ${JSON.stringify(input.options || {})}
+Subject hint: "${input.subjectHint || ""}"
+Chapter hint: "${input.chapterHint || ""}"
+
+Rules:
+- "subject": one of "Physics", "Chemistry", "Biology", "Mathematics".
+- "chapter": exact standard NCERT chapter name.
+- "topic": specific NCERT topic within the chapter (never generic like "General").
+- "subTopic": specific sub-topic within that topic.
+- "difficulty": "EASY", "MEDIUM", or "HARD".
+- "questionType": one of "SINGLE_CORRECT", "MULTIPLE_CORRECT", "STATEMENT_BASED", "ASSERTION_REASON", "MATCH_COLUMN", "INTEGER", "NUMERICAL".
+- "pyqYear": integer year (e.g. 2021) ONLY if an exam year is explicitly written in the question text; otherwise null. NEVER guess or use the current year.
+
+Return STRICT JSON:
+{
+  "subject": "...",
+  "chapter": "...",
+  "topic": "...",
+  "subTopic": "...",
+  "difficulty": "MEDIUM",
+  "questionType": "SINGLE_CORRECT",
+  "pyqYear": null
+}`;
+
+    const res = await model.generateContent(prompt);
+    const jsonStr = res.response.text().replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
+    const parsed = parseAiJson<Partial<ClassifiedQuestionMetadata>>(jsonStr);
+
+    const subject = parsed.subject || input.subjectHint || "Biology";
+    const rawChapter = parsed.chapter || input.chapterHint || "";
+    const std = canonicalChapter(subject, rawChapter);
+    const diff = String(parsed.difficulty || "MEDIUM").toUpperCase();
+    const difficulty: "EASY" | "MEDIUM" | "HARD" =
+      diff === "EASY" ? "EASY" : diff === "HARD" ? "HARD" : "MEDIUM";
+    const yearNum = typeof parsed.pyqYear === "number" && parsed.pyqYear >= 1980 && parsed.pyqYear <= 2030 ? parsed.pyqYear : null;
+
+    return {
+      subject,
+      chapter: std?.chapter || rawChapter || "General",
+      topic: (parsed.topic || std?.topicHint || "Core Concept").trim(),
+      subTopic: (parsed.subTopic || parsed.topic || "Core Concept").trim(),
+      difficulty,
+      questionType: detectedType.detectedType || parsed.questionType || "SINGLE_CORRECT",
+      pyqYear: yearNum,
+    };
   });
 }

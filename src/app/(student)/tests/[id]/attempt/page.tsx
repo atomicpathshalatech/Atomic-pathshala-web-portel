@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { computeDeadlineMs } from "@/lib/test-engine/scoring";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
+import { isSourceReferenceUrl, resolveStudentQuestionImageUrl } from "@/lib/questions/student-image-guard";
 import { ExamRunner } from "@/components/student/ExamRunner";
 import { UpcomingTestWaitingRoom } from "@/components/student/UpcomingTestWaitingRoom";
 import { publishDueTests } from "@/lib/tests/scheduled-publish";
@@ -170,31 +171,28 @@ export default async function TestAttemptPage({
     const hiOpts = (hiTrans?.options as Record<string, string>) || {};
 
     const q = sq.question;
-    const diagramAsset = q.assets?.find((a) => a.type === "DIAGRAM" || a.type === "FIGURE");
-    const hasReferenceAsset = q.assets?.some((a) => a.type === "REFERENCE" && a.publicUrl === q.imageUrl);
     const isReferenceImage =
       Boolean(q.imageUrl) &&
-      (hasReferenceAsset ||
-        q.imageUrl === q.referenceImageUrl ||
+      (isSourceReferenceUrl(q.imageUrl, q.referenceImageUrl, q.assets) ||
         q.tags?.includes("Extracted") ||
         q.tags?.includes("AI_AUTO_DRAFT") ||
-        q.imageUrl?.includes("/questions/q_") ||
         q.category?.includes("AI_DRAFT") ||
         q.category?.includes("Source:") ||
         q.category?.includes("PYQ"));
 
-    const statementHasImage =
-      Boolean(enTrans?.statement && /!\[.*?\]\(.*?\)/.test(enTrans.statement)) ||
-      Boolean(hiTrans?.statement && /!\[.*?\]\(.*?\)/.test(hiTrans.statement));
-
-    // Reference images (source book crops) must NEVER be shown to students in a live exam.
-    // Only genuine diagrams (FIGURE/DIAGRAM assets or non-reference q.imageUrl) are valid.
-    let validDiagramUrl: string | null = null;
-    if (diagramAsset?.publicUrl) {
-      validDiagramUrl = diagramAsset.publicUrl;
-    } else if (q.imageUrl && !isReferenceImage && !statementHasImage && !q.imageUrl.includes("/questions/q_")) {
-      validDiagramUrl = q.imageUrl;
-    }
+    const validDiagramUrl = isReferenceImage
+      ? resolveStudentQuestionImageUrl({
+          imageUrl: null,
+          referenceImageUrl: q.referenceImageUrl,
+          assets: q.assets,
+          statement: enTrans?.statement || hiTrans?.statement,
+        })
+      : resolveStudentQuestionImageUrl({
+          imageUrl: q.imageUrl,
+          referenceImageUrl: q.referenceImageUrl,
+          assets: q.assets,
+          statement: enTrans?.statement || hiTrans?.statement,
+        });
 
     return {
       id: q.id,

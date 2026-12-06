@@ -1742,7 +1742,7 @@ export function QuestionManagementTable({
                       <div className="mt-3">
                         <StandardSolutionView
                           solution={activeTranslation?.solution || viewingQuestion.solution || ""}
-                          activeLanguage={activeLanguage === "hi" ? "HINDI" : "ENGLISH"}
+                          activeLanguage={viewQuestionLang === "HINDI" ? "HINDI" : "ENGLISH"}
                           subject={viewingQuestion.subject}
                           correctOptionKey={activeTranslation?.correctOptionIds?.[0]}
                           options={typeof activeTranslation?.options === "object" && !Array.isArray(activeTranslation?.options) ? activeTranslation.options : undefined}

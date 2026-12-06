@@ -14,6 +14,7 @@ import {
   formatStandardSolutionMarkdown,
   formatLogicalStepSpacing,
 } from "@/lib/solutions/standard-solution";
+import { normalizeCleanSolution } from "@/lib/solutions/clean-solution";
 
 export interface ValidationInput {
   subject: string;
@@ -54,7 +55,7 @@ export function balanceLatexDelimiters(text: string): string {
  */
 export function sanitizeSolutionFormatting(sol: string): string {
   if (!sol) return "";
-  let text = sol.trim();
+  let text = normalizeCleanSolution(sol);
   text = formatLogicalStepSpacing(text);
   return balanceLatexDelimiters(text);
 }

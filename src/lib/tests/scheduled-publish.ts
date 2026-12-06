@@ -111,6 +111,14 @@ export async function publishTestNow(testId: string, actorUserId: string | null)
   if (empty) {
     return { ok: false, status: 400, error: `Section "${empty.name || "Unnamed Section"}" has no questions assigned. Every section must have questions.` };
   }
+  const overflow = test.sections.find((s) => (s.targetCount ?? 0) > 0 && s.questions.length > (s.targetCount ?? 0));
+  if (overflow) {
+    return {
+      ok: false,
+      status: 422,
+      error: `Section "${overflow.name || "Unnamed Section"}" has ${overflow.questions.length}/${overflow.targetCount} questions. Remove excess questions before publishing.`,
+    };
+  }
 
   // Module 11 Quality Audit Gate: If auditStatus is FLAGGED and not OVERRIDDEN_APPROVED, block publication
   if (test.auditStatus === "FLAGGED") {

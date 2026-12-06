@@ -165,6 +165,8 @@ export function LectureVideoPlayer({
   const ytPlayerRef = useRef<any>(null);
   const hlsHandleRef = useRef<HlsAdapterHandle | null>(null);
   const [hlsLevels, setHlsLevels] = useState<PlaybackQualityLevel[]>([]);
+  const [ytAvailableQualities, setYtAvailableQualities] = useState<string[]>([]);
+  const [ytAvailableSpeeds, setYtAvailableSpeeds] = useState<number[]>([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
   const [pipSupported, setPipSupported] = useState(false);
   const [isInPip, setIsInPip] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -532,6 +534,7 @@ export function LectureVideoPlayer({
     if (filtered.length === 0) return;
     filtered.push("Auto");
     setQualityOptions(filtered);
+    setYtAvailableQualities(filtered);
   }, []);
 
   // Initialize the YouTube Iframe API once per video
@@ -571,6 +574,10 @@ export function LectureVideoPlayer({
                 e.target.unloadModule?.("cc");
                 const levels = e.target.getAvailableQualityLevels?.();
                 if (Array.isArray(levels) && levels.length > 0) updateAvailableQualities(levels);
+                const rates = e.target.getAvailablePlaybackRates?.();
+                if (Array.isArray(rates) && rates.length > 0) {
+                  setYtAvailableSpeeds(rates.filter((r: unknown): r is number => typeof r === "number"));
+                }
               } catch {}
             },
             onStateChange: (e: any) => handleYtState(e.data),
@@ -1201,12 +1208,52 @@ export function LectureVideoPlayer({
   const iconCls = "material-symbols-outlined text-[18px] sm:text-[20px]";
   const fade = `transition-opacity duration-300 ${controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"}`;
 
-  // YouTube videos: the plain YouTube player, untouched. The student's
-  // watermark and the resume button sit below it, not on the video.
+  // YouTube videos: Atomic Pathshala learning frame AROUND the YouTube embed.
+  // Mandatory YouTube branding, controls, and attribution inside the iframe
+  // remain completely unobstructed; all custom controls sit cleanly outside.
   if (isYouTube) {
     return (
-      <div className={`w-full ${className}`}>
-        <div ref={containerRef} className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden">
+      <div className={`w-full rounded-2xl bg-slate-950 border border-slate-800/80 overflow-hidden shadow-xl ${className}`}>
+        {/* Top Atomic Learning Header — Mobile Back / Desktop Close */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-950 border-b border-white/10 text-white">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="sm:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <span className="material-symbols-outlined text-base">arrow_back</span>
+              <span>Back</span>
+            </button>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-white truncate">{title}</p>
+              {(subjectTitle || chapterTitle || educatorName) && (
+                <p className="text-[10px] text-blue-300/80 truncate">
+                  {[subjectTitle, chapterTitle, educatorName].filter(Boolean).join(" • ")}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden md:inline-block text-[10px] font-mono text-white/40 truncate max-w-[180px] select-none">
+              {activeWatermark}
+            </span>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition cursor-pointer"
+              aria-label="Close player"
+              title="Close player"
+            >
+              <span className="material-symbols-outlined text-base">close</span>
+              <span>Close</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Inline 16:9 YouTube Embed (unobstructed) */}
+        <div ref={containerRef} className="relative w-full aspect-video bg-black overflow-hidden">
           {ytErrorCode !== null ? (
             <div role="alert" className="absolute inset-0 bg-[#0a0c16] text-white flex flex-col items-center justify-center p-6 text-center gap-3">
               <span className="material-symbols-outlined text-3xl text-amber-400">error_outline</span>
@@ -1254,27 +1301,152 @@ export function LectureVideoPlayer({
             />
           )}
         </div>
-        <div className="mt-1.5 px-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
-          <span className="font-mono truncate select-none">{activeWatermark}</span>
-          {showResumeBanner && !isLive && (
-            <span className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={applyResumeTime}
-                className="px-2.5 py-1 rounded-full bg-blue-600 text-white font-semibold hover:bg-blue-700 transition cursor-pointer"
-              >
-                Resume from {formatTime(savedResumeTime)}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowResumeBanner(false)}
-                className="px-1.5 py-1 rounded-full text-slate-500 hover:text-slate-800 cursor-pointer"
-                aria-label="Dismiss"
-              >
-                ✕
-              </button>
-            </span>
+
+        {/* Bottom Atomic Control Bar (outside iframe, via YouTube IFrame API) */}
+        <div className="px-3 py-2 bg-slate-950 border-t border-white/10 text-white space-y-1.5">
+          {!isLive && (
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] sm:text-[11px] font-mono text-white/75 tabular-nums shrink-0">
+                {formatTime(currentTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={duration > 0 ? duration : 100}
+                step={1}
+                value={duration > 0 ? Math.min(currentTime, duration) : 0}
+                disabled={duration <= 0}
+                onChange={(e) => commitSeek(parseFloat(e.target.value))}
+                aria-label="Seek timeline"
+                className="flex-1 h-1.5 accent-blue-500 cursor-pointer disabled:opacity-40"
+              />
+              <span className="text-[10px] sm:text-[11px] font-mono text-white/55 tabular-nums shrink-0">
+                {formatTime(duration)}
+              </span>
+            </div>
           )}
+
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={togglePlay}
+                className={iconBtn}
+                aria-label={isPlaying ? "Pause" : "Play"}
+                title={isPlaying ? "Pause" : "Play"}
+              >
+                <span className={iconCls}>{isPlaying ? "pause" : "play_arrow"}</span>
+              </button>
+              {!isLive && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => skip(-10)}
+                    className={iconBtn}
+                    aria-label="Rewind 10 seconds"
+                    title="Rewind 10s"
+                  >
+                    <span className={iconCls}>replay_10</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => skip(10)}
+                    className={iconBtn}
+                    aria-label="Forward 10 seconds"
+                    title="Forward 10s"
+                  >
+                    <span className={iconCls}>forward_10</span>
+                  </button>
+                </>
+              )}
+              {showResumeBanner && !isLive && (
+                <span className="flex items-center gap-1 ml-1">
+                  <button
+                    type="button"
+                    onClick={applyResumeTime}
+                    className="px-2.5 py-1 rounded-full bg-blue-600 text-white text-[10px] font-semibold hover:bg-blue-500 transition cursor-pointer"
+                  >
+                    Resume {formatTime(savedResumeTime)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowResumeBanner(false)}
+                    className="px-1 text-white/50 hover:text-white text-xs cursor-pointer"
+                    aria-label="Dismiss resume"
+                  >
+                    ✕
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 relative">
+              {ytAvailableSpeeds.length > 1 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSpeedMenu((prev) => !prev);
+                      setShowQualityMenu(false);
+                    }}
+                    aria-label="Playback speed"
+                    className={`${iconBtn} !w-auto px-2 text-[11px] font-bold ${showSpeedMenu ? "bg-white/15" : ""}`}
+                  >
+                    {playbackSpeed}x
+                  </button>
+                  {showSpeedMenu && (
+                    <div role="menu" aria-label="Playback speed" className="absolute bottom-9 right-0 w-24 bg-slate-900 border border-white/15 rounded-xl p-1 z-50 max-h-52 overflow-y-auto shadow-xl">
+                      {ytAvailableSpeeds.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => handleSpeedChange(s)}
+                          className={`w-full text-left px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${
+                            playbackSpeed === s ? "bg-blue-600 text-white font-bold" : "text-white/80 hover:bg-white/10"
+                          }`}
+                        >
+                          {s}x
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {ytAvailableQualities.length > 1 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQualityMenu((prev) => !prev);
+                      setShowSpeedMenu(false);
+                    }}
+                    aria-label="Video quality"
+                    className={`${iconBtn} !w-auto px-2 text-[11px] font-semibold ${showQualityMenu ? "bg-white/15" : ""}`}
+                  >
+                    <span className="material-symbols-outlined text-base mr-0.5">tune</span>
+                    <span>{selectedQuality}</span>
+                  </button>
+                  {showQualityMenu && (
+                    <div role="menu" aria-label="Video quality" className="absolute bottom-9 right-0 w-28 bg-slate-900 border border-white/15 rounded-xl p-1 z-50 max-h-52 overflow-y-auto shadow-xl">
+                      {ytAvailableQualities.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => handleQualityChange(q)}
+                          className={`w-full text-left px-2.5 py-1 rounded-lg text-[11px] cursor-pointer ${
+                            selectedQuality === q ? "bg-blue-600 text-white font-bold" : "text-white/80 hover:bg-white/10"
+                          }`}
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     );

@@ -1,3 +1,5 @@
+import { normalizeCleanSolution } from "./clean-solution";
+
 /**
  * ATOMIC PATHSHALA — UNIVERSAL STANDARDIZED SOLUTION SYSTEM
  *
@@ -97,47 +99,42 @@ export function formatStandardSolutionMarkdown(
   formattedCorrectAns = formattedCorrectAns.replace(/^(?:\*\*)?(?:Correct\s*Answer|सही\s*उत्तर)(?:\s*:)?(?:\*\*)?\s*/i, "");
 
   const correctAnsLine = isEn
-    ? `**Correct Answer: ${formattedCorrectAns || (optKey ? `Option ${optKey}` : "Option A")}**`
-    : `**सही उत्तर: ${formattedCorrectAns || (optKey ? `विकल्प ${optKey}` : "विकल्प A")}**`;
+    ? `Correct Answer: ${formattedCorrectAns || (optKey ? `Option ${optKey}` : "Option A")}`
+    : `सही उत्तर: ${formattedCorrectAns || (optKey ? `विकल्प ${optKey}` : "विकल्प A")}`;
 
   // 2. Concept Used Section
-  const conceptText = (sol.conceptUsed || "").trim();
+  const conceptText = normalizeCleanSolution((sol.conceptUsed || "").trim());
 
   // 3. Step-by-Step Solution Section
-  const stepsText = formatLogicalStepSpacing((sol.stepByStep || "").trim());
+  const stepsText = normalizeCleanSolution(formatLogicalStepSpacing((sol.stepByStep || "").trim()));
 
   // 4. Final Answer Section
-  let rawFinal = (sol.finalAnswer || "").trim();
-  rawFinal = rawFinal.replace(/^(?:\*\*)?(?:Final\s*Answer|अंतिम\s*उत्तर)(?:\s*:)?(?:\*\*)?\s*/i, "");
+  let rawFinal = normalizeCleanSolution((sol.finalAnswer || "").trim());
+  rawFinal = rawFinal.replace(/^(?:Final\s*Answer|अंतिम\s*उत्तर)(?:\s*:)?\s*/i, "");
   if (!rawFinal) {
     rawFinal = formattedCorrectAns || (optKey ? (isEn ? `Option ${optKey}` : `विकल्प ${optKey}`) : "");
   }
 
   const finalAnsLine = isEn
-    ? `**Final Answer: ${rawFinal || "Option Verified"}**`
-    : `**अंतिम उत्तर: ${rawFinal || "सत्यापित उत्तर"}**`;
+    ? `Final Answer: ${rawFinal || "Option Verified"}`
+    : `अंतिम उत्तर: ${rawFinal || "सत्यापित उत्तर"}`;
 
   const sections: string[] = [];
 
-  // Section 1: Correct Answer
-  sections.push(`### ${isEn ? "1. Correct Answer" : "1. सही उत्तर"}\n${correctAnsLine}`);
-
-  // Section 2: Concept Used (always present)
+  if (correctAnsLine) {
+    sections.push(correctAnsLine);
+  }
   if (conceptText) {
-    sections.push(`### ${isEn ? "2. Concept Used" : "2. प्रयुक्त अवधारणा"}\n${conceptText}`);
+    sections.push(`${isEn ? "Concept Used:" : "प्रयुक्त अवधारणा:"}\n${conceptText}`);
   }
-
-  // Section 3: Step-by-Step Solution
   if (stepsText) {
-    sections.push(`### ${isEn ? "3. Step-by-Step Solution" : "3. चरण-दर-चरण हल"}\n${stepsText}`);
+    sections.push(stepsText);
+  }
+  if (rawFinal && rawFinal !== formattedCorrectAns) {
+    sections.push(finalAnsLine);
   }
 
-  // Section 4: Final Answer
-  if (rawFinal) {
-    sections.push(`### ${isEn ? "4. Final Answer" : "4. अंतिम उत्तर"}\n${finalAnsLine}`);
-  }
-
-  return sections.join("\n\n");
+  return normalizeCleanSolution(sections.join("\n\n"));
 }
 
 /**
@@ -314,6 +311,11 @@ export function parseStandardSolution(
   if (!result.finalAnswer) {
     result.finalAnswer = result.correctAnswer;
   }
+
+  result.correctAnswer = normalizeCleanSolution(result.correctAnswer);
+  result.conceptUsed = normalizeCleanSolution(result.conceptUsed);
+  result.stepByStep = normalizeCleanSolution(result.stepByStep);
+  result.finalAnswer = normalizeCleanSolution(result.finalAnswer);
 
   return result;
 }
