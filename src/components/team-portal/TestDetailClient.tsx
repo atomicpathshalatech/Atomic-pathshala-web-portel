@@ -179,7 +179,7 @@ export function TestDetailClient({ test, isDraft, canPublish, opensAt = null }: 
                 Publishes automatically ·{" "}
                 {new Date(opensAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}
               </span>
-            ) : (
+            ) : totalQuestions === 0 ? (
               <span
                 className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-1.5"
                 title="Its time came but it had no questions, so it was not published. Change its time from the chapter page."
@@ -187,6 +187,19 @@ export function TestDetailClient({ test, isDraft, canPublish, opensAt = null }: 
                 <span className="material-symbols-outlined text-base">error</span>
                 Not published — it had no questions at its time
               </span>
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap">
+                {test.auditStatus === "FLAGGED" && (
+                  <span
+                    className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-1.5"
+                    title="Auto-publish was blocked because the Quality Audit Report has unresolved critical flags. Review Audit & Report or publish manually."
+                  >
+                    <span className="material-symbols-outlined text-base">warning</span>
+                    Auto-publish blocked — Audit Flagged
+                  </span>
+                )}
+                {isDraft && canPublish && <PublishTestButton testId={test.id} />}
+              </div>
             )
           ) : (
             isDraft && canPublish && <PublishTestButton testId={test.id} />
