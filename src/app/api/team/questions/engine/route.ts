@@ -633,11 +633,18 @@ export async function PUT(request: NextRequest) {
     const resolvedCorrectOptionIds = Array.isArray(correctAnswer) ? correctAnswer : [correctAnswer || "A"];
     const tagsString = Array.isArray(tags) ? tags.join(", ") : (tags || "");
 
-    // 1. Upsert English translation if present
+    const existingEn = existing.translations.find(
+      (t) => t.language.toUpperCase() === "ENGLISH" || t.language.toUpperCase() === "EN"
+    );
+    const existingHi = existing.translations.find(
+      (t) => t.language.toUpperCase() === "HINDI" || t.language.toUpperCase() === "HI"
+    );
+
+    // 1. Upsert English translation if present (never overwrite existing statement with empty string)
     if (statementEn?.trim()) {
       await prisma.questionTranslation.upsert({
         where: {
-          questionId_language: { questionId, language: "ENGLISH" },
+          questionId_language: { questionId, language: existingEn?.language ?? "ENGLISH" },
         },
         create: {
           questionId,
@@ -649,18 +656,27 @@ export async function PUT(request: NextRequest) {
         },
         update: {
           statement: statementEn.trim(),
-          options: optionsEn || {},
+          options: optionsEn || existingEn?.options || {},
           correctOptionIds: resolvedCorrectOptionIds,
-          solution: solutionEn?.trim() || null,
+          solution: solutionEn !== undefined ? solutionEn?.trim() || null : existingEn?.solution ?? null,
+        },
+      });
+    } else if (existingEn && (optionsEn !== undefined || solutionEn !== undefined || correctAnswer !== undefined)) {
+      await prisma.questionTranslation.update({
+        where: { id: existingEn.id },
+        data: {
+          ...(optionsEn !== undefined ? { options: optionsEn } : {}),
+          ...(correctAnswer !== undefined ? { correctOptionIds: resolvedCorrectOptionIds } : {}),
+          ...(solutionEn !== undefined ? { solution: solutionEn?.trim() || null } : {}),
         },
       });
     }
 
-    // 2. Upsert Hindi translation if present
+    // 2. Upsert Hindi translation if present (never overwrite existing statement with empty string)
     if (statementHi?.trim()) {
       await prisma.questionTranslation.upsert({
         where: {
-          questionId_language: { questionId, language: "HINDI" },
+          questionId_language: { questionId, language: existingHi?.language ?? "HINDI" },
         },
         create: {
           questionId,
@@ -672,9 +688,18 @@ export async function PUT(request: NextRequest) {
         },
         update: {
           statement: statementHi.trim(),
-          options: optionsHi || {},
+          options: optionsHi || existingHi?.options || {},
           correctOptionIds: resolvedCorrectOptionIds,
-          solution: solutionHi?.trim() || null,
+          solution: solutionHi !== undefined ? solutionHi?.trim() || null : existingHi?.solution ?? null,
+        },
+      });
+    } else if (existingHi && (optionsHi !== undefined || solutionHi !== undefined || correctAnswer !== undefined)) {
+      await prisma.questionTranslation.update({
+        where: { id: existingHi.id },
+        data: {
+          ...(optionsHi !== undefined ? { options: optionsHi } : {}),
+          ...(correctAnswer !== undefined ? { correctOptionIds: resolvedCorrectOptionIds } : {}),
+          ...(solutionHi !== undefined ? { solution: solutionHi?.trim() || null } : {}),
         },
       });
     }

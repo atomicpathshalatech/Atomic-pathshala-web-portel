@@ -126,20 +126,20 @@ export async function POST(
         const qId = String(item.questionId || "");
         if (!qId) continue;
 
-        if (item.enStatement !== undefined) {
+        if (item.enStatement !== undefined && String(item.enStatement).trim() !== "") {
           await prisma.questionTranslation.upsert({
-            where: { questionId_language: { questionId: qId, language: "en" } },
+            where: { questionId_language: { questionId: qId, language: "ENGLISH" } },
             update: {
-              statement: String(item.enStatement),
+              statement: String(item.enStatement).trim(),
               ...(item.enOptions ? { options: item.enOptions } : {}),
               ...(item.correctOptionIds ? { correctOptionIds: item.correctOptionIds } : {}),
               ...(item.enSolution !== undefined ? { solution: item.enSolution } : {}),
             },
             create: {
               questionId: qId,
-              language: "en",
-              statement: String(item.enStatement),
-              options: item.enOptions || [],
+              language: "ENGLISH",
+              statement: String(item.enStatement).trim(),
+              options: item.enOptions || {},
               correctOptionIds: item.correctOptionIds || [],
               solution: item.enSolution || null,
             },
@@ -147,18 +147,18 @@ export async function POST(
         }
         if (item.hiStatement !== undefined && String(item.hiStatement).trim() !== "") {
           await prisma.questionTranslation.upsert({
-            where: { questionId_language: { questionId: qId, language: "hi" } },
+            where: { questionId_language: { questionId: qId, language: "HINDI" } },
             update: {
-              statement: String(item.hiStatement),
+              statement: String(item.hiStatement).trim(),
               ...(item.hiOptions ? { options: item.hiOptions } : {}),
               ...(item.correctOptionIds ? { correctOptionIds: item.correctOptionIds } : {}),
               ...(item.hiSolution !== undefined ? { solution: item.hiSolution } : {}),
             },
             create: {
               questionId: qId,
-              language: "hi",
-              statement: String(item.hiStatement),
-              options: item.hiOptions || [],
+              language: "HINDI",
+              statement: String(item.hiStatement).trim(),
+              options: item.hiOptions || {},
               correctOptionIds: item.correctOptionIds || [],
               solution: item.hiSolution || null,
             },

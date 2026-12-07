@@ -6,6 +6,7 @@ import { UnauthorizedError, ForbiddenError } from "@/lib/rbac/guard";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { computeDeadlineMs, finalizeAttempt } from "@/lib/test-engine/scoring";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 import { isSourceReferenceUrl, resolveStudentQuestionImageUrl } from "@/lib/questions/student-image-guard";
 
 export const dynamic = "force-dynamic";
@@ -105,10 +106,7 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
       test: { id: test.id, title: test.name, instructions: test.instructions, durationMin: test.durationMin },
       questions: sectionQuestions.map((sq) => {
         const legacy = toLegacyQuestion(sq.question);
-        const enTrans = sq.question.translations?.find((t) => t.language === "ENGLISH");
-        const hiTrans = sq.question.translations?.find((t) => t.language === "HINDI");
-        const enOpts = (enTrans?.options as Record<string, string>) || {};
-        const hiOpts = (hiTrans?.options as Record<string, string>) || {};
+        const { enTrans, hiTrans, enOpts, hiOpts, body, bodyHi } = resolveTestQuestionTranslations(sq.question.translations);
 
         const q = sq.question;
         const diagramAsset = q.assets?.find((a) => a.type === "DIAGRAM" || a.type === "FIGURE");
@@ -139,13 +137,13 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
           id: q.id,
           order: sq.order,
           subject: sq.sectionSubject || q.subject || test.batchSchedule?.subject || "General",
-          body: enTrans?.statement || legacy.body,
+          body: body || legacy.body,
           type: legacy.type,
           optionA: enOpts.A || legacy.optionA,
           optionB: enOpts.B || legacy.optionB,
           optionC: enOpts.C || legacy.optionC,
           optionD: enOpts.D || legacy.optionD,
-          bodyHi: hiTrans?.statement || null,
+          bodyHi,
           optionAHi: hiOpts.A || null,
           optionBHi: hiOpts.B || null,
           optionCHi: hiOpts.C || null,

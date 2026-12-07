@@ -7,6 +7,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { computeQuestionContentHash } from "@/lib/questions/content-hash";
+import { hasNonEmptyStatement, normalizeTranslationLanguage } from "@/lib/questions/question-integrity";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -38,7 +39,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if (!existing) return apiError("Question not found", 404);
 
     const body = await request.json();
-    const lang = (body.language || "ENGLISH").toUpperCase();
+    const lang = normalizeTranslationLanguage(body.language || "ENGLISH");
 
     // Prepare Question level update
     const questionUpdateData: any = {
@@ -73,22 +74,61 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       questionUpdateData[field] = picked.value;
     }
 
-    // Translation level update
-    if (body.statement || body.options || body.correctOptionIds || body.solution) {
+    // Translation level update — match the target language specifically (never
+    // fall back to translations[0] from a different language) and never erase
+    // an existing statement with an empty string.
+    if (
+      body.statement !== undefined ||
+      body.options !== undefined ||
+      body.correctOptionIds !== undefined ||
+      body.solution !== undefined
+    ) {
+      const existingTarget = existing.translations.find(
+        (t) => normalizeTranslationLanguage(t.language) === lang
+      );
+      const fallbackCorrectIds =
+        existingTarget?.correctOptionIds ?? existing.translations[0]?.correctOptionIds ?? ["A"];
+
+      if (body.statement !== undefined && !hasNonEmptyStatement(body.statement)) {
+        return apiError("Question statement cannot be empty.", 400);
+      }
+
+      const resolvedStatement =
+        body.statement !== undefined ? String(body.statement).trim() : existingTarget?.statement;
+
+      if (!hasNonEmptyStatement(resolvedStatement)) {
+        return apiError(
+          `Cannot create or update ${lang} translation without a non-empty statement.`,
+          400
+        );
+      }
+
+      const resolvedSolution =
+        body.solution !== undefined
+          ? typeof body.solution === "string" && body.solution.trim() === ""
+            ? null
+            : body.solution
+          : existingTarget?.solution ?? null;
+
       const translationPayload: any = {
-        statement: body.statement || existing.translations[0]?.statement || "",
-        options: body.options || existing.translations[0]?.options || {},
+        statement: resolvedStatement,
+        options: body.options !== undefined ? body.options : existingTarget?.options ?? {},
         correctOptionIds: Array.isArray(body.correctOptionIds)
           ? body.correctOptionIds
           : body.correctOptionIds
-          ? [String(body.correctOptionIds)]
-          : existing.translations[0]?.correctOptionIds || ["A"],
-        solution: body.solution || existing.translations[0]?.solution || null,
+            ? [String(body.correctOptionIds)]
+            : fallbackCorrectIds,
+        solution: resolvedSolution,
       };
 
       questionUpdateData.translations = {
         upsert: {
-          where: { questionId_language: { questionId: params.id, language: lang } },
+          where: {
+            questionId_language: {
+              questionId: params.id,
+              language: existingTarget?.language ?? lang,
+            },
+          },
           create: {
             language: lang,
             ...translationPayload,

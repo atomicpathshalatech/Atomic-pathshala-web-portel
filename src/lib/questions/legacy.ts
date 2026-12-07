@@ -1,5 +1,6 @@
 import "server-only";
 import type { Question, QuestionTranslation, PrismaClient } from "@prisma/client";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 
 // Narrowed to just the two delegates these helpers use, reusing the real
 // generated Prisma types — a hand-rolled `(args: unknown) => ...` duck-type
@@ -98,15 +99,14 @@ export function legacyToTranslationCreate(input: LegacyQuestionInput) {
 export function toLegacyQuestion(
   question: Question & { translations: QuestionTranslation[] }
 ): LegacyQuestion {
-  const en =
-    question.translations.find((t) => t.language === "ENGLISH") ?? question.translations[0] ?? null;
+  const { primaryTrans: en, body } = resolveTestQuestionTranslations(question.translations);
   const options = (en?.options as OptionsJson | null) ?? {};
   const { extractCorrectOptionKeys } = require("@/lib/test-engine/answer-evaluator");
   const correctOptionIds = extractCorrectOptionKeys(question);
 
   return {
     id: question.id,
-    body: en?.statement ?? "",
+    body,
     type: questionTypeToLegacyType(question.type),
     optionA: options.A ?? "",
     optionB: options.B ?? "",

@@ -86,17 +86,17 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
               await prisma.questionTranslation.update({
                 where: { id: existingT.id },
                 data: {
-                  statement: draft.statement || existingT.statement,
+                  statement: draft.statement?.trim() || existingT.statement,
                   options: draft.options || existingT.options,
                   solution: draft.solution || existingT.solution,
                 },
               });
-            } else {
+            } else if (draft.statement?.trim()) {
               await prisma.questionTranslation.create({
                 data: {
                   questionId: question.id,
                   language: targetLang,
-                  statement: draft.statement || "",
+                  statement: draft.statement.trim(),
                   options: draft.options || {},
                   correctOptionIds: question.translations[0]?.correctOptionIds || ["A"],
                   solution: draft.solution || "",
@@ -138,17 +138,17 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           await prisma.questionTranslation.update({
             where: { id: existingT.id },
             data: {
-              statement: draft.statement || existingT.statement,
+              statement: draft.statement?.trim() || existingT.statement,
               options: draft.options || existingT.options,
               solution: draft.solution || existingT.solution,
             },
           });
-        } else {
+        } else if (draft.statement?.trim()) {
           await prisma.questionTranslation.create({
             data: {
               questionId: question.id,
               language: targetLang,
-              statement: draft.statement || "",
+              statement: draft.statement.trim(),
               options: draft.options || {},
               correctOptionIds: question.translations[0]?.correctOptionIds || ["A"],
               solution: draft.solution || "",

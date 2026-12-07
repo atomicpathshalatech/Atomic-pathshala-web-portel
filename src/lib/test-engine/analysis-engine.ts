@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 import { formatOccurrenceLabel } from "@/lib/pyq/keys";
 
 
@@ -1136,15 +1137,14 @@ export async function getStoredTestAnalysis(
     for (const r of storedReviews) {
       const ts = byQuestion.get(r.questionId);
       if (!ts?.length) continue;
-      const en = ts.find((t) => t.language === "ENGLISH") ?? ts[0];
-      const hi = ts.find((t) => t.language === "HINDI");
+      const { primaryTrans: en, hiTrans: hi, body, bodyHi } = resolveTestQuestionTranslations(ts);
       if (en) {
-        r.statementEn = en.statement || r.statementEn;
+        r.statementEn = body || r.statementEn;
         r.optionsEn = (en.options as Record<string, string>) || r.optionsEn;
         r.solutionEn = en.solution || r.solutionEn;
       }
       if (hi) {
-        r.statementHi = hi.statement || r.statementHi;
+        r.statementHi = bodyHi || r.statementHi;
         r.optionsHi = (hi.options as Record<string, string>) || r.optionsHi;
         r.solutionHi = hi.solution || r.solutionHi;
       }

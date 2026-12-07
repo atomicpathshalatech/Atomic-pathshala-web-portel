@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { questionFingerprint } from "@/lib/pyq/fingerprint";
 import { withNewQuestionCode } from "@/lib/questions/create-with-code";
+import { sanitizeTranslationsForCreate } from "@/lib/questions/question-integrity";
 
 /**
  * ATOMIC QUESTION BANK — centralized question creation service.
@@ -125,8 +126,16 @@ export async function createQuestion(
 ): Promise<CreateQuestionResult> {
   const { dedup = "block-exact", sourceLabel } = options;
 
+  const validTranslations = sanitizeTranslationsForCreate(translations);
+  if (validTranslations.length === 0) {
+    throw Object.assign(
+      new Error("Question creation rejected: at least one translation with a non-empty statement is required."),
+      { statusCode: 400 }
+    );
+  }
+
   // 1. Canonical, metadata-independent fingerprint (statement + options).
-  const primary = primaryTranslation(translations);
+  const primary = primaryTranslation(validTranslations);
   const fingerprint =
     options.contentFingerprint ??
     questionFingerprint(primary?.statement ?? "", primary ? optionsRecord(primary.options) : null);
@@ -148,13 +157,13 @@ export async function createQuestion(
         };
       }
       // "warn": create below, but remember to link the pair afterwards.
-      const result = await insert(data, translations, fingerprint, options);
+      const result = await insert(data, validTranslations, fingerprint, options);
       await recordDuplicateCandidate(existing.id, result.question.id, primary?.language ?? "ENGLISH", sourceLabel);
       return { ...result, duplicateOfId: existing.id };
     }
   }
 
-  return insert(data, translations, fingerprint, options);
+  return insert(data, validTranslations, fingerprint, options);
 }
 
 /** The actual create, with a concurrency-safe questionCode claim. */

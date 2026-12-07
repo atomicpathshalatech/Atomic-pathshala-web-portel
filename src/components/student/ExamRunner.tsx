@@ -879,7 +879,13 @@ export function ExamRunner({
   // PHASE 3: Actual High-Stakes NTA CBT Exam
   // ==========================================
   const rawStatement =
-    currentQuestionLang === "hi" && currentQ?.bodyHi ? currentQ.bodyHi : currentQ?.body || "";
+    currentQuestionLang === "hi"
+      ? currentQ?.bodyHi?.trim()
+        ? currentQ.bodyHi
+        : currentQ?.body || ""
+      : currentQ?.body?.trim()
+        ? currentQ.body
+        : currentQ?.bodyHi || "";
 
   const optionA =
     currentQuestionLang === "hi" && currentQ?.optionAHi ? currentQ.optionAHi : currentQ?.optionA;
@@ -890,12 +896,13 @@ export function ExamRunner({
   const optionD =
     currentQuestionLang === "hi" && currentQ?.optionDHi ? currentQ.optionDHi : currentQ?.optionD;
 
-  const statement = stripEmbeddedOptions(rawStatement, {
+  const strippedStem = stripEmbeddedOptions(rawStatement, {
     A: optionA || "",
     B: optionB || "",
     C: optionC || "",
     D: optionD || "",
   }).cleanStem;
+  const statement = strippedStem.trim() ? strippedStem : rawStatement.trim();
 
   const optionsObj: Record<string, string | null | undefined> = {
     A: optionA,

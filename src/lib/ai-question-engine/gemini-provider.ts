@@ -279,7 +279,7 @@ export class GeminiProvider implements AIProvider {
 
         return {
           questionIndex: typeof item.questionIndex === "number" ? item.questionIndex : idx + 1,
-          statementEn: String(item.statementEn || "").trim(),
+          statementEn: String(item.statementEn ?? item.statement ?? item.question ?? item.questionText ?? "").trim(),
           statementHi: item.statementHi ? String(item.statementHi).trim() : undefined,
           optionsEn: {
             A: String(optionsEn.A || "").trim(),

@@ -75,16 +75,21 @@ export async function POST(
       });
 
       // 2. Update Question and Translation in place
-      const targetLang = fixData.language?.toLowerCase() || question.translations[0]?.language || "english";
+      const rawLang = (fixData.language || question.translations[0]?.language || "ENGLISH").trim().toUpperCase();
+      const targetLang = rawLang === "EN" || rawLang === "ENGLISH" ? "ENGLISH" : rawLang === "HI" || rawLang === "HINDI" ? "HINDI" : rawLang;
       const existingTranslation = question.translations.find(
-        (t) => t.language.toLowerCase() === targetLang
+        (t) => t.language.toUpperCase() === targetLang
       ) || question.translations[0];
 
       if (existingTranslation) {
+        const nextStatement =
+          fixData.statement !== undefined && fixData.statement.trim()
+            ? fixData.statement.trim()
+            : existingTranslation.statement;
         await prisma.questionTranslation.update({
           where: { id: existingTranslation.id },
           data: {
-            statement: fixData.statement !== undefined ? fixData.statement : existingTranslation.statement,
+            statement: nextStatement,
             options: (fixData.options !== undefined ? fixData.options : existingTranslation.options) as any,
             correctOptionIds:
               fixData.correctAnswer !== undefined
@@ -93,13 +98,13 @@ export async function POST(
             solution: fixData.solution !== undefined ? fixData.solution : existingTranslation.solution,
           },
         });
-      } else if (fixData.statement) {
+      } else if (fixData.statement?.trim()) {
         await prisma.questionTranslation.create({
           data: {
             questionId: question.id,
             language: targetLang,
-            statement: fixData.statement,
-            options: fixData.options || [],
+            statement: fixData.statement.trim(),
+            options: fixData.options || {},
             correctOptionIds: fixData.correctAnswer ? [fixData.correctAnswer] : [],
             solution: fixData.solution || null,
           },

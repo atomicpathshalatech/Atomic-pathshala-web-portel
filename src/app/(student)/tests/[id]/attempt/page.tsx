@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { computeDeadlineMs } from "@/lib/test-engine/scoring";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 import { isSourceReferenceUrl, resolveStudentQuestionImageUrl } from "@/lib/questions/student-image-guard";
 import { ExamRunner } from "@/components/student/ExamRunner";
 import { UpcomingTestWaitingRoom } from "@/components/student/UpcomingTestWaitingRoom";
@@ -165,10 +166,9 @@ export default async function TestAttemptPage({
 
   const questionsData = sectionQuestions.map((sq) => {
     const legacy = toLegacyQuestion(sq.question);
-    const enTrans = sq.question.translations?.find((t) => t.language === "ENGLISH");
-    const hiTrans = sq.question.translations?.find((t) => t.language === "HINDI");
-    const enOpts = (enTrans?.options as Record<string, string>) || {};
-    const hiOpts = (hiTrans?.options as Record<string, string>) || {};
+    const { enTrans, hiTrans, enOpts, hiOpts, body, bodyHi } = resolveTestQuestionTranslations(
+      sq.question.translations
+    );
 
     const q = sq.question;
     const isReferenceImage =
@@ -198,13 +198,13 @@ export default async function TestAttemptPage({
       id: q.id,
       order: sq.order,
       subject: q.subject || test.batchSchedule?.subject || "General",
-      body: enTrans?.statement || legacy.body,
+      body: body || legacy.body,
       type: legacy.type,
       optionA: enOpts.A || legacy.optionA,
       optionB: enOpts.B || legacy.optionB,
       optionC: enOpts.C || legacy.optionC,
       optionD: enOpts.D || legacy.optionD,
-      bodyHi: hiTrans?.statement || null,
+      bodyHi,
       optionAHi: hiOpts.A || null,
       optionBHi: hiOpts.B || null,
       optionCHi: hiOpts.C || null,

@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
         status: "DRAFT",
         version: 1,
       },
-      legacyToTranslationCreate(data) as unknown as TranslationInput[],
+      [legacyToTranslationCreate(data)] as unknown as TranslationInput[],
       { sourceLabel: "MANUAL" }
     );
     // Full record (with translations) for the response + verification trigger.

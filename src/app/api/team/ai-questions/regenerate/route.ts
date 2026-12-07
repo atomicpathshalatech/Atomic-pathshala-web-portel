@@ -103,21 +103,23 @@ export async function POST(request: NextRequest) {
         const tr: { language: string; statement: string; options: any; correctOptionIds: any; solution: string | null }[] = [];
         if (newQ.statementEn?.trim()) tr.push({ language: "ENGLISH", statement: newQ.statementEn.trim(), options: newQ.optionsEn, correctOptionIds: newQ.correctAnswer, solution: newQ.solutionEn || null });
         if (newQ.statementHi?.trim()) tr.push({ language: "HINDI", statement: newQ.statementHi.trim(), options: newQ.optionsHi || {}, correctOptionIds: newQ.correctAnswer, solution: newQ.solutionHi || null });
-        await prisma.$transaction([
-          prisma.questionTranslation.deleteMany({ where: { questionId: draft.id } }),
-          prisma.question.update({
-            where: { id: draft.id },
-            data: {
-              topic: newQ.topic,
-              subTopic: newQ.subTopic || null,
-              type: bankTypeOf(newQ.questionType),
-              imageUrl: newQ.imageUrl ?? null,
-              difficulty: toDifficulty(newQ.difficulty),
-              solution: newQ.solutionEn || newQ.solutionHi || null,
-              translations: { create: tr },
-            },
-          }),
-        ]);
+        if (tr.length > 0) {
+          await prisma.$transaction([
+            prisma.questionTranslation.deleteMany({ where: { questionId: draft.id } }),
+            prisma.question.update({
+              where: { id: draft.id },
+              data: {
+                topic: newQ.topic,
+                subTopic: newQ.subTopic || null,
+                type: bankTypeOf(newQ.questionType),
+                imageUrl: newQ.imageUrl ?? null,
+                difficulty: toDifficulty(newQ.difficulty),
+                solution: newQ.solutionEn || newQ.solutionHi || null,
+                translations: { create: tr },
+              },
+            }),
+          ]);
+        }
       }
     }
 

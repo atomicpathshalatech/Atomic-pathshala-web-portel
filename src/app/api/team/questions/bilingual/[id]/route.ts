@@ -93,8 +93,36 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         },
       });
 
-      // 2. Replace translations with new version
-      await tx.questionTranslation.deleteMany({ where: { questionId: params.id } });
+      // 2. Upsert translations by language (never wipe all translations before
+      // validating/writing the replacement set).
+      for (const t of data.translations) {
+        const normLang = t.language.toUpperCase();
+        const existingLang = existing.translations.find(
+          (et) => et.language.toUpperCase() === normLang
+        );
+        await tx.questionTranslation.upsert({
+          where: {
+            questionId_language: {
+              questionId: params.id,
+              language: existingLang?.language ?? normLang,
+            },
+          },
+          create: {
+            questionId: params.id,
+            language: normLang,
+            statement: t.statement,
+            options: toOptionsJson(t),
+            correctOptionIds: t.correctOptionIds,
+            solution: t.solution || null,
+          },
+          update: {
+            statement: t.statement,
+            options: toOptionsJson(t),
+            correctOptionIds: t.correctOptionIds,
+            solution: t.solution || null,
+          },
+        });
+      }
 
       // 3. Update Question with new version & reset review if published
       return tx.question.update({
@@ -125,15 +153,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
                 review2At: null,
               }
             : {}),
-          translations: {
-            create: data.translations.map((t) => ({
-              language: t.language,
-              statement: t.statement,
-              options: toOptionsJson(t),
-              correctOptionIds: t.correctOptionIds,
-              solution: t.solution || null,
-            })),
-          },
         },
         include: {
           translations: true,

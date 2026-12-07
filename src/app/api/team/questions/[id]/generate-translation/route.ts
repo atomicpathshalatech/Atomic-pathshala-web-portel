@@ -84,22 +84,24 @@ Respond strictly with valid JSON:
       await prisma.questionTranslation.update({
         where: { id: existingTargetT.id },
         data: {
-          statement: parsed.statement || existingTargetT.statement,
+          statement: parsed.statement?.trim() || existingTargetT.statement,
           options: parsed.options || existingTargetT.options,
           solution: parsed.solution || existingTargetT.solution,
         },
       });
-    } else {
+    } else if (parsed.statement?.trim()) {
       await prisma.questionTranslation.create({
         data: {
           questionId: question.id,
           language: targetLanguage,
-          statement: parsed.statement || "",
+          statement: parsed.statement.trim(),
           options: parsed.options || {},
           correctOptionIds: sourceT.correctOptionIds || ["A"],
           solution: parsed.solution || "",
         },
       });
+    } else {
+      return apiError("AI translation returned an empty statement.", 502);
     }
 
     const updated = await prisma.question.findUnique({

@@ -95,27 +95,60 @@ export async function POST(request: NextRequest) {
       });
 
       if (existing) {
-        await prisma.questionTranslation.deleteMany({
-          where: { questionId: existing.id },
-        });
-
-        const translationsToCreate: any[] = [];
-        if (resolvedStatementEn.trim() || Object.keys(resolvedOptEn).length > 0) {
-          translationsToCreate.push({
-            language: "ENGLISH",
-            statement: resolvedStatementEn.trim(),
-            options: resolvedOptEn,
-            correctOptionIds: resolvedCorrect,
-            solution: solutionEn.trim() || null,
+        // Never wipe existing translations unconditionally. Upsert only languages
+        // that have a non-empty statement, preserving existing statements otherwise.
+        if (resolvedStatementEn.trim()) {
+          const existingEn = existing.translations.find(
+            (t) => t.language.toUpperCase() === "ENGLISH" || t.language.toUpperCase() === "EN"
+          );
+          await prisma.questionTranslation.upsert({
+            where: {
+              questionId_language: {
+                questionId: existing.id,
+                language: existingEn?.language ?? "ENGLISH",
+              },
+            },
+            create: {
+              questionId: existing.id,
+              language: "ENGLISH",
+              statement: resolvedStatementEn.trim(),
+              options: resolvedOptEn,
+              correctOptionIds: resolvedCorrect,
+              solution: solutionEn.trim() || null,
+            },
+            update: {
+              statement: resolvedStatementEn.trim(),
+              options: resolvedOptEn,
+              correctOptionIds: resolvedCorrect,
+              solution: solutionEn.trim() || existingEn?.solution || null,
+            },
           });
         }
-        if (resolvedStatementHi.trim() || Object.keys(resolvedOptHi).length > 0) {
-          translationsToCreate.push({
-            language: "HINDI",
-            statement: resolvedStatementHi.trim(),
-            options: resolvedOptHi,
-            correctOptionIds: resolvedCorrect,
-            solution: solutionHi.trim() || null,
+        if (resolvedStatementHi.trim()) {
+          const existingHi = existing.translations.find(
+            (t) => t.language.toUpperCase() === "HINDI" || t.language.toUpperCase() === "HI"
+          );
+          await prisma.questionTranslation.upsert({
+            where: {
+              questionId_language: {
+                questionId: existing.id,
+                language: existingHi?.language ?? "HINDI",
+              },
+            },
+            create: {
+              questionId: existing.id,
+              language: "HINDI",
+              statement: resolvedStatementHi.trim(),
+              options: resolvedOptHi,
+              correctOptionIds: resolvedCorrect,
+              solution: solutionHi.trim() || null,
+            },
+            update: {
+              statement: resolvedStatementHi.trim(),
+              options: resolvedOptHi,
+              correctOptionIds: resolvedCorrect,
+              solution: solutionHi.trim() || existingHi?.solution || null,
+            },
           });
         }
 
@@ -129,14 +162,11 @@ export async function POST(request: NextRequest) {
             type: mapQuestionType(detectedType),
             difficulty: mapDifficulty(difficulty),
             referenceImageUrl: refImg || existing.referenceImageUrl,
-            imageUrl: figureUrl && figureUrl !== referenceImageUrl ? figureUrl : null,
+            imageUrl: figureUrl && figureUrl !== referenceImageUrl ? figureUrl : existing.imageUrl,
             solution: solutionEn.trim() || solutionHi.trim() || existing.solution,
             status: "DRAFT",
             editedById: session.user.id,
             editedAt: new Date(),
-            translations: {
-              create: translationsToCreate,
-            },
           },
         });
 
@@ -249,32 +279,29 @@ export async function POST(request: NextRequest) {
     const autoTags = ["AI_AUTO_DRAFT", `SOURCE_${source.toUpperCase()}`, tags].filter(Boolean).join(", ");
 
     const translationsToCreate: any[] = [];
-    if (resolvedStatementEn.trim() || Object.keys(resolvedOptEn).length > 0) {
+    if (resolvedStatementEn.trim()) {
       translationsToCreate.push({
         language: "ENGLISH",
-        statement: resolvedStatementEn.trim() || "Statement pending...",
+        statement: resolvedStatementEn.trim(),
         options: resolvedOptEn,
         correctOptionIds: resolvedCorrect,
         solution: solutionEn.trim() || null,
       });
     }
-    if (resolvedStatementHi.trim() || Object.keys(resolvedOptHi).length > 0) {
+    if (resolvedStatementHi.trim()) {
       translationsToCreate.push({
         language: "HINDI",
-        statement: resolvedStatementHi.trim() || "प्रश्न कथन...",
+        statement: resolvedStatementHi.trim(),
         options: resolvedOptHi,
         correctOptionIds: resolvedCorrect,
         solution: solutionHi.trim() || null,
       });
     }
     if (translationsToCreate.length === 0) {
-      translationsToCreate.push({
-        language: "ENGLISH",
-        statement: "Extracted question draft",
-        options: { A: "", B: "", C: "", D: "" },
-        correctOptionIds: resolvedCorrect,
-        solution: null,
-      });
+      return apiError(
+        "At least one non-empty question statement (English or Hindi) is required to create a draft.",
+        400
+      );
     }
 
     const created = (await createQuestion(

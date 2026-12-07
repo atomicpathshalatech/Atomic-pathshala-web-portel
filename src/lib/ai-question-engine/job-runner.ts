@@ -407,6 +407,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
               solution: q.solutionHi || null,
             });
           }
+          if (translations.length === 0) {
+            throw new Error("AI-generated question has no non-empty statement in English or Hindi.");
+          }
           const created = await createQuestion(
             {
               subject: q.subject,

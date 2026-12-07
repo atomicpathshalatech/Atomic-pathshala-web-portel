@@ -104,6 +104,13 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      if (translations.length === 0) {
+        return apiError(
+          `Cannot save AI question ${aiQ.id}: question statement is empty in both English and Hindi.`,
+          400
+        );
+      }
+
       // Generation method for category filter
       const method = aiQ.batch.method === "PDF" ? "PDF" : "AI";
       const category = `AI_GENERATED:${method}`;

@@ -4,6 +4,7 @@ import { analyseAttempt, type AttemptForAnalysis } from "@/lib/test-engine/analy
 import { areResultsReleased } from "@/lib/tests/schedule-rules";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 
 /**
  * Re-attempts: after the first attempt is submitted and results are out, a
@@ -63,10 +64,7 @@ export function examQuestions(test: ExamTest, selections: Record<string, string 
     s.questions.map((sq) => {
       const q = sq.question;
       const legacy = toLegacyQuestion(q);
-      const enTrans = q.translations?.find((t) => t.language === "ENGLISH");
-      const hiTrans = q.translations?.find((t) => t.language === "HINDI");
-      const enOpts = (enTrans?.options as Record<string, string>) || {};
-      const hiOpts = (hiTrans?.options as Record<string, string>) || {};
+      const { enTrans, hiTrans, enOpts, hiOpts, body, bodyHi } = resolveTestQuestionTranslations(q.translations);
       const diagramAsset = q.assets?.find((a) => a.type === "DIAGRAM" || a.type === "FIGURE");
       const hasReferenceAsset = q.assets?.some((a) => a.type === "REFERENCE" && a.publicUrl === q.imageUrl);
       const isReferenceImage =
@@ -86,13 +84,13 @@ export function examQuestions(test: ExamTest, selections: Record<string, string 
         id: q.id,
         order: sq.order,
         subject: s.subject || q.subject || test.batchSchedule?.subject || "General",
-        body: enTrans?.statement || legacy.body,
+        body: body || legacy.body,
         type: legacy.type,
         optionA: enOpts.A || legacy.optionA,
         optionB: enOpts.B || legacy.optionB,
         optionC: enOpts.C || legacy.optionC,
         optionD: enOpts.D || legacy.optionD,
-        bodyHi: hiTrans?.statement || null,
+        bodyHi,
         optionAHi: hiOpts.A || null,
         optionBHi: hiOpts.B || null,
         optionCHi: hiOpts.C || null,

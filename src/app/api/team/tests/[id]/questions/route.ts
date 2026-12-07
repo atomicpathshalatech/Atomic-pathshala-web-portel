@@ -10,6 +10,7 @@ import { contentFingerprint, testContents, withTestLock, type DuplicateDetailPay
 import { testQuestionsAddSchema } from "@/lib/validation/test";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { testLockedReason } from "@/lib/tests/scheduled-publish";
+import { hasValidQuestionStatement, resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -65,15 +66,20 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     // A test holds each question once — in any section.
     // Under the test's lock, transactional insertion with testId ensures DB uniqueness.
-    const { duplicateDetailsList, alreadyAdded, toAdd } = await withTestLock(prisma, params.id, async (tx) => {
+    const { duplicateDetailsList, alreadyAdded, missingStatement, toAdd } = await withTestLock(prisma, params.id, async (tx) => {
       const held = await testContents(tx, params.id);
       const duplicateDetailsList: DuplicateDetailPayload[] = [];
       const alreadyAdded: string[] = [];
+      const missingStatement: string[] = [];
       const toAdd: typeof candidates = [];
 
       for (const q of candidates) {
-        const en = q.translations.find((t) => t.language === "ENGLISH") ?? q.translations[0];
-        const fp = q.contentFingerprint ?? contentFingerprint(en?.statement, en?.options);
+        if (!hasValidQuestionStatement(q.translations)) {
+          missingStatement.push(q.questionCode || q.id);
+          continue;
+        }
+        const { primaryTrans } = resolveTestQuestionTranslations(q.translations);
+        const fp = q.contentFingerprint ?? contentFingerprint(primaryTrans?.statement, primaryTrans?.options);
 
         const existingById = held.ids.has(q.id);
         const existingByFp = fp ? held.fingerprints.has(fp) : false;
@@ -138,7 +144,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         });
       }
 
-      return { duplicateDetailsList, alreadyAdded, toAdd };
+      return { duplicateDetailsList, alreadyAdded, missingStatement, toAdd };
     });
 
     if (toAdd.length > 0) {
@@ -163,10 +169,19 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       );
     }
 
+    if (toAdd.length === 0 && missingStatement.length > 0 && duplicateDetailsList.length === 0) {
+      return apiError(
+        `Cannot assign question(s) without a valid statement: ${missingStatement.join(", ")}`,
+        422,
+        { missingStatement }
+      );
+    }
+
     return apiSuccess({
       added: toAdd.length,
       rejected: {
         missing,
+        missingStatement,
         notVerified: [],
         alreadyAdded,
         duplicates: duplicateDetailsList,
