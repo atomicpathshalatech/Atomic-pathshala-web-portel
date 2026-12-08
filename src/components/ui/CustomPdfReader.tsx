@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useScreenProtectionSurface } from "@/components/providers/ScreenProtectionProvider";
 
 export interface CustomPdfReaderProps {
   title: string;
@@ -21,6 +22,7 @@ export function CustomPdfReader({
   onClose,
   totalPages,
 }: CustomPdfReaderProps) {
+  useScreenProtectionSurface("custom-pdf-reader", "pdfNotesViewer", isOpen);
   const [zoom, setZoom] = useState<number>(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [page, setPage] = useState<number>(1);

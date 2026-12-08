@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { securityConfigUpdateSchema } from "@/lib/validation/security";
+import { extractScreenProtectionPolicy } from "@/lib/security/screen-protection-server";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 
 export async function GET() {
@@ -18,7 +19,10 @@ export async function GET() {
       create: { id: "singleton" },
     });
 
-    return apiSuccess({ config });
+    return apiSuccess({
+      config,
+      screenProtection: extractScreenProtectionPolicy(config),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -32,10 +36,28 @@ export async function PATCH(request: NextRequest) {
 
     const data = securityConfigUpdateSchema.parse(await request.json());
 
+    const updateData: Record<string, unknown> = {};
+    if (data.policy !== undefined) {
+      updateData.policy = data.policy;
+    }
+    if (data.screenProtection) {
+      const sp = data.screenProtection;
+      if (sp.liveClasses !== undefined) updateData.protectLiveClasses = sp.liveClasses;
+      if (sp.recordedClasses !== undefined) updateData.protectRecordedClasses = sp.recordedClasses;
+      if (sp.videoPlayback !== undefined) updateData.protectVideoPlayback = sp.videoPlayback;
+      if (sp.pdfNotesViewer !== undefined) updateData.protectPdfNotesViewer = sp.pdfNotesViewer;
+      if (sp.testPortal !== undefined) updateData.protectTestPortal = sp.testPortal;
+      if (sp.pyqSection !== undefined) updateData.protectPyqSection = sp.pyqSection;
+      if (sp.questionPracticeZone !== undefined) updateData.protectQuestionPracticeZone = sp.questionPracticeZone;
+      if (sp.doubtSection !== undefined) updateData.protectDoubtSection = sp.doubtSection;
+      if (sp.dppSection !== undefined) updateData.protectDppSection = sp.dppSection;
+      if (sp.courseContent !== undefined) updateData.protectCourseContent = sp.courseContent;
+    }
+
     const config = await prisma.securityConfig.upsert({
       where: { id: "singleton" },
-      update: { policy: data.policy },
-      create: { id: "singleton", policy: data.policy },
+      update: updateData,
+      create: { id: "singleton", ...updateData },
     });
 
     await prisma.auditLog.create({
@@ -44,11 +66,14 @@ export async function PATCH(request: NextRequest) {
         action: "SECURITY_CONFIG_UPDATED",
         entityType: "SecurityConfig",
         entityId: "singleton",
-        metadata: { policy: data.policy },
+        metadata: JSON.parse(JSON.stringify(data)),
       },
     });
 
-    return apiSuccess({ config });
+    return apiSuccess({
+      config,
+      screenProtection: extractScreenProtectionPolicy(config),
+    });
   } catch (error) {
     return handleApiError(error);
   }

@@ -26,6 +26,7 @@ import {
   togglePictureInPicture,
 } from "@/lib/video/platform-media";
 import { useMiniPlayer } from "./MiniPlayerContext";
+import { useScreenProtectionSurface } from "@/components/providers/ScreenProtectionProvider";
 
 export interface LectureVideoPlayerProps {
   mode?: "recorded" | "live";
@@ -159,6 +160,7 @@ export function LectureVideoPlayer({
   const router = useRouter();
   const pathname = usePathname();
   const miniPlayer = useMiniPlayer();
+  useScreenProtectionSurface(`lecture-video-player:${lectureId}`, "videoPlayback", true);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);

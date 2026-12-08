@@ -1706,6 +1706,20 @@ model SecurityConfig {
   defaultMaxDevices   Int      @default(3)
   maxPerCategory      Int      @default(1)
 
+  // Section-level Android screenshot / screen-recording protection (FLAG_SECURE).
+  // All default to false so existing screenshot behavior is preserved until
+  // explicitly enabled by an administrator in Security Center.
+  protectLiveClasses          Boolean @default(false)
+  protectRecordedClasses      Boolean @default(false)
+  protectVideoPlayback        Boolean @default(false)
+  protectPdfNotesViewer       Boolean @default(false)
+  protectTestPortal           Boolean @default(false)
+  protectPyqSection           Boolean @default(false)
+  protectQuestionPracticeZone Boolean @default(false)
+  protectDoubtSection         Boolean @default(false)
+  protectDppSection           Boolean @default(false)
+  protectCourseContent        Boolean @default(false)
+
   @@map("security_config")
 }
 

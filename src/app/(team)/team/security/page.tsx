@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { SecurityCenter } from "@/components/team-portal/SecurityCenter";
+import { extractScreenProtectionPolicy } from "@/lib/security/screen-protection-server";
 
 export const metadata: Metadata = {
   title: "Security Center",
@@ -32,7 +33,10 @@ export default async function SecurityCenterPage() {
           Session policy and device session management.
         </p>
       </div>
-      <SecurityCenter initialPolicy={config.policy} />
+      <SecurityCenter
+        initialPolicy={config.policy}
+        initialScreenProtection={extractScreenProtectionPolicy(config)}
+      />
     </div>
   );
 }

@@ -6,10 +6,12 @@ import { useMiniPlayer } from "./MiniPlayerContext";
 import { attachHlsStream, detectVideoAdapterKind, type HlsAdapterHandle } from "@/lib/video/adapters";
 import { useWatchHeartbeat } from "@/lib/video/use-watch-heartbeat";
 import { syncMediaSession } from "@/lib/video/platform-media";
+import { useScreenProtectionSurface } from "@/components/providers/ScreenProtectionProvider";
 
 export function FloatingMiniPlayer() {
   const mini = useMiniPlayer();
   const active = mini?.active ?? null;
+  useScreenProtectionSurface("floating-mini-player", "videoPlayback", Boolean(active));
   const router = useRouter();
   const pathname = usePathname();
 

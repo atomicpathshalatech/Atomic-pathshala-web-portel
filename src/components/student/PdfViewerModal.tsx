@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useScreenProtectionSurface } from "@/components/providers/ScreenProtectionProvider";
 
 /**
  * Lightweight full-screen PDF reader. Embeds the file via the browser's
@@ -20,6 +21,8 @@ export function PdfViewerModal({
   allowDownload: boolean;
   onClose: () => void;
 }) {
+  useScreenProtectionSurface(`pdf-viewer-modal:${materialId}`, "pdfNotesViewer", true);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);

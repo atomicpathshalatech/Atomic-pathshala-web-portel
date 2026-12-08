@@ -12,8 +12,8 @@ import { parentPathFor, isRootRoute } from '@/lib/navigation/hierarchy';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppWelcome } from './AppWelcome';
 import { PullToRefresh } from './PullToRefresh';
-import { AppUpdatePrompt } from './AppUpdatePrompt';
 import { FloatingPollPermissionPrompt } from './FloatingPollPermissionPrompt';
+import { ScreenProtectionProvider } from './ScreenProtectionProvider';
 
 export function CapacitorProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -119,8 +119,8 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
     <>
       <AppWelcome />
       <PullToRefresh />
-      <AppUpdatePrompt />
       <FloatingPollPermissionPrompt />
+      <ScreenProtectionProvider />
       {children}
     </>
   );

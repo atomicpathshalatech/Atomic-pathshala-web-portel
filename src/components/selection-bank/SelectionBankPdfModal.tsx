@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Eye, FileDown, History, X } from "lucide-react";
+import { useScreenProtectionSurface } from "@/components/providers/ScreenProtectionProvider";
 
 export interface PdfTopicOption {
   id: string;
@@ -38,6 +39,7 @@ export function SelectionBankPdfModal({
   topics = [],
   selectedEntryIds = [],
 }: SelectionBankPdfModalProps) {
+  useScreenProtectionSurface("selection-bank-pdf-modal", "pdfNotesViewer", isOpen);
   const [tab, setTab] = useState<"config" | "history">("config");
   const [language, setLanguage] = useState<"EN" | "HI" | "BOTH">("BOTH");
   const [mode, setMode] = useState<

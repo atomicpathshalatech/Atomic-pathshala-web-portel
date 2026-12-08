@@ -69,6 +69,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FloatingPollPlugin.class);
         registerPlugin(LiveStreamingPlugin.class);
+        registerPlugin(ScreenProtectionPlugin.class);
         AtomicNotificationChannels.createAllChannels(this);
 
         final long start = SystemClock.uptimeMillis();
@@ -87,7 +88,6 @@ public class MainActivity extends BridgeActivity {
         bridge.getWebView().getSettings().setTextZoom(90);
         keepPageClearOfSystemBars();
         handleDownloads();
-        checkAndPromptOverlayPermission();
 
         final String liveUrl = "https://ap.atomicpathshala.in/dashboard";
         bridge.getWebView().setWebViewClient(new BridgeWebViewClient(bridge) {
@@ -95,7 +95,7 @@ public class MainActivity extends BridgeActivity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     String failingUrl = request.getUrl() != null ? request.getUrl().toString() : "";
-                    if (failingUrl.contains("atomicpathshala.com") || failingUrl.isEmpty()) {
+                    if (failingUrl.isEmpty() || failingUrl.equals("about:blank")) {
                         view.post(() -> {
                             view.clearCache(true);
                             view.loadUrl(liveUrl);
@@ -109,7 +109,7 @@ public class MainActivity extends BridgeActivity {
 
         bridge.getWebView().post(() -> {
             String current = bridge.getWebView().getUrl();
-            if (current == null || current.contains("atomicpathshala.com") || current.equals("about:blank")) {
+            if (current == null || current.equals("about:blank")) {
                 bridge.getWebView().clearCache(true);
                 bridge.getWebView().loadUrl(liveUrl);
             }
@@ -130,7 +130,19 @@ public class MainActivity extends BridgeActivity {
             public void onPermissionRequest(final android.webkit.PermissionRequest request) {
                 runOnUiThread(() -> {
                     try {
-                        request.grant(request.getResources());
+                        Uri origin = request.getOrigin();
+                        String host = origin != null && origin.getHost() != null
+                            ? origin.getHost().toLowerCase()
+                            : "";
+                        boolean isTrustedOrigin =
+                            host.equals("ap.atomicpathshala.in") ||
+                            host.endsWith(".atomicpathshala.in") ||
+                            host.endsWith(".livekit.cloud");
+                        if (isTrustedOrigin) {
+                            request.grant(request.getResources());
+                        } else {
+                            request.deny();
+                        }
                     } catch (Exception e) {
                         super.onPermissionRequest(request);
                     }
@@ -234,6 +246,10 @@ public class MainActivity extends BridgeActivity {
     private void handleDownloads() {
         bridge.getWebView().setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
             try {
+                if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                    Toast.makeText(this, "Use the Share button to save this file.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
                 DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
                 String cookies = CookieManager.getInstance().getCookie(url);
