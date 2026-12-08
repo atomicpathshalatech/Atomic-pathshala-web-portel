@@ -16,6 +16,11 @@ import {
   analyzeNeetPatternAndDifficulty,
   NeetAuditSummary,
 } from "./neet-analyzer";
+import {
+  extractFindingsFromQuestionAudit,
+  reconcileFindingLifecycle,
+  type FindingLifecycleSummary,
+} from "./finding-lifecycle";
 
 export interface AuditRunOptions {
   testId: string;
@@ -51,7 +56,7 @@ export interface TestAuditReportResult {
     veryDifficultCount: number;
     criticalIssuesCount: number;
   };
-  summary: NeetAuditSummary;
+  summary: NeetAuditSummary & { findingLifecycle?: FindingLifecycleSummary };
 }
 
 export async function runTestAudit(options: AuditRunOptions): Promise<TestAuditReportResult> {
@@ -317,22 +322,46 @@ export async function runTestAudit(options: AuditRunOptions): Promise<TestAuditR
     finalScore: finalQualityScore,
   };
 
+  const currentFindings = questionAuditList.flatMap((qa) => extractFindingsFromQuestionAudit(qa));
+
   // 5. Atomic persistence into database
+  let computedLifecycle: FindingLifecycleSummary | undefined;
   const report = await prisma.$transaction(async (tx) => {
-    // Check previous version count
+    // Check previous version count and latest valid prior report for lifecycle diffing
     const prevCount = await tx.testAuditReport.count({ where: { testId } });
+    const nextVersion = prevCount + 1;
+
+    const priorReport = await tx.testAuditReport.findFirst({
+      where: { testId, status: { in: ["COMPLETED", "OUTDATED", "SUPERSEDED"] } },
+      orderBy: { reportVersion: "desc" },
+      include: { questionAudits: true },
+    });
+
+    const priorSummary = priorReport?.summary as { findingLifecycle?: FindingLifecycleSummary } | null;
+    computedLifecycle = reconcileFindingLifecycle({
+      previousLifecycle: priorSummary?.findingLifecycle ?? null,
+      previousQuestionAudits: priorReport?.questionAudits ?? [],
+      currentFindings,
+      reportVersion: nextVersion,
+    });
+
+    // Mark previous completed/outdated reports as superseded while keeping history intact
+    await tx.testAuditReport.updateMany({
+      where: { testId, status: { in: ["COMPLETED", "OUTDATED"] } },
+      data: { status: "SUPERSEDED" },
+    });
 
     const newReport = await tx.testAuditReport.create({
       data: {
         testId,
-        reportVersion: prevCount + 1,
-        engineVersion: "1.0.0",
+        reportVersion: nextVersion,
+        engineVersion: "1.1.0",
         status: "COMPLETED",
         overallScore: finalQualityScore,
         scoreBreakdown,
         neetAlignment: summary.overallAlignment,
         metrics,
-        summary: summary as any,
+        summary: { ...summary, findingLifecycle: computedLifecycle } as any,
       },
     });
 
@@ -401,6 +430,41 @@ export async function runTestAudit(options: AuditRunOptions): Promise<TestAuditR
     scoreBreakdown,
     neetAlignment: summary.overallAlignment,
     metrics,
-    summary,
+    summary: { ...summary, findingLifecycle: computedLifecycle },
   };
+}
+
+/**
+ * Marks any tests containing the edited question as OUTDATED so the audit
+ * dashboard does not present stale results as current, without prematurely
+ * marking any finding resolved before revalidation.
+ */
+export async function markTestAuditsOutdatedForQuestion(questionId: string): Promise<void> {
+  try {
+    const links = await prisma.sectionQuestion.findMany({
+      where: { questionId },
+      select: { testId: true, section: { select: { testId: true } } },
+    });
+    const testIds = Array.from(
+      new Set(
+        links
+          .map((l) => l.testId || l.section?.testId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    if (testIds.length === 0) return;
+
+    await prisma.$transaction([
+      prisma.test.updateMany({
+        where: { id: { in: testIds }, auditStatus: { not: "NOT_AUDITED" } },
+        data: { auditStatus: "OUTDATED" },
+      }),
+      prisma.testAuditReport.updateMany({
+        where: { testId: { in: testIds }, status: "COMPLETED" },
+        data: { status: "OUTDATED" },
+      }),
+    ]);
+  } catch {
+    // Non-blocking invalidation
+  }
 }

@@ -49,8 +49,8 @@ export async function sendWebPushToUser(
     notification: {
       title: payload.title,
       body: payload.body,
-      icon: payload.icon || "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: payload.icon || "/icons/notification-icon.png",
+      badge: "/icons/notification-badge.png",
       data: {
         deepLink: payload.deepLink || payload.actionUrl || "/",
         notificationId: payload.id,

@@ -12,6 +12,7 @@ import { QuestionType, Difficulty } from "@prisma/client";
 import { testStartedReason } from "@/lib/tests/scheduled-publish";
 import { contentFingerprint, duplicateMessage, findInTest, testIdOfSection, withTestLock } from "@/lib/tests/test-question-guard";
 import { importQuestionsToExercise } from "@/lib/exercises/exercise-service";
+import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
 /**
  * "Add New Question" from an exercise (and its part): the saved question is
@@ -728,6 +729,8 @@ export async function PUT(request: NextRequest) {
         version: { increment: 1 },
         editedById: session.user.id,
         editedAt: new Date(),
+        qcStatus: "UNREVIEWED",
+        needsReaudit: true,
         versions: {
           create: {
             versionNumber: existing.version + 1,
@@ -980,6 +983,7 @@ export async function PUT(request: NextRequest) {
       },
     });
 
+    await markTestAuditsOutdatedForQuestion(questionId);
     const exerciseNote = await linkToExercise(questionId, exerciseId, exerciseSectionId, session.user.id);
     return apiSuccess({ question: updated, sectionQuestion, dppQuestion, exerciseNote });
   } catch (error) {

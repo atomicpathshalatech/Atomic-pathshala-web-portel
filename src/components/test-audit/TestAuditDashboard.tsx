@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Download,
   RefreshCw,
@@ -21,6 +21,7 @@ interface TestAuditDashboardProps {
   testId: string;
   initialData: {
     audited: boolean;
+    scanIncomplete?: { status: string; reportVersion: number; updatedAt?: string } | null;
     test: any;
     report: any;
   };
@@ -30,6 +31,10 @@ export function TestAuditDashboard({ testId, initialData }: TestAuditDashboardPr
   const [data, setData] = useState(initialData);
   const [running, setRunning] = useState(false);
   const [selectedQuestionAudit, setSelectedQuestionAudit] = useState<any | null>(null);
+
+  useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,8 +56,8 @@ export function TestAuditDashboard({ testId, initialData }: TestAuditDashboardPr
       const resData = await res.json();
       if (!res.ok) throw new Error(resData.error?.message || "Audit failed to run.");
 
-      // Refresh data
-      const refreshRes = await fetch(`/api/team/tests/${testId}/audit`);
+      // Refresh data (bypass cache so latest scan state is always displayed)
+      const refreshRes = await fetch(`/api/team/tests/${testId}/audit`, { cache: "no-store" });
       const refreshedJson = await refreshRes.json();
       if (refreshedJson.data) {
         setData(refreshedJson.data);
@@ -134,6 +139,14 @@ export function TestAuditDashboard({ testId, initialData }: TestAuditDashboardPr
 
   return (
     <div className="space-y-6">
+      {data.scanIncomplete && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 flex items-center justify-between gap-3">
+          <span>
+            Last audit scan (v{data.scanIncomplete.reportVersion}) ended with status{" "}
+            <strong>{data.scanIncomplete.status}</strong> and is not treated as a clean audit. Please re-run the audit.
+          </span>
+        </div>
+      )}
       {/* Top Header Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -454,6 +467,40 @@ export function TestAuditDashboard({ testId, initialData }: TestAuditDashboardPr
         </div>
       </div>
 
+      {/* Resolved & Historical Findings (clearly separated from active findings) */}
+      {(report?.summary?.findingLifecycle?.resolvedInThisScan?.length > 0 ||
+        report?.summary?.findingLifecycle?.historical?.length > 0) && (
+        <details className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <summary className="cursor-pointer text-sm font-bold text-slate-800 flex items-center justify-between">
+            <span>
+              Resolved &amp; Historical Findings (
+              {report.summary.findingLifecycle.historical?.length || 0} resolved
+              {report.summary.findingLifecycle.resolvedInThisScan?.length > 0
+                ? `, ${report.summary.findingLifecycle.resolvedInThisScan.length} resolved in this scan`
+                : ""}
+              )
+            </span>
+            <span className="text-xs font-normal text-slate-500">Audit History</span>
+          </summary>
+          <div className="mt-3 divide-y divide-slate-100 text-xs">
+            {(report.summary.findingLifecycle.historical || []).map((hf: any) => (
+              <div key={hf.id} className="py-2 flex items-center justify-between gap-4">
+                <div>
+                  <span className="font-mono font-semibold text-slate-700">Q{hf.questionNumber}</span>{" "}
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[10px]">
+                    RESOLVED
+                  </span>{" "}
+                  <span className="text-slate-600">{hf.message}</span>
+                </div>
+                <span className="text-[11px] text-slate-400 shrink-0">
+                  v{hf.reportVersion}
+                </span>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
       {/* Question Detail Modal */}
       {selectedQuestionAudit && (
         <QuestionAuditModal
@@ -461,7 +508,7 @@ export function TestAuditDashboard({ testId, initialData }: TestAuditDashboardPr
           questionAudit={selectedQuestionAudit}
           onClose={() => setSelectedQuestionAudit(null)}
           onActionComplete={async () => {
-            const refreshRes = await fetch(`/api/team/tests/${testId}/audit`);
+            const refreshRes = await fetch(`/api/team/tests/${testId}/audit`, { cache: "no-store" });
             const refreshedJson = await refreshRes.json();
             if (refreshedJson.data) setData(refreshedJson.data);
           }}

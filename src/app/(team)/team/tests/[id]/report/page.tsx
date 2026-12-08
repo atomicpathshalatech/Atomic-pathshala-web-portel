@@ -11,6 +11,10 @@ import { TestAuditDashboard } from "@/components/test-audit/TestAuditDashboard";
 import { ChevronLeft, ShieldCheck, ArrowRight } from "lucide-react";
 import { runTestAudit } from "@/lib/test-audit/audit-engine";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+
 export const metadata: Metadata = {
   title: "Test Quality Audit Report | Atomic Pathshala",
 };
@@ -40,9 +44,9 @@ export default async function TestReportPage({ params }: { params: { id: string 
   const manageable = await canManageTest(session.user.id, test.batchScheduleId);
   if (!manageable) redirect("/team/tests");
 
-  // Fetch latest report
+  // Fetch latest valid report
   let report = await prisma.testAuditReport.findFirst({
-    where: { testId: params.id },
+    where: { testId: params.id, status: { in: ["COMPLETED", "OUTDATED", "SUPERSEDED"] } },
     orderBy: { reportVersion: "desc" },
     include: {
       questionAudits: {

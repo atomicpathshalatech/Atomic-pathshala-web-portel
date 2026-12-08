@@ -56,11 +56,32 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    // Findings of the latest review only (older reviews stay in the history).
-    const findingRows = await prisma.qcFinding.findMany({ where: { questionId: { in: rows.map((r) => r.id) } }, select: { questionId: true, review: { select: { contentHash: true } } } });
+    // Findings of the latest review pair for each unresolved question's current
+    // qcHash only (deduplicated across repeated runs; resolved/VERIFIED = 0).
     const hashOf = new Map(rows.map((r) => [r.id, r.qcHash]));
+    const statusOf = new Map(rows.map((r) => [r.id, r.qcStatus]));
+    const latestReviews = await prisma.qcReview.findMany({
+      where: { questionId: { in: rows.map((r) => r.id) } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        questionId: true,
+        agent: true,
+        contentHash: true,
+        findings: { select: { directorDecision: true } },
+      },
+    });
+    const seenAgent = new Set<string>();
     const findingCount = new Map<string, number>();
-    for (const f of findingRows) if (f.review.contentHash === hashOf.get(f.questionId)) findingCount.set(f.questionId, (findingCount.get(f.questionId) ?? 0) + 1);
+    for (const rev of latestReviews) {
+      const qStatus = statusOf.get(rev.questionId);
+      if (qStatus === "VERIFIED" || qStatus === "UNREVIEWED" || !qStatus) continue;
+      if (rev.contentHash !== hashOf.get(rev.questionId)) continue;
+      const key = `${rev.questionId}::${rev.agent}`;
+      if (seenAgent.has(key)) continue;
+      seenAgent.add(key);
+      const activeCount = rev.findings.filter((f) => f.directorDecision !== "REJECT").length;
+      findingCount.set(rev.questionId, (findingCount.get(rev.questionId) ?? 0) + activeCount);
+    }
 
     return apiSuccess({
       total,

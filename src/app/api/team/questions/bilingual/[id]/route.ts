@@ -8,6 +8,7 @@ import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { bilingualQuestionSchema } from "@/lib/validation/question-v2";
 import { resolveSubjectChapterNames, legacyTagsToString } from "@/lib/questions/legacy";
 import { generateQuestionId } from "@/lib/questions/id-generator";
+import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
 function toOptionsJson(t: { optionA?: string; optionB?: string; optionC?: string; optionD?: string }) {
   const options: Record<string, string> = {};
@@ -141,6 +142,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
           version: currentVersion + 1,
           editedById: session.user.id,
           editedAt: now,
+          qcStatus: "UNREVIEWED",
+          needsReaudit: true,
           ...(existing.isPublished
             ? {
                 isPublished: false,
@@ -172,6 +175,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       },
     });
 
+    await markTestAuditsOutdatedForQuestion(question.id);
     return apiSuccess({ question });
   } catch (error) {
     return handleApiError(error);

@@ -175,8 +175,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: n.body || data.body || payload.body || "You have a new update.",
-      icon: n.icon || "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: n.icon || "/icons/notification-icon.png",
+      badge: n.badge || "/icons/notification-badge.png",
       tag: data.notificationId || undefined,
       data: { deepLink: data.deepLink || payload.deepLink || "/" },
     })

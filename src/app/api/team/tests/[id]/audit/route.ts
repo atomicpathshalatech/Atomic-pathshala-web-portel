@@ -8,6 +8,10 @@ import { canManageTest, getTestOr404 } from "@/lib/test-engine/access";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { runTestAudit } from "@/lib/test-audit/audit-engine";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -26,47 +30,60 @@ export async function GET(
     const subject = searchParams.get("subject");
     const status = searchParams.get("status");
 
-    // Get the latest completed or outdated audit report
-    const report = await prisma.testAuditReport.findFirst({
-      where: { testId: params.id },
-      orderBy: { reportVersion: "desc" },
-      include: {
-        questionAudits: {
-          where: {
-            ...(severity ? { severity } : {}),
-            ...(subject ? { subject: { contains: subject, mode: "insensitive" } } : {}),
-            ...(status ? { status } : {}),
-          },
-          orderBy: { questionNumber: "asc" },
-          include: {
-            question: {
-              select: {
-                id: true,
-                questionCode: true,
-                subject: true,
-                chapter: true,
-                difficulty: true,
-                imageUrl: true,
-                referenceImageUrl: true,
-                translations: {
-                  select: {
-                    language: true,
-                    statement: true,
-                    options: true,
-                    correctOptionIds: true,
-                    solution: true,
+    // Get the latest valid completed/outdated audit report (never treat FAILED/IN_PROGRESS as clean)
+    const [report, latestAttempt] = await Promise.all([
+      prisma.testAuditReport.findFirst({
+        where: { testId: params.id, status: { in: ["COMPLETED", "OUTDATED", "SUPERSEDED"] } },
+        orderBy: { reportVersion: "desc" },
+        include: {
+          questionAudits: {
+            where: {
+              ...(severity ? { severity } : {}),
+              ...(subject ? { subject: { contains: subject, mode: "insensitive" } } : {}),
+              ...(status ? { status } : {}),
+            },
+            orderBy: { questionNumber: "asc" },
+            include: {
+              question: {
+                select: {
+                  id: true,
+                  questionCode: true,
+                  subject: true,
+                  chapter: true,
+                  difficulty: true,
+                  imageUrl: true,
+                  referenceImageUrl: true,
+                  translations: {
+                    select: {
+                      language: true,
+                      statement: true,
+                      options: true,
+                      correctOptionIds: true,
+                      solution: true,
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    });
+      }),
+      prisma.testAuditReport.findFirst({
+        where: { testId: params.id },
+        orderBy: { reportVersion: "desc" },
+        select: { id: true, status: true, reportVersion: true, updatedAt: true },
+      }),
+    ]);
+
+    const scanIncomplete =
+      latestAttempt && (latestAttempt.status === "FAILED" || latestAttempt.status === "IN_PROGRESS")
+        ? { status: latestAttempt.status, reportVersion: latestAttempt.reportVersion, updatedAt: latestAttempt.updatedAt }
+        : null;
 
     if (!report) {
       return apiSuccess({
         audited: false,
+        scanIncomplete,
         test: {
           id: test.id,
           name: test.name,
@@ -80,6 +97,7 @@ export async function GET(
 
     return apiSuccess({
       audited: true,
+      scanIncomplete,
       test: {
         id: test.id,
         name: test.name,

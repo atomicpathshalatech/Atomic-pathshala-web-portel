@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError, apiError } from "@/lib/api/response";
+import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
 export async function POST(
   request: NextRequest,
@@ -130,8 +131,12 @@ export async function POST(
           difficulty: (fixData.difficulty as any) || question.difficulty,
           editedById: session.user.id,
           editedAt: new Date(),
+          qcStatus: "UNREVIEWED",
+          needsReaudit: true,
         },
       });
+
+      await markTestAuditsOutdatedForQuestion(question.id);
 
       // 3. Mark all active reports on this question as RESOLVED
       await prisma.questionReport.updateMany({

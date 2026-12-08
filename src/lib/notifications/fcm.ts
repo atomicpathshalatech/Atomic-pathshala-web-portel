@@ -164,6 +164,10 @@ export async function sendPushToTokens(
           },
         },
         webpush: {
+          notification: {
+            icon: payload.icon || "/icons/notification-icon.png",
+            badge: "/icons/notification-badge.png",
+          },
           fcmOptions: {
             link: payload.deepLink || "/",
           },
