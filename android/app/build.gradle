@@ -64,6 +64,12 @@ android {
             manifestPlaceholders = [usesCleartextTraffic: "false"]
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Bundle native debug symbols (WebRTC/LiveKit .so etc.) into the AAB
+            // so Play can symbolicate native crashes/ANRs. FULL = method names +
+            // line numbers; use 'SYMBOL_TABLE' for a smaller upload if size matters.
+            ndk {
+                debugSymbolLevel 'FULL'
+            }
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
