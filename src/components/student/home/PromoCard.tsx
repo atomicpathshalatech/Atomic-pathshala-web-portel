@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useIsNativeApp } from "@/lib/platform/use-native-app";
 
 const KEY = "ag_home_promo_dismissed";
 
@@ -12,6 +13,7 @@ const KEY = "ag_home_promo_dismissed";
  * (the parent decides whether to mount it).
  */
 export function PromoCard() {
+  const nativeApp = useIsNativeApp();
   const [hidden, setHidden] = useState(true);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function PromoCard() {
     }
   }, []);
 
-  if (hidden) return null;
+  if (nativeApp || hidden) return null;
 
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-blue-200/70 bg-gradient-to-r from-blue-50 to-indigo-50 p-3">

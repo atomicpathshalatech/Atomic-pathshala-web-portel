@@ -983,11 +983,12 @@ export async function loadStudentBatchHome(
     });
   }
 
-  // 7.2 Scheduled Tests -> timeline events (Ensures Tests also appear in Schedule!)
+  // 7.2 Scheduled Tests -> timeline events (only tests with an explicit scheduled openTime)
   for (const t of testItems) {
+    if (!t.openTime) continue;
     const isSubmitted = t.attemptStatus === "SUBMITTED";
     const isInProgress = t.attemptStatus === "IN_PROGRESS";
-    const testDate = t.openTime || new Date().toISOString();
+    const testDate = t.openTime;
 
     timelineEvents.push({
       id: `test_${t.id}`,

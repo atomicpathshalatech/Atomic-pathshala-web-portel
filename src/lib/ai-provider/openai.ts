@@ -33,45 +33,6 @@ export async function reviewQuestionWithOpenAI(
   const modelName = process.env.OPENAI_MODEL || "gpt-4o";
 
   if (!client) {
-    // If OPENAI_API_KEY is not configured, check if SIMULATE_MISSING_AI_PROVIDERS is allowed
-    // or return explicit API_FAILURE status so system remains truthful.
-    if (process.env.SIMULATE_MISSING_AI_PROVIDERS === "true") {
-      // Deterministic simulation for local testing/CI
-      const stored = (snapshot.storedAnswer || [])[0] || "A";
-      return {
-        provider: "openai",
-        model: `${modelName}-simulated`,
-        solvedAnswer: stored,
-        answerMatches: true,
-        isScientificallyCorrect: true,
-        isMathematicallyCorrect: true,
-        scientificErrors: [],
-        mathematicalErrors: [],
-        solutionCorrections: null,
-        suggestedQuestion: null,
-        suggestedOptions: null,
-        suggestedAnswer: null,
-        topicCorrections: null,
-        ncertAlignment: {
-          supported: true,
-          status: "DIRECT",
-          explanation: "Simulated NCERT check passed",
-        },
-        ambiguityDetected: false,
-        multipleCorrectOptionsDetected: false,
-        decision: "APPROVE",
-        rejectionReasons: [],
-        confidenceScore: 0.92,
-        tokenUsage: {
-          inputTokens: 750,
-          outputTokens: 380,
-          durationMs: Date.now() - startTime,
-          estimatedCostUsd: 0.005,
-        },
-        rawOutput: "Simulated L2 OpenAI review (No OPENAI_API_KEY configured)",
-      };
-    }
-
     return {
       provider: "openai",
       model: modelName,

@@ -210,7 +210,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // If translation field was accepted
     if (primaryT && ["statement", "solution", "options", "correctAnswer"].includes(field)) {
       const translationUpdate: any = {};
-      if (field === "statement") translationUpdate.statement = value;
+      if (field === "statement") {
+        const trimmed = typeof value === "string" ? value.trim() : "";
+        if (!trimmed) {
+          return apiError("Cannot overwrite question statement with an empty value.", 400);
+        }
+        translationUpdate.statement = trimmed;
+      }
       if (field === "solution") translationUpdate.solution = value;
       if (field === "options") translationUpdate.options = typeof value === "string" ? JSON.parse(value) : value;
       if (field === "correctAnswer") {

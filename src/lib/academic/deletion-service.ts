@@ -1,6 +1,10 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cleanupSchedulesForChapter, expireOverdueSchedules } from "@/lib/schedule/orphan-cleanup";
+import {
+  cleanupUnreferencedChapterStorage,
+  collectChapterStorageCandidates,
+} from "@/lib/storage/chapter-cleanup";
 
 export interface DeleteChapterResult {
   ok: boolean;
@@ -64,13 +68,23 @@ export async function softDeleteChapter(
 
   const now = new Date();
   const txRes = await prisma.$transaction(async (tx) => {
+    const storageCandidates = await collectChapterStorageCandidates(chapterId, tx);
+
     const cleanup = await cleanupSchedulesForChapter(chapterId, {
       force: options.force,
       tx,
     });
     if (cleanup.liveConflictTitle) {
-      return { conflict: cleanup.liveConflictTitle, lecturesArchived: 0, deletedCount: 0, cancelledCount: 0 };
+      return {
+        conflict: cleanup.liveConflictTitle,
+        lecturesArchived: 0,
+        deletedCount: 0,
+        cancelledCount: 0,
+        storageCandidates: null,
+      };
     }
+
+    await tx.batchChapter.deleteMany({ where: { chapterId } });
 
     const lecRes = await tx.lecture.updateMany({
       where: { chapterId, isDeleted: false },
@@ -97,6 +111,7 @@ export async function softDeleteChapter(
       lecturesArchived: lecRes.count,
       deletedCount: cleanup.deletedCount,
       cancelledCount: cleanup.cancelledCount,
+      storageCandidates,
     };
   });
 
@@ -111,6 +126,12 @@ export async function softDeleteChapter(
       schedulesDeleted: 0,
       schedulesCancelled: 0,
     };
+  }
+
+  if (txRes.storageCandidates) {
+    await cleanupUnreferencedChapterStorage(txRes.storageCandidates, actorUserId).catch((err) =>
+      console.error("[chapter_storage_cleanup_error]", err)
+    );
   }
 
   await prisma.auditLog

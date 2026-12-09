@@ -37,28 +37,11 @@ public class AtomicFirebaseMessagingService extends MessagingService {
                 classId = deepLink.substring(deepLink.lastIndexOf("/") + 1);
             }
 
-            // If a live class started notification is received, automatically launch FloatingPollService!
+            // Do not start a specialUse ForegroundService from background FCM on Android 12+;
+            // it throws ForegroundServiceStartNotAllowedException and violates Play FGS policy.
+            // The push notification itself opens the live class when tapped.
             if ("LIVE_CLASS_STARTED".equals(eventType) || (classId != null && !classId.isEmpty())) {
-                boolean hasOverlayPerm = true;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    hasOverlayPerm = Settings.canDrawOverlays(this);
-                }
-
-                if (hasOverlayPerm) {
-                    Log.d(TAG, "[FCM] Live Class push received! Auto-activating FloatingPollService for class: " + classId);
-                    Intent serviceIntent = new Intent(this, FloatingPollService.class);
-                    serviceIntent.setAction(FloatingPollService.ACTION_START_SESSION);
-                    serviceIntent.putExtra("sessionId", classId);
-                    serviceIntent.putExtra("apiUrl", "https://ap.atomicpathshala.in");
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(serviceIntent);
-                    } else {
-                        startService(serviceIntent);
-                    }
-                } else {
-                    Log.d(TAG, "[FCM] Overlay permission not granted; cannot auto-start floating poll over other apps.");
-                }
+                Log.d(TAG, "[FCM] Live Class push received for class: " + classId);
             }
         } catch (Exception e) {
             Log.e(TAG, "[FCM] Error in background push processing: " + e.getMessage(), e);

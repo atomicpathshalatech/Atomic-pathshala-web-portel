@@ -90,6 +90,16 @@ type BatchDetailClientProps = {
       testCount: number;
     } | null;
   }>;
+  assignedChapters?: Array<{
+    id: string;
+    chapterId: string | null;
+    title: string;
+    status: string;
+    subjectTitle: string | null;
+    lectureCount: number;
+    dppCount: number;
+    testCount: number;
+  }>;
   /** This batch's classes, in the shape of the app-wide schedule calendar. */
   calendarSchedules: ScheduleItem[];
   /** Collected material for the All PDFs tab — see BatchPdfLibrary. */
@@ -118,6 +128,7 @@ export function BatchDetailClient({
   teachers,
   enrollments,
   schedules,
+  assignedChapters = [],
   calendarSchedules,
   classNotes,
   dpps,
@@ -168,6 +179,22 @@ export function BatchDetailClient({
         sessionCount: number;
       }
     >();
+
+    for (const c of assignedChapters) {
+      if (!byId.has(c.id)) {
+        byId.set(c.id, {
+          id: c.id,
+          chapterId: c.chapterId,
+          title: c.title,
+          status: c.status,
+          subjectTitle: c.subjectTitle || "General",
+          lectureCount: c.lectureCount,
+          dppCount: c.dppCount,
+          testCount: c.testCount,
+          sessionCount: 0,
+        });
+      }
+    }
 
     for (const s of schedules) {
       if (!s.chapter) continue;
@@ -419,7 +446,7 @@ export function BatchDetailClient({
               </button>
             </div>
           ) : (
-            <BatchContentBoard chapters={importedChapters} />
+            <BatchContentBoard chapters={importedChapters} batchId={batch.id} canRemove={canUpdate} />
           )}
         </div>
       )}

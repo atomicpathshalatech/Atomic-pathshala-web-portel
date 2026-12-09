@@ -224,18 +224,19 @@ export default async function SchedulePage({
         where: {
           archived: false,
           batchScheduleId: null,
-          openTime: { not: null, gte: new Date(now.getTime() - 90 * 24 * 3600 * 1000) },
+          openTime: { not: null },
           chapterId: { in: Array.from(chapterBatchMap.keys()) },
           OR: [{ status: { in: ["PUBLISHED", "APPROVED"] } }, { status: "DRAFT", openTime: { not: null } }],
         },
-        select: { id: true, name: true, openTime: true, durationMin: true, chapterId: true, chapter: { select: { title: true, subject: { select: { title: true } } } } },
-        take: 200,
+        select: { id: true, name: true, openTime: true, closeTime: true, durationMin: true, chapterId: true, chapter: { select: { title: true, subject: { select: { title: true } } } } },
+        orderBy: { openTime: "desc" },
+        take: 500,
       })
     : [];
   const chapterTestItems: ScheduleItem[] = chapterTests.flatMap((t) => {
     const batchIdsForChapter = chapterBatchMap.get(t.chapterId!) ?? [];
     const startsAt = t.openTime!;
-    const endsAt = new Date(startsAt.getTime() + (t.durationMin || 60) * 60_000);
+    const endsAt = t.closeTime ?? new Date(startsAt.getTime() + (t.durationMin || 60) * 60_000);
     return batchIdsForChapter
       .map((bid) => batchById.get(bid))
       .filter((b): b is NonNullable<typeof b> => Boolean(b))
@@ -275,7 +276,7 @@ export default async function SchedulePage({
           archived: false,
           batchScheduleId: null,
           testSeriesId: { in: batchTestSeriesLinks.map((l) => l.testSeriesId) },
-          openTime: { not: null, gte: new Date(now.getTime() - 90 * 24 * 3600 * 1000) },
+          openTime: { not: null },
           OR: [
             { status: { in: ["PUBLISHED", "APPROVED"] } },
             { status: "DRAFT", openTime: { not: null } },
@@ -285,20 +286,22 @@ export default async function SchedulePage({
           id: true,
           name: true,
           openTime: true,
+          closeTime: true,
           durationMin: true,
           testSeriesId: true,
           examType: true,
           status: true,
           testSeries: { select: { id: true, name: true, course: true } },
         },
-        take: 200,
+        orderBy: { openTime: "desc" },
+        take: 500,
       })
     : [];
 
   const testSeriesTestItems: ScheduleItem[] = testSeriesTests.flatMap((t) => {
     const bids = testSeriesBatchMap.get(t.testSeriesId!) ?? [];
     const startsAt = t.openTime!;
-    const endsAt = new Date(startsAt.getTime() + (t.durationMin || 180) * 60_000);
+    const endsAt = t.closeTime ?? new Date(startsAt.getTime() + (t.durationMin || 180) * 60_000);
     return bids
       .map((bid) => batchById.get(bid))
       .filter((b): b is NonNullable<typeof b> => Boolean(b))
@@ -317,7 +320,18 @@ export default async function SchedulePage({
       }));
   });
 
-  const allTestItems = [...chapterTestItems, ...testSeriesTestItems];
+  const seenTestKeys = new Set(
+    batchScheduleItems
+      .filter((i) => i.testId && i.batchId)
+      .map((i) => `${i.testId}:${i.batchId}`)
+  );
+  const allTestItems: ScheduleItem[] = [];
+  for (const item of [...chapterTestItems, ...testSeriesTestItems]) {
+    const key = `${item.testId}:${item.batchId}`;
+    if (seenTestKeys.has(key)) continue;
+    seenTestKeys.add(key);
+    allTestItems.push(item);
+  }
 
   // Tests the student already submitted: their schedule row offers the result.
   const testIds = [...batchScheduleItems, ...allTestItems].map((i) => i.testId).filter((id): id is string => Boolean(id));

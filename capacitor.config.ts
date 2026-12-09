@@ -29,7 +29,7 @@ const debugBuild = process.env.CAPACITOR_DEBUG === '1' || /^http:\/\//.test(serv
 const appStartUrl = `${serverUrl.replace(/\/+$/, '')}/dashboard`;
 
 const config: CapacitorConfig = {
-  appId: 'com.atomicpathshala.app',
+  appId: 'in.atomicpathshala.ap',
   appName: 'Atomic Pathshala',
   webDir: 'public',
   server: {
@@ -45,8 +45,6 @@ const config: CapacitorConfig = {
       '*.google.com',
       '*.googleusercontent.com',
       'accounts.google.com',
-      'api.razorpay.com',
-      'checkout.razorpay.com',
       ...(debugBuild ? ['localhost', '10.0.2.2', '127.0.0.1'] : []),
     ],
   },

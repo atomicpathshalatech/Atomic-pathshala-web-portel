@@ -205,9 +205,6 @@ export function LectureVideoPlayer({
   const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
   // Set from YouTube's onError (2/5/100/101/150/153) — shown under the player.
   const [ytErrorCode, setYtErrorCode] = useState<number | null>(null);
-  // YouTube flashes its title / channel logo for a few seconds whenever
-  // playback starts or resumes; keep the top edge veiled until it fades.
-  const [ytTitleVeil, setYtTitleVeil] = useState(false);
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
 
   const [showControls, setShowControls] = useState(true);
@@ -720,12 +717,6 @@ export function LectureVideoPlayer({
     return () => clearInterval(pollInterval);
   }, [isYouTube, isPlaying, isScrubbing, duration, playbackSpeed]);
 
-  useEffect(() => {
-    if (!isYouTube || !isPlaying) return;
-    setYtTitleVeil(true);
-    const t = setTimeout(() => setYtTitleVeil(false), 4000);
-    return () => clearTimeout(t);
-  }, [isYouTube, isPlaying]);
 
   // ---------- Actions ----------
   const togglePlay = useCallback(() => {
@@ -1188,19 +1179,15 @@ export function LectureVideoPlayer({
       ? Math.min(3, Math.max(0.25, targetWidth / (containerSize.w * dpr)))
       : 1;
 
-  // YouTube draws its title bar, share/watch-later, "More videos", captions
-  // and logo along the top and bottom edges of the iframe. The iframe is made
-  // exactly as wide as the video and taller than it by YT_EDGE_PAD (its own
-  // pixels) above and below: the video stays the same size and centred, and
-  // YouTube's edge chrome lands in those extra bands, which sit outside the
-  // visible video (cropped by the container or covered by the masks below).
+  // The iframe is sized to the fitted video and rendered at the quality
+  // render-scale (YouTube picks its stream from the rendered pixel size),
+  // then scaled back to fit. YouTube's own controls, title and logo stay
+  // visible inside the frame — the YouTube API Services Terms require the
+  // player and its branding not to be obscured, so nothing is cropped/masked.
   const videoW = Math.min(cw, ch * VIDEO_ASPECT); // fitted video, container px
   const videoH = videoW / VIDEO_ASPECT;
   const ytInnerW = videoW * renderScale;
   const ytInnerH = videoH * renderScale;
-  const ytEdgePad = Math.max(160, ytInnerH * 0.25);
-  const ytShownH = videoH * fillScale; // visible video height, container px
-  const ytMaskH = Math.max(0, (ch - ytShownH) / 2);
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
   const bufferPercent = duration > 0 ? (bufferedEnd / duration) * 100 : 0;
@@ -1507,7 +1494,7 @@ export function LectureVideoPlayer({
                     left: "50%",
                     top: "50%",
                     width: `${ytInnerW}px`,
-                    height: `${ytInnerH + 2 * ytEdgePad}px`,
+                    height: `${ytInnerH}px`,
                     transform: `translate(-50%, -50%) scale(${fillScale / renderScale})`,
                   }
                 : { position: "absolute", inset: 0, width: "100%", height: "100%" }
@@ -1555,17 +1542,10 @@ export function LectureVideoPlayer({
         />
       )}
 
-      {/* 1.1 YouTube chrome cover. Paused or ended, YouTube draws its title,
-          share button, logo and "More videos" over the frame — hide all of it
-          behind the poster. Right after play/resume, veil just the top edge
-          where the title flashes. Sits under the interaction surface and
-          every control. */}
-      {isYouTube && hasStartedPlaying && ytMaskH > 0 && (
-        <>
-          <div className="absolute top-0 left-0 right-0 z-[4] bg-black pointer-events-none" style={{ height: ytMaskH + 1 }} />
-          <div className="absolute bottom-0 left-0 right-0 z-[4] bg-black pointer-events-none" style={{ height: ytMaskH + 1 }} />
-        </>
-      )}
+      {/* 1.1 On pause, cover the frame with the lecture's own poster. YouTube
+          shows a related-video grid when paused (rel=0 already limits it to
+          this channel); the player chrome is never masked during playback, so
+          its controls, title and logo stay visible per the YouTube API Terms. */}
       {isYouTube && hasStartedPlaying && !isPlaying && (
         <div className="absolute inset-0 z-[5] bg-black pointer-events-none overflow-hidden">
           {posterUrl ? (
@@ -1573,9 +1553,6 @@ export function LectureVideoPlayer({
             <img src={posterUrl} alt="" className="absolute inset-0 w-full h-full object-cover opacity-40" />
           ) : null}
         </div>
-      )}
-      {isYouTube && hasStartedPlaying && isPlaying && ytTitleVeil && (
-        <div className="absolute top-0 left-0 right-0 h-[22%] z-[5] bg-gradient-to-b from-black via-black/95 to-transparent pointer-events-none" />
       )}
 
       {/* 1.2 Interaction surface — above the video, below every control */}

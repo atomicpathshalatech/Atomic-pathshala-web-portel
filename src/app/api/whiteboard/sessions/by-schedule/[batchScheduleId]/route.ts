@@ -15,6 +15,7 @@ const STUDENT_SAFE_SESSION_SELECT = {
   title: true,
   status: true,
   livePhase: true,
+  activePageNumber: true,
   videoTransport: true,
   youtubeVideoId: true,
   startedAt: true,

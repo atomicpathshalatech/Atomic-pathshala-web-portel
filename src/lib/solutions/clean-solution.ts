@@ -6,7 +6,7 @@
  */
 
 const CANONICAL_HEADING_RE =
-  /^[ \t]*(?:#{1,6}\s*|\*\*)?(?:[1-4][.)]?\s*)?(?:Correct\s*Answer|Concept\s*(?:Used|Theory)?|Step-by-Step\s*(?:Solution|Analysis)?|Detailed\s*(?:Explanation|Solution)|Final\s*Answer|Conclusion|सही\s*उत्तर|प्रयुक्त\s*अवधारणा|अवधारणा|सिद्धांत|चरण-दर-चरण\s*हल|चरणबद्ध\s*हल|हल|अंतिम\s*उत्तर)(?:\s*\([^)\n]*\))?\s*:?(?:\*\*)?[ \t]*$/gim;
+  /^[ \t]*(?:#{1,6}\s*|\*\*)?(?:[1-6][.)]?\s*)?(?:Correct\s*Answer|Concept\s*(?:Used|Theory)?|Step-by-Step\s*(?:Solution|Analysis)?|Detailed\s*(?:Explanation|Solution)|Option(?:-wise)?\s*(?:Analysis|Explanation)|Key\s*Takeaways?(?:\s*&\s*Tips)?|Final\s*Answer|Conclusion|सही\s*उत्तर|प्रयुक्त\s*अवधारणा|अवधारणा|सिद्धांत|चरण-दर-चरण\s*हल|चरणबद्ध\s*हल|विकल्प\s*विश्लेषण|मुख्य\s*बिंदु|हल|अंतिम\s*उत्तर)(?:\s*\([^)\n]*\))?\s*:?(?:\*\*)?[ \t]*$/gim;
 
 export function normalizeCleanSolution(raw: string | null | undefined): string {
   if (!raw) return "";

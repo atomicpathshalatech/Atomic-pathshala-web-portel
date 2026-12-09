@@ -90,6 +90,7 @@ public class MainActivity extends BridgeActivity {
         handleDownloads();
 
         final String liveUrl = "https://ap.atomicpathshala.in/dashboard";
+        final String offlineUrl = "file:///android_asset/public/offline.html";
         bridge.getWebView().setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -100,6 +101,14 @@ public class MainActivity extends BridgeActivity {
                             view.clearCache(true);
                             view.loadUrl(liveUrl);
                         });
+                        return;
+                    }
+                    // The live site couldn't load (no network / server
+                    // unreachable). Show a bundled offline screen that
+                    // reconnects automatically instead of the raw WebView
+                    // error page, so server mode never leaves a blank screen.
+                    if (!failingUrl.startsWith("file://")) {
+                        view.post(() -> view.loadUrl(offlineUrl));
                         return;
                     }
                 }

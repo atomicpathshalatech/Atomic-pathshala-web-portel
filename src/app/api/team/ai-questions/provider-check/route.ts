@@ -27,12 +27,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const rawOpenAi = process.env.OPENAI_API_KEY || process.env.OPEN_AI_API_KEY;
-    const rawGroq = process.env.GROQ_API_KEY || process.env.GROQ_KEY;
     const rawGemini = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS;
-
-    const openAiKey = cleanKey(rawOpenAi);
-    const groqKey = cleanKey(rawGroq);
     const geminiKey = cleanKey(rawGemini?.split(",")[0]);
 
     const results = {
@@ -48,15 +43,15 @@ export async function GET(request: NextRequest) {
         error: null as string | null,
       },
       openai: {
-        configured: Boolean(openAiKey),
-        masked: maskKey(openAiKey),
-        status: "PENDING",
+        configured: false,
+        masked: null as string | null,
+        status: "DISABLED",
         error: null as string | null,
       },
       groq: {
-        configured: Boolean(groqKey),
-        masked: maskKey(groqKey),
-        status: "PENDING",
+        configured: false,
+        masked: null as string | null,
+        status: "DISABLED",
         error: null as string | null,
       },
     };
@@ -93,71 +88,11 @@ export async function GET(request: NextRequest) {
 
       if (!geminiSuccess) {
         results.gemini.status = "ERROR";
-        results.gemini.error = `${geminiErrs.join(" · ")} — question writing uses OpenAI / Groq meanwhile.`;
+        results.gemini.error = geminiErrs.join(" · ");
       }
     } else {
       results.gemini.status = "MISSING_KEY";
       results.gemini.error = "GEMINI_API_KEY is not defined in this environment";
-    }
-
-    // Test OpenAI
-    if (openAiKey) {
-      try {
-        const client = new OpenAI({ apiKey: openAiKey });
-        await client.chat.completions.create({
-          model: process.env.OPENAI_MODEL || "gpt-4o",
-          messages: [{ role: "user", content: "ping" }],
-          max_tokens: 3,
-        });
-        results.openai.status = "CONNECTED";
-      } catch (e: any) {
-        results.openai.status = "ERROR";
-        results.openai.error = e?.message || String(e);
-      }
-    } else {
-      results.openai.status = "MISSING_KEY";
-      results.openai.error = "OPENAI_API_KEY is not defined in this environment";
-    }
-
-    // Test Groq with automatic candidate fallback
-    if (groqKey) {
-      const groqCandidateModels = [
-        process.env.GROQ_MODEL,
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b",
-      ].filter(Boolean) as string[];
-
-      let groqSuccess = false;
-      let lastGroqErr = "";
-
-      const client = new OpenAI({
-        apiKey: groqKey,
-        baseURL: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
-      });
-
-      for (const m of groqCandidateModels) {
-        try {
-          await client.chat.completions.create({
-            model: m,
-            messages: [{ role: "user", content: "ping" }],
-            max_tokens: 3,
-          });
-          results.groq.status = "CONNECTED";
-          (results.groq as any).activeModel = m;
-          groqSuccess = true;
-          break;
-        } catch (e: any) {
-          lastGroqErr = e?.message || String(e);
-        }
-      }
-
-      if (!groqSuccess) {
-        results.groq.status = "ERROR";
-        results.groq.error = lastGroqErr;
-      }
-    } else {
-      results.groq.status = "MISSING_KEY";
-      results.groq.error = "GROQ_API_KEY is not defined in this environment";
     }
 
     return NextResponse.json({ success: true, data: results });

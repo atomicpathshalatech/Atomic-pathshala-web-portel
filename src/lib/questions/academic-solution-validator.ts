@@ -9,9 +9,7 @@
  */
 
 import {
-  StandardSolution,
   parseStandardSolution,
-  formatStandardSolutionMarkdown,
   formatLogicalStepSpacing,
 } from "@/lib/solutions/standard-solution";
 import { normalizeCleanSolution } from "@/lib/solutions/clean-solution";
@@ -61,11 +59,8 @@ export function sanitizeSolutionFormatting(sol: string): string {
 }
 
 /**
- * Validates and repairs the mandatory 4-part structure:
- * 1. Correct Answer
- * 2. Concept Used
- * 3. Step-by-Step Solution
- * 4. Final Answer
+ * Validates and repairs solution formatting without injecting generic filler
+ * or repeating conclusions. Keeps existing export signature for compatibility.
  */
 export function enforceFourPartStructure(
   text: string,
@@ -82,28 +77,28 @@ export function enforceFourPartStructure(
     lang,
   });
 
-  if (!parsed.correctAnswer) {
-    parsed.correctAnswer = lang === "EN" ? `Option ${targetOption}` : `विकल्प ${targetOption}`;
-    corrections.push(`Added missing ${lang === "EN" ? "Correct Answer" : "सही उत्तर"} section.`);
+  // Reconstruct concise explanation without generic concept filler or duplicate final answer
+  const parts: string[] = [];
+  if (parsed.conceptUsed) {
+    parts.push(parsed.conceptUsed);
+  }
+  if (parsed.stepByStep) {
+    parts.push(parsed.stepByStep);
+  }
+  if (parsed.reference) {
+    parts.push(`NCERT: ${parsed.reference}`);
   }
 
-  if (!parsed.conceptUsed) {
-    parsed.conceptUsed = lang === "EN"
-      ? "Core theoretical principle and governing concept."
-      : "मुख्य सैद्धांतिक नियम एवं प्रयुक्त अवधारणा।";
-    corrections.push(`Added missing ${lang === "EN" ? "Concept Used" : "प्रयुक्त अवधारणा"} section.`);
+  const combined = parts.join("\n\n").trim();
+  if (!combined && targetOption) {
+    corrections.push(`Preserved minimal option reference for ${targetOption}.`);
+    return {
+      text: sanitizeSolutionFormatting(lang === "EN" ? `Option (${targetOption}) is correct.` : `विकल्प (${targetOption}) सही है।`),
+      corrections,
+    };
   }
 
-  if (!parsed.finalAnswer) {
-    const optVal = options ? options[targetOption] : "";
-    parsed.finalAnswer = lang === "EN"
-      ? `${optVal ? `${optVal} — ` : ""}Option ${targetOption}`
-      : `${optVal ? `${optVal} — ` : ""}विकल्प ${targetOption}`;
-    corrections.push(`Appended structured ${lang === "EN" ? "Final Answer" : "अंतिम उत्तर"}.`);
-  }
-
-  const formatted = formatStandardSolutionMarkdown(parsed, lang);
-  return { text: sanitizeSolutionFormatting(formatted), corrections };
+  return { text: sanitizeSolutionFormatting(combined), corrections };
 }
 
 /**
@@ -122,10 +117,12 @@ export function validateAcademicSolution(input: ValidationInput): ValidationOutp
   // 1. Validate & repair English Solution
   let enSol = input.solutionEn || "";
   if (!enSol.trim()) {
-    warnings.push("English solution was initially empty; generating standard structured template.");
-    const selectedOptText = (input.optionsEn && input.optionsEn[effectiveAnswer]) || "the correct option";
-    enSol = `Concept : Core fundamental concept from ${input.subject}.\n\nSolution :\nStep 1 : Analyze the given question statement and options.\nStep 2 : Comparing the properties of the choices, Option (${effectiveAnswer}) correctly satisfies the theoretical and numerical conditions.\n\nFinal Answer : Option (${effectiveAnswer})`;
-    corrections.push("Created default structured English solution.");
+    warnings.push("English solution was initially empty.");
+    const selectedOptText = (input.optionsEn && input.optionsEn[effectiveAnswer]) || "";
+    enSol = selectedOptText
+      ? `Option (${effectiveAnswer}) (${selectedOptText}) is the correct answer.`
+      : `Option (${effectiveAnswer}) is the correct answer.`;
+    corrections.push("Created minimal English answer fallback.");
   }
 
   const enResult = enforceFourPartStructure(enSol, "EN", effectiveAnswer, input.optionsEn, input.subject);
@@ -135,10 +132,12 @@ export function validateAcademicSolution(input: ValidationInput): ValidationOutp
   // 2. Validate & repair Hindi Solution
   let hiSol = input.solutionHi || "";
   if (!hiSol.trim()) {
-    warnings.push("Hindi solution was initially empty; synthesizing bilingual counterpart.");
+    warnings.push("Hindi solution was initially empty.");
     const selectedOptTextHi = (input.optionsHi && input.optionsHi[effectiveAnswer]) || (input.optionsEn && input.optionsEn[effectiveAnswer]) || "";
-    hiSol = `सिद्धांत : ${input.subject} का मूल वैज्ञानिक सिद्धांत।\n\nहल :\nचरण 1 : प्रश्न में दिए गए कथन एवं विकल्पों का विश्लेषण करते हैं।\nचरण 2 : दिए गए विकल्पों के अनुसार, विकल्प (${effectiveAnswer}) सैद्धांतिक रूप से पूर्णतः सही है।\n\nअंतिम उत्तर : विकल्प (${effectiveAnswer})`;
-    corrections.push("Created default structured Hindi solution.");
+    hiSol = selectedOptTextHi
+      ? `विकल्प (${effectiveAnswer}) (${selectedOptTextHi}) सही उत्तर है।`
+      : `विकल्प (${effectiveAnswer}) सही उत्तर है।`;
+    corrections.push("Created minimal Hindi answer fallback.");
   }
 
   const hiResult = enforceFourPartStructure(hiSol, "HI", effectiveAnswer, input.optionsHi, input.subject);

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useBackNavigation } from "@/lib/navigation/useBackNavigation";
 import { LectureVideoPlayer } from "@/components/video-player/LectureVideoPlayer";
 import { ClassNotesPanel } from "@/components/video-player/ClassNotesPanel";
 import { ClassDoubtPanel } from "@/components/video-player/ClassDoubtPanel";
@@ -47,15 +47,32 @@ export function AtomicVideoPlayer({
   slidesUrl,
   isCompleted = false,
 }: VideoPlayerProps) {
-  const router = useRouter();
+  const { goBack } = useBackNavigation({ fallbackHref: "/schedule" });
   const [activeTab, setActiveTab] = useState<"notes" | "doubt">("notes");
+  const [activeVideoUrl, setActiveVideoUrl] = useState(videoUrl);
+  const refreshingUrlRef = useRef(false);
   const currentTimeRef = useRef(0);
   const completedRef = useRef(isCompleted);
 
-  const goBack = useCallback(() => {
-    if (typeof window !== "undefined" && window.history.length > 1) router.back();
-    else router.push("/schedule");
-  }, [router]);
+  useEffect(() => {
+    setActiveVideoUrl(videoUrl);
+  }, [videoUrl]);
+
+  const refreshPlaybackUrl = useCallback(async () => {
+    if (refreshingUrlRef.current || !lectureId || lectureId === "demo-lec-1") return;
+    refreshingUrlRef.current = true;
+    try {
+      const res = await fetch(`/api/student/watch/${lectureId}/playback`, { method: "POST" });
+      const j = await res.json().catch(() => null);
+      if (res.ok && j?.success && j.data?.videoUrl) {
+        setActiveVideoUrl(j.data.videoUrl);
+      }
+    } catch {
+      // ignore network error; player displays retry UI
+    } finally {
+      refreshingUrlRef.current = false;
+    }
+  }, [lectureId]);
 
   const markComplete = useCallback(() => {
     if (completedRef.current) return;
@@ -82,10 +99,11 @@ export function AtomicVideoPlayer({
             title={title}
             subjectTitle={subjectTitle}
             educatorName={educatorName}
-            videoUrl={videoUrl}
+            videoUrl={activeVideoUrl}
             posterUrl={posterUrl}
             className="!rounded-none"
             onClose={goBack}
+            onVideoError={refreshPlaybackUrl}
             onTimeUpdate={(cur) => {
               currentTimeRef.current = cur;
             }}

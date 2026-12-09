@@ -36,19 +36,24 @@ export async function searchMasterChapters(query: string = ""): Promise<MasterCh
   const q = query.toLowerCase().trim();
 
   const dbChapters = await prisma.chapter.findMany({
-    where: q
-      ? {
-          OR: [
-            { chapterId: { contains: q, mode: "insensitive" } },
-            { id: { contains: q, mode: "insensitive" } },
-            { title: { contains: q, mode: "insensitive" } },
-            { subject: { title: { contains: q, mode: "insensitive" } } },
-          ],
-        }
-      : undefined,
+    where: {
+      isDeleted: false,
+      deletedAt: null,
+      status: { in: ["APPROVED", "PUBLISHED"] },
+      ...(q
+        ? {
+            OR: [
+              { chapterId: { contains: q, mode: "insensitive" } },
+              { id: { contains: q, mode: "insensitive" } },
+              { title: { contains: q, mode: "insensitive" } },
+              { subject: { title: { contains: q, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    },
     include: {
       subject: { include: { course: true } },
-      lectures: { orderBy: { order: "asc" } },
+      lectures: { where: { isDeleted: false, deletedAt: null }, orderBy: { order: "asc" } },
       dpps: true,
       tests: true,
     },

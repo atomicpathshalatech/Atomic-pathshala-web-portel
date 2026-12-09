@@ -56,7 +56,27 @@ export async function POST(request: NextRequest, { params }: { params: { schedul
     if (effectivePhase === LiveClassPhase.ENDED || effectivePhase === LiveClassPhase.ENDING) {
       return apiError("Use End Class to end a live class.", 400, { code: "USE_END_ROUTE" });
     }
-    const videoId = youtubeVideoId ? extractYouTubeVideoId(youtubeVideoId) : null;
+    const rawYt = youtubeVideoId !== undefined && youtubeVideoId !== null ? String(youtubeVideoId).trim() : "";
+    const videoId = rawYt ? extractYouTubeVideoId(rawYt) : null;
+    if (rawYt && !videoId) {
+      return apiError("Invalid YouTube URL or 11-character Video ID.", 400, { code: "INVALID_YOUTUBE_URL" });
+    }
+    const targetTransport = (videoTransport as VideoTransport) || VideoTransport.YOUTUBE;
+    if (
+      effectivePhase === LiveClassPhase.LIVE &&
+      (targetTransport === VideoTransport.YOUTUBE || targetTransport === VideoTransport.BOTH) &&
+      !videoId
+    ) {
+      const existingWb = await prisma.whiteboardSession.findUnique({
+        where: { batchScheduleId: scheduleId },
+        select: { youtubeVideoId: true },
+      });
+      if (!existingWb?.youtubeVideoId) {
+        return apiError("A valid YouTube Video ID or URL is required to go LIVE.", 400, {
+          code: "MISSING_YOUTUBE_URL",
+        });
+      }
+    }
 
     const wbSession = await configureYouTubeSession({
       batchScheduleId: scheduleId,

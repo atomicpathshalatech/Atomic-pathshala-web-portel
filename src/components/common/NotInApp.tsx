@@ -7,3 +7,8 @@ import { NotInAppNotice } from "./NotInAppNotice";
 export function NotInApp({ children }: { children: React.ReactNode }) {
   return useIsNativeApp() ? <NotInAppNotice /> : <>{children}</>;
 }
+
+/** Renders its children on the website only; hides them completely in the native Android app. */
+export function HideInApp({ children }: { children: React.ReactNode }) {
+  return useIsNativeApp() ? null : <>{children}</>;
+}

@@ -62,10 +62,14 @@ export function InteractiveQuestionQuiz({
   initialLanguage,
 }: InteractiveQuestionQuizProps) {
   // Identify available translations
-  const enTrans = translations.find((t) => t.language?.toUpperCase() === "ENGLISH");
-  const hiTrans = translations.find(
-    (t) => t.language?.toUpperCase() === "HINDI" || /[ऀ-ॿ]/.test(t.statement || "")
-  );
+  const enTrans = translations.find((t) => {
+    const l = t.language?.trim().toUpperCase();
+    return (l === "ENGLISH" || l === "EN") && Boolean(t.statement?.trim());
+  });
+  const hiTrans = translations.find((t) => {
+    const l = t.language?.trim().toUpperCase();
+    return (l === "HINDI" || l === "HI" || /[ऀ-ॿ]/.test(t.statement || "")) && Boolean(t.statement?.trim());
+  });
 
   const hasHindi = Boolean(hiTrans || /[ऀ-ॿ]/.test(statement));
   const hasEnglish = Boolean(enTrans || (!/[ऀ-ॿ]/.test(statement) && statement.length > 0));
@@ -112,9 +116,9 @@ export function InteractiveQuestionQuiz({
   };
 
   return (
-    <div className={`space-y-5 ${compact ? "" : "max-w-4xl mx-auto"}`}>
+    <div className={`pyq-question-card space-y-4 print:space-y-2 print:break-inside-avoid ${compact ? "" : "max-w-4xl mx-auto"}`}>
       {/* Prominent Header with Exam, Subject, Chapter, Language Switcher and Question Code */}
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap">
+      <div className="flex items-center justify-between gap-3 pb-3 print:pb-1.5 border-b border-slate-100 dark:border-slate-800 print:border-slate-300 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {examName && (
             <span className="inline-flex items-center gap-1 font-black text-xs text-blue-700 bg-blue-50 dark:bg-blue-950/70 dark:text-blue-300 px-3 py-1 rounded-xl border border-blue-200/60 dark:border-blue-900/40 shadow-xs">
@@ -143,7 +147,7 @@ export function InteractiveQuestionQuiz({
         </div>
 
         {/* Right Header Actions: Bilingual Toggle & Code */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 print:hidden">
           {/* Language Switcher Button (English | हिन्दी) */}
           {isBilingual && (
             <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
@@ -211,8 +215,8 @@ export function InteractiveQuestionQuiz({
       )}
 
       {/* Interactive Options - Quiz Mode */}
-      <div className="space-y-2.5 pt-1">
-        <div className="flex items-center justify-between">
+      <div className="space-y-2.5 print:space-y-1.5 pt-1">
+        <div className="flex items-center justify-between print:hidden">
           <span className="text-[11px] font-black uppercase text-slate-400 tracking-wider flex items-center gap-1">
             <span className="material-symbols-outlined text-sm text-blue-600">touch_app</span>
             {activeLang === "HINDI"
@@ -310,7 +314,7 @@ export function InteractiveQuestionQuiz({
       {/* Feedback Banner on Answering */}
       {hasAnswered && (
         <div
-          className={`p-4 rounded-2xl border flex items-center justify-between gap-3 animate-in fade-in duration-200 flex-wrap ${
+          className={`print:hidden p-3.5 rounded-2xl border flex items-center justify-between gap-3 animate-in fade-in duration-200 flex-wrap ${
             isSelectedCorrect
               ? "bg-emerald-50/80 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
               : "bg-rose-50/80 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800 text-rose-900 dark:text-rose-200"
@@ -355,33 +359,18 @@ export function InteractiveQuestionQuiz({
       )}
 
       {/* Solution Section */}
-      <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div className="pt-3 print:pt-2 border-t border-slate-100 dark:border-slate-800 print:border-slate-300">
         {isAuthorized ? (
-          <div className="bg-slate-50/50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-                <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400">verified</span>
-                <h4>
-                  {activeLang === "HINDI"
-                    ? "विस्तृत चरण-दर-चरण सत्यापित हल"
-                    : "Detailed Step-by-Step Verified Solution"}
-                </h4>
-              </div>
-              <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-800 px-2.5 py-0.5 rounded-lg">
-                Official Standard Format
-              </span>
-            </div>
-            <StandardSolutionView
-              solution={curSolution}
-              activeLanguage={activeLang}
-              correctOptionKey={cleanCorrect[0]}
-              options={curOptions}
-              subject={subject || undefined}
-              imageUrl={imageUrl}
-            />
-          </div>
+          <StandardSolutionView
+            solution={curSolution}
+            activeLanguage={activeLang}
+            correctOptionKey={cleanCorrect[0]}
+            options={curOptions}
+            subject={subject || undefined}
+            imageUrl={imageUrl}
+          />
         ) : (
-          <div className="relative overflow-hidden bg-gradient-to-br from-blue-50/80 via-indigo-50/40 to-slate-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-blue-200/70 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs">
+          <div className="print:hidden relative overflow-hidden bg-gradient-to-br from-blue-50/80 via-indigo-50/40 to-slate-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-blue-200/70 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
               <div className="space-y-1.5 max-w-xl">
                 <div className="inline-flex items-center gap-1.5 text-xs font-black text-blue-700 dark:text-blue-300 bg-blue-100/70 dark:bg-blue-950/80 px-2.5 py-0.5 rounded-lg mb-1">

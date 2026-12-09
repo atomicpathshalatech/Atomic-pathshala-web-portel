@@ -15,9 +15,9 @@ export function extractYouTubeVideoId(input: string): string | null {
     return trimmed;
   }
 
-  // Handle standard URLs: watch?v=, youtu.be/, embed/, live/
+  // Handle standard URLs: watch?v=, youtu.be/, embed/, live/, shorts/, youtube-nocookie.com, music.youtube.com
   const match = trimmed.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+    /(?:(?:www\.|m\.|music\.)?youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|live\/|shorts\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
   );
 
   return match ? match[1] ?? null : null;

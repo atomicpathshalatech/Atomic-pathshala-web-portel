@@ -659,3 +659,50 @@
   padding-top: var(--safe-area-inset-top, 0px);
   padding-bottom: var(--safe-area-inset-bottom, 0px);
 }
+
+/* ==========================================================================
+   PYQ & SOLUTION PRINT OPTIMIZATION
+   Compact, high-contrast, multi-question-per-page layout when printing.
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 12mm 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+  }
+
+  .pyq-question-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding: 8px 10px !important;
+    margin-bottom: 10px !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  .pyq-solution-box {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding: 8px 10px !important;
+    margin-top: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 3px solid #16a34a !important;
+    border-radius: 6px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10pt !important;
+    line-height: 1.38 !important;
+    box-shadow: none !important;
+  }
+
+  .pyq-solution-box p {
+    margin-top: 2px !important;
+    margin-bottom: 2px !important;
+  }
+}

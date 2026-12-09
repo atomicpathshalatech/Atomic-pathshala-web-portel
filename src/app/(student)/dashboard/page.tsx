@@ -27,7 +27,13 @@ type ScheduleWithTeacher = BatchSchedule & { teacher: (Teacher & { user: User })
 export default async function StudentDashboardPage() {
   const { student } = await requireStudentSession();
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const istTodayKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const startOfToday = new Date(`${istTodayKey}T00:00:00+05:30`);
   const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
 
   const enrollments = await prisma.batchEnrollment.findMany({

@@ -88,13 +88,24 @@ export async function POST(
     // only an id sent with THIS request counts. (Falling back to the stored
     // id used to put students of a re-run class onto the old, finished
     // broadcast.)
-    const bodyYouTubeId = body?.youtubeVideoId ? extractYouTubeVideoId(String(body.youtubeVideoId)) : null;
+    const rawBodyYouTube = body?.youtubeVideoId !== undefined && body?.youtubeVideoId !== null ? String(body.youtubeVideoId).trim() : "";
+    const bodyYouTubeId = rawBodyYouTube ? extractYouTubeVideoId(rawBodyYouTube) : null;
+    if (rawBodyYouTube && !bodyYouTubeId) {
+      return apiError("Invalid YouTube link or 11-character Video ID.", 400, { code: "INVALID_YOUTUBE_URL" });
+    }
     // The YouTube stream saved on the schedule before class (by whoever
     // manages the schedule; or on another batch's class of the same lecture)
     // — the teacher only presses Start and is not asked for the link again.
     const { scheduledLiveYouTubeId } = await import("@/lib/live-class/class-youtube-link");
     const scheduledYouTubeId = await scheduledLiveYouTubeId(schedule);
     const requestedYouTubeId = bodyYouTubeId ?? scheduledYouTubeId ?? (isNewOccurrence ? null : existingSession?.youtubeVideoId ?? null);
+    if (schedule.classMode === "APP_AND_YOUTUBE" && !requestedYouTubeId) {
+      return apiError(
+        "A valid YouTube Live URL or Video ID is required before starting this class.",
+        400,
+        { code: "MISSING_YOUTUBE_URL" }
+      );
+    }
 
     // Public class: the stream the team scheduled on YouTube themselves. Its
     // stream key (from YouTube Studio) lets the Teacher app send the class to
@@ -274,8 +285,8 @@ export async function POST(
           youtubeVideoId: requestedYouTubeId,
           actualStartedAt: schedule.liveWhiteboardSession?.actualStartedAt || now,
           startedAt: schedule.liveWhiteboardSession?.startedAt || now,
-          // A restarted class resumes on the slide it stopped on.
-          ...(!(isNewOccurrence && !resetBoard) && { activePageNumber: 1 }),
+          // Only reset to page 1 when the board was explicitly reset for a new occurrence.
+          ...(resetBoard && { activePageNumber: 1 }),
           // First start of a room that was opened earlier (e.g. before a
           // reschedule): its clock must follow the schedule as it is NOW,
           // or the room auto-ends the class against a stale end time.
@@ -399,18 +410,7 @@ export async function POST(
       // stream slot), the class still runs: in the app's own video room
       // (LiveKit) — students watch the teacher's camera and the board in the
       // app. Only when that room is not set up either is the start undone.
-      const livekitReady = Boolean((process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL) && process.env.NEXT_PUBLIC_LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
-      const runInAppRoom = async (reason: string) => {
-        console.warn("[live_class_youtube_fallback_to_app_room]", reason);
-        effectiveTransport = "LIVEKIT";
-        wbSession.videoTransport = "LIVEKIT";
-        wbSession.livePhase = "LIVE";
-        await prisma.whiteboardSession.update({ where: { id: wbSession.id }, data: { videoTransport: "LIVEKIT", livePhase: "LIVE" } }).catch(() => null);
-        youtubeSimulcastWarning = `YouTube could not be used for this class (${reason}). The class is running in the app's own video room instead — students see your camera and board in the app.`;
-        return null;
-      };
       const undoStart = async (reason: string) => {
-        if (livekitReady) return runInAppRoom(reason);
         const neverRan = !existingSession?.actualStartedAt || isNewOccurrence;
         await prisma
           .$transaction([

@@ -7,8 +7,8 @@
 export const COMPANY_GST_DETAILS = {
   legalName: "Atomic Pathshala Education Private Limited",
   brandName: "Atomic Pathshala",
-  gstin: process.env.COMPANY_GSTIN || "07AAACA1234A1Z5",
-  pan: process.env.COMPANY_PAN || "AAACA1234A",
+  gstin: process.env.COMPANY_GSTIN || "",
+  pan: process.env.COMPANY_PAN || "",
   sacCode: "999293",
   sacDescription: "Higher Education & Competitive Coaching Services",
   address: "Plot 42, Knowledge Park III, Institutional Area, Greater Noida, UP - 201308, India",

@@ -48,7 +48,7 @@ export default async function BatchCoursePage({
             subjects: {
               include: {
                 chapters: {
-                  where: { status: "PUBLISHED" },
+                  where: { isDeleted: false, status: { in: ["APPROVED", "PUBLISHED"] } },
                   include: {
                     _count: { select: { lectures: true, dpps: true, tests: true } },
                   },

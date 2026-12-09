@@ -13,8 +13,23 @@ type Overview = {
     chapters: { name: string; count: number }[];
   }[];
 };
-type Q = { id: string; type: string; statement: string; imageUrl: string | null; options: { key: string; text: string }[]; label: string | null };
-type Result = { questionId: string; correct: boolean; correctKeys: string[]; solution: string | null };
+type PyqLang = "ENGLISH" | "HINDI";
+type Q = {
+  id: string;
+  type: string;
+  statement: string;
+  imageUrl: string | null;
+  options: { key: string; text: string }[];
+  translations?: Partial<Record<PyqLang, { statement: string; options: { key: string; text: string }[] }>>;
+  label: string | null;
+};
+type Result = {
+  questionId: string;
+  correct: boolean;
+  correctKeys: string[];
+  solution: string | null;
+  solutions?: Partial<Record<PyqLang, string | null>>;
+};
 
 const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
@@ -132,6 +147,7 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
   const [results, setResults] = useState<Record<string, Result> | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [lang, setLang] = useState<PyqLang>("ENGLISH");
 
   useEffect(() => {
     const qs = new URLSearchParams({ subject });
@@ -140,7 +156,17 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
     if (year) qs.set("year", year);
     fetch(`/api/student/pyq/questions?${qs}`, { cache: "no-store" })
       .then((r) => r.json())
-      .then((j) => (j.success ? setQuestions(j.data.questions) : setError(j.error || "Could not load the questions.")))
+      .then((j) => {
+        if (j.success) {
+          const loaded = j.data.questions as Q[];
+          setQuestions(loaded);
+          if (loaded.length > 0 && !loaded.some((x) => x.translations?.ENGLISH) && loaded.some((x) => x.translations?.HINDI)) {
+            setLang("HINDI");
+          }
+        } else {
+          setError(j.error || "Could not load the questions.");
+        }
+      })
       .catch(() => setError("Could not load the questions."));
   }, [subject, examId, year, chapter]);
 
@@ -167,6 +193,18 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
   const numeric = q.type === "INTEGER" || q.type === "NUMERIC";
   const chosen = answers[q.id] ?? [];
   const result = results?.[q.id];
+
+  const enTrans = q.translations?.ENGLISH;
+  const hiTrans = q.translations?.HINDI;
+  const activeTrans = lang === "HINDI" ? (hiTrans ?? enTrans) : (enTrans ?? hiTrans);
+  const displayStatement = activeTrans?.statement || q.statement;
+  const displayOptions = activeTrans?.options?.length ? activeTrans.options : q.options;
+  const displaySolution =
+    (lang === "HINDI"
+      ? result?.solutions?.HINDI ?? result?.solutions?.ENGLISH
+      : result?.solutions?.ENGLISH ?? result?.solutions?.HINDI) ??
+    result?.solution ??
+    null;
 
   const choose = (key: string) => {
     if (results) return;
@@ -228,13 +266,48 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
         })}
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between text-[11px] text-slate-500">
-          <span className="font-bold">Q{index + 1}{multi ? " · more than one correct" : numeric ? " · numerical" : ""}</span>
+      <div className="pyq-question-card space-y-3 rounded-2xl border border-slate-200 bg-white p-4 print:break-inside-avoid print:rounded-lg print:border-slate-300 print:p-3 print:space-y-2">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold">
+              Q{index + 1}
+              {multi
+                ? lang === "HINDI"
+                  ? " · एक से अधिक सही"
+                  : " · more than one correct"
+                : numeric
+                ? lang === "HINDI"
+                  ? " · संख्यात्मक"
+                  : " · numerical"
+                : ""}
+            </span>
+            <div
+              role="group"
+              aria-label="Question language"
+              className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-[10px] shrink-0 print:hidden"
+            >
+              <button
+                type="button"
+                aria-pressed={lang === "HINDI"}
+                onClick={() => setLang("HINDI")}
+                className={`px-2 py-0.5 rounded-md font-bold transition ${lang === "HINDI" ? "bg-emerald-600 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                हिंदी
+              </button>
+              <button
+                type="button"
+                aria-pressed={lang === "ENGLISH"}
+                onClick={() => setLang("ENGLISH")}
+                className={`px-2 py-0.5 rounded-md font-bold transition ${lang === "ENGLISH" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                English
+              </button>
+            </div>
+          </div>
           {q.label && <span className="truncate">{q.label}</span>}
         </div>
         <div className="text-sm text-slate-900">
-          <MathText text={q.statement} />
+          <MathText text={displayStatement} />
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element -- question figure from storage */}
         {q.imageUrl && <img src={q.imageUrl} alt="" className="max-h-64 rounded-lg border border-slate-100" />}
@@ -245,12 +318,12 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
             value={chosen[0] ?? ""}
             disabled={Boolean(results)}
             onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value.trim() ? [e.target.value.trim()] : [] }))}
-            placeholder="Your answer"
+            placeholder={lang === "HINDI" ? "आपका उत्तर" : "Your answer"}
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         ) : (
           <div className="space-y-2">
-            {q.options.map((o) => {
+            {displayOptions.map((o) => {
               const isChosen = chosen.includes(o.key);
               const isRight = result?.correctKeys.map((k) => k.toUpperCase()).includes(o.key.toUpperCase());
               const tone = result
@@ -276,7 +349,7 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
 
         {result && (
           <div className="mt-3 space-y-2">
-            <div className={`p-3 rounded-xl border text-sm font-bold flex items-center justify-between ${
+            <div className={`print:hidden p-2.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
               result.correct 
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
                 : "bg-rose-50 border-rose-200 text-rose-800"
@@ -286,11 +359,14 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
                 Key: {result.correctKeys.join(", ") || "—"}
               </span>
             </div>
-            {result.solution && (
+            {displaySolution && (
               <StandardSolutionView
-                solution={result.solution}
+                key={`${q.id}-${lang}`}
+                solution={displaySolution}
+                activeLanguage={lang}
+                subject={subject}
                 correctOptionKey={result.correctKeys[0]}
-                options={q.options.reduce((acc, opt) => ({ ...acc, [opt.key]: opt.text }), {})}
+                options={displayOptions.reduce((acc, opt) => ({ ...acc, [opt.key]: opt.text }), {})}
                 imageUrl={q.imageUrl}
               />
             )}
@@ -298,7 +374,7 @@ function PyqRunner({ subject, examId, year, chapter, title }: { subject: string;
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 print:hidden">
         <button type="button" disabled={index === 0} onClick={() => setIndex((i) => i - 1)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-40">
           Previous
         </button>

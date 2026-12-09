@@ -526,7 +526,7 @@ export default async function StudentTestsPage() {
       statusLabel = "In Progress";
       tone = "bg-secondary/15 text-secondary border border-secondary/30";
     } else if (isUpcoming) {
-      statusLabel = `Upcoming · ${format(new Date(bs.startsAt), "d MMM, h:mm a")}`;
+      statusLabel = `Upcoming · ${formatISTDateTime(bs.startsAt)}`;
       tone = "bg-amber-500/15 text-amber-700 border border-amber-500/30";
     } else if (isClosed) {
       statusLabel = "Closed";

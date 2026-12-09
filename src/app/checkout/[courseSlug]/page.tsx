@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CheckoutView } from "@/components/course-platform/CheckoutView";
 import { RealBatchCheckoutView } from "@/components/course-platform/RealBatchCheckoutView";
+import { NotInApp } from "@/components/common/NotInApp";
 import { SAMPLE_COURSES } from "@/components/course-platform/sample-courses";
 
 export const metadata: Metadata = {
@@ -136,11 +137,13 @@ export default async function CheckoutPage({ params }: { params: { courseSlug: s
     }
 
     return (
-      <RealBatchCheckoutView
-        batch={sellableBatch}
-        studentName={student.user.name ?? "Student"}
-        studentEmail={student.user.email ?? ""}
-      />
+      <NotInApp>
+        <RealBatchCheckoutView
+          batch={sellableBatch}
+          studentName={student.user.name ?? "Student"}
+          studentEmail={student.user.email ?? ""}
+        />
+      </NotInApp>
     );
   }
 

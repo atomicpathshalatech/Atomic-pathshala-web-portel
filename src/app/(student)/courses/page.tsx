@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getActiveBatchCatalog } from "@/lib/courses/catalog";
 import { CourseData } from "@/components/course-platform/CourseCard";
 import { getBatchPricingDetails } from "@/lib/commerce/pricing";
+import { HideInApp } from "@/components/common/NotInApp";
 
 export const metadata: Metadata = {
   title: "My Batches — Atomic Pathshala",
@@ -115,13 +116,15 @@ export default async function CoursesPage() {
               Explore our Store to find the right batch for NEET, JEE, or Board preparation.
             </p>
           </div>
-          <Link
-            href="/store"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs shadow-md transition"
-          >
-            <span className="material-symbols-outlined text-base">storefront</span>
-            <span>Browse Store Catalog</span>
-          </Link>
+          <HideInApp>
+            <Link
+              href="/store"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs shadow-md transition"
+            >
+              <span className="material-symbols-outlined text-base">storefront</span>
+              <span>Browse Store Catalog</span>
+            </Link>
+          </HideInApp>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

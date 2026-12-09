@@ -75,8 +75,11 @@ export interface QuestionWithTranslations {
  * Extracts canonical correct option keys from a question across all translations.
  */
 export function extractCorrectOptionKeys(question: QuestionWithTranslations): string[] {
-  // 1. Check English translation
-  const enTrans = question.translations?.find((t) => t.language === "ENGLISH");
+  // 1. Check English translation (case-insensitive)
+  const enTrans = question.translations?.find((t) => {
+    const l = t.language?.trim().toUpperCase();
+    return l === "ENGLISH" || l === "EN";
+  });
   let correctKeys = parseOptionIds(enTrans?.correctOptionIds);
   if (correctKeys.length > 0) return correctKeys;
 

@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>YouTube API Services Compliance Audit & Response Dossier — Atomic Pathshala</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 16mm 14mm 16mm 14mm;
+    @bottom-right {
+      content: counter(page);
+    }
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+    line-height: 1.45;
+    font-size: 9pt;
+    margin: 0;
+    padding: 0;
+  }
+
+  .page {
+    page-break-after: always;
+    position: relative;
+  }
+
+  .page:last-child {
+    page-break-after: auto;
+  }
+
+  /* Cover Page */
+  .cover-page {
+    padding-top: 40px;
+    height: 100%;
+    min-height: 900px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .cover-header {
+    border-bottom: 3px solid #1e293b;
+    padding-bottom: 24px;
+  }
+
+  .badge-urgent {
+    display: inline-block;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 8pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+  }
+
+  .badge-status {
+    display: inline-block;
+    background: #0284c7;
+    color: #ffffff;
+    font-size: 8pt;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 4px;
+    margin-left: 8px;
+  }
+
+  h1.cover-title {
+    font-size: 26pt;
+    font-weight: 900;
+    line-height: 1.15;
+    color: #0f172a;
+    margin: 0 0 10px 0;
+    letter-spacing: -0.02em;
+  }
+
+  h2.cover-subtitle {
+    font-size: 13pt;
+    font-weight: 500;
+    color: #475569;
+    margin: 0 0 20px 0;
+    line-height: 1.4;
+  }
+
+  .cover-meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 30px 0;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 18px 20px;
+  }
+
+  .meta-item {
+    font-size: 8.5pt;
+  }
+
+  .meta-label {
+    text-transform: uppercase;
+    font-size: 7pt;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.05em;
+    margin-bottom: 2px;
+  }
+
+  .meta-value {
+    font-weight: 600;
+    color: #1e293b;
+  }
+
+  .meta-value.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 8pt;
+  }
+
+  .notice-callout {
+    background: #fff1f2;
+    border-left: 4px solid #e11d48;
+    padding: 14px 16px;
+    border-radius: 0 6px 6px 0;
+    margin-top: 15px;
+  }
+
+  .notice-callout h3 {
+    margin: 0 0 6px 0;
+    color: #9f1239;
+    font-size: 10pt;
+    font-weight: 800;
+  }
+
+  .notice-callout p {
+    margin: 0;
+    color: #881337;
+    font-size: 8.5pt;
+    line-height: 1.4;
+  }
+
+  .cover-footer {
+    border-top: 1px solid #cbd5e1;
+    padding-top: 14px;
+    font-size: 7.5pt;
+    color: #64748b;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Section Styles */
+  h2.section-title {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #0f172a;
+    border-bottom: 1.5px solid #0f172a;
+    padding-bottom: 6px;
+    margin: 22px 0 12px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  h2.section-title span.sec-num {
+    color: #2563eb;
+    margin-right: 6px;
+  }
+
+  h3.subsection-title {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 14px 0 6px 0;
+    border-left: 3px solid #2563eb;
+    padding-left: 8px;
+  }
+
+  p {
+    margin: 0 0 8px 0;
+    color: #334155;
+    line-height: 1.45;
+  }
+
+  ul, ol {
+    margin: 0 0 10px 0;
+    padding-left: 18px;
+  }
+
+  li {
+    margin-bottom: 4px;
+    color: #334155;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8pt;
+    margin: 10px 0 14px 0;
+    page-break-inside: avoid;
+  }
+
+  th {
+    background: #1e293b;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: left;
+    padding: 6px 8px;
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border: 1px solid #1e293b;
+  }
+
+  td {
+    padding: 6px 8px;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+
+  /* Tags & Badges */
+  .tag {
+    display: inline-block;
+    padding: 1.5px 5px;
+    border-radius: 3px;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .tag-green { background: #dcfce7; color: #166534; }
+  .tag-blue { background: #e0f2fe; color: #075985; }
+  .tag-amber { background: #fef3c7; color: #92400e; }
+  .tag-red { background: #fee2e2; color: #991b1b; }
+  .tag-purple { background: #f3e8ff; color: #6b21a8; }
+
+  /* Callout Boxes */
+  .callout {
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 8.5pt;
+    page-break-inside: avoid;
+  }
+
+  .callout-info {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-left: 4px solid #0284c7;
+    color: #0369a1;
+  }
+
+  .callout-warning {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    color: #92400e;
+  }
+
+  .callout-critical {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    color: #991b1b;
+  }
+
+  .callout-success {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-left: 4px solid #16a34a;
+    color: #15803d;
+  }
+
+  .callout h4 {
+    margin: 0 0 4px 0;
+    font-size: 9pt;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .code-block {
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 7.5pt;
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin: 8px 0 12px 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.4;
+    border: 1px solid #334155;
+    page-break-inside: avoid;
+  }
+
+  .email-box {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin: 10px 0 14px 0;
+    font-size: 8pt;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    white-space: pre-wrap;
+    line-height: 1.4;
+    page-break-inside: avoid;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+
+  .scene-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    border-radius: 0 6px 6px 0;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    page-break-inside: avoid;
+  }
+
+  .scene-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .scene-title {
+    font-size: 9pt;
+    font-weight: 800;
+    color: #1e293b;
+  }
+
+  .scene-timing {
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 7.5pt;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+  }
+
+  .script-dialogue {
+    background: #f8fafc;
+    border-left: 2px solid #94a3b8;
+    padding: 6px 10px;
+    margin: 6px 0;
+    font-style: italic;
+    color: #334155;
+    font-size: 8pt;
+  }
+
+  .header-nav {
+    font-size: 7pt;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER PAGE ================= -->
+<div class="page cover-page">
+  <div class="cover-header">
+    <div>
+      <span class="badge-urgent">URGENT COMPLIANCE AUDIT</span>
+      <span class="badge-status">SECOND NOTICE RESPONSE</span>
+    </div>
+    <h1 class="cover-title">YouTube API Services<br>Compliance Audit & Response Dossier</h1>
+    <h2 class="cover-subtitle">Complete Technical Investigation, Screencast Protocol, Codebase Evidence, and Official Response Package for Atomic Pathshala</h2>
+  </div>
+
+  <div class="notice-callout">
+    <h3>YouTube Compliance Formal Notice Re-Statement</h3>
+    <p><em>"We are reaching out to you with a <strong>second notice</strong> about your compliance with the YouTube API Services Terms of Services and Policies (including the Developer Policies and the Policies for Required Minimum Functionality), as part of our compliance review process. Please respond to this email within the next <strong>seven (7) business days</strong> of this notice date with: Kindly provide us with the screencast of the complete use case showing how you perform live streaming within your YouTube channel and embed these videos within the API client location by using YouTube API services with the end results."</em></p>
+  </div>
+
+  <div class="cover-meta-grid">
+    <div class="meta-item">
+      <div class="meta-label">Target Application</div>
+      <div class="meta-value">Atomic Pathshala Enterprise (Education OS)</div>
+    </div>
+    <div class="meta-item">
+      <div class="meta-label">Compliance Deadline</div>
+      <div class="meta-value" style="color: #dc2626;">7 Business Days from Notice Receipt</div>
+    </div>
+    <div class="meta-item">
+      <div class="meta-label">API Client Portal</div>
+      <div class="meta-value mono">https://ap.atomicpathshala.in</div>
+    </div>
+    <div class="meta-item">
+      <div class="meta-label">Primary Public Portal</div>
+      <div class="meta-value mono">https://atomicpathshala.com</div>
+    </div>
+    <div class="meta-item">
+      <div class="meta-label">Governing YouTube Policies</div>
+      <div class="meta-value">Developer Policies, Required Minimum Functionality, API ToS</div>
+    </div>
+    <div class="meta-item">
+      <div class="meta-label">Audit Result & Readiness</div>
+      <div class="meta-value" style="color: #16a34a;">Implementation Verified / P0 UI Fix Identified</div>
+    </div>
+  </div>
+
+  <div class="callout callout-critical" style="margin-top: 0;">
+    <h4>P0 MANDATORY REMEDIATION REQUIRED BEFORE SCREENCAST</h4>
+    <p>Code review detected custom veil and masking elements (<code>ytTitleVeil</code>, <code>ytMaskH</code>) in <code>src/components/video-player/LectureVideoPlayer.tsx</code> designed to mask YouTube chrome. YouTube Developer Policy Section III.D strictly prohibits hiding or obscuring player controls, title, logo, or branding. <strong>These overlays must be permanently removed or disabled prior to recording the compliance screencast.</strong></p>
+  </div>
+
+  <div class="cover-footer">
+    <div>Prepared by: Technical Architecture & Compliance Review Group</div>
+    <div>Document Ref: AP-YT-COMPLIANCE-2026-V1</div>
+    <div>Date: November 24, 2026</div>
+  </div>
+</div>
+
+<!-- ================= PAGE 2 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 1: Executive Summary & Legal Framework</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">1.</span> Executive Summary & Legal Framework</h2>
+
+  <p>Atomic Pathshala operates a comprehensive, custom-engineered Education Operating System (ERP + LMS + Live Classroom + AI Platform) designed to deliver structured test preparation and curriculum training for competitive examinations. YouTube API Services are utilized strictly as an institutional video delivery and archiving layer for live academic sessions.</p>
+
+  <h3 class="subsection-title">1.1 Notice Context & Scope of Review</h3>
+  <p>The YouTube API Services Compliance Team has requested visual and operational proof of the end-to-end integration under the YouTube Developer Policies and Policies for Required Minimum Functionality (RMF). Specifically, YouTube requires evidence that:</p>
+  <ul>
+    <li>The API client legitimately creates and controls live broadcasts on its own verified YouTube channel using approved YouTube Data API / Live Streaming API endpoints.</li>
+    <li>Incoming video streams are pushed via authorized streaming protocols (RTMP/RTMPS) to YouTube's ingestion endpoints.</li>
+    <li>Live streams and archived video-on-demand (VOD) assets are embedded inside the authenticated student portal (API Client Location) via the official YouTube IFrame Player API.</li>
+    <li>Player controls, branding, watermarks, and video attribution comply strictly with YouTube presentation rules without separation of audio/video, circumvention of ads, or masking of branding.</li>
+  </ul>
+
+  <h3 class="subsection-title">1.2 Audit Verification Summary</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25%;">Functional Domain</th>
+        <th style="width: 20%;">Implementation State</th>
+        <th style="width: 35%;">Verified Mechanism</th>
+        <th style="width: 20%;">Compliance Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>OAuth 2.0 & Token Security</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Admin-only offline flow; tokens stored in server env secrets; isolated APP vs. MAIN channels.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Live Broadcast Creation</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Automated <code>liveBroadcasts.insert</code> with unlisted privacy, educational category (27).</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Ingest Stream Management</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Ingest pool (<code>liveStreams.insert</code>) with transactional leasing and AES-256-GCM key storage.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Video Ingest (Desktop/OBS)</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Custom Electron FFmpeg desktop encoder & OBS stage compositor streaming to RTMPS.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Student Live Player Embed</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td><code>YouTubeLivePlayer.tsx</code> embedding standard YouTube iframe with all native controls.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Recorded VOD Player Embed</strong></td>
+        <td><span class="tag tag-amber">Remediation Needed</span></td>
+        <td>Embedded YouTube player in <code>LectureVideoPlayer.tsx</code> has title veil / masking code.</td>
+        <td><span class="tag tag-red">P0 Remediation</span></td>
+      </tr>
+      <tr>
+        <td><strong>Recording Archive Pipeline</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Resumable upload (<code>videos.insert</code> 16 MiB chunks) + automated thumbnail injection.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+      <tr>
+        <td><strong>Data Retention & Privacy</strong></td>
+        <td><span class="tag tag-green">Fully Verified</span></td>
+        <td>Explicit terms in <code>/privacy</code>; 30-day cron deletion of live chat; Google revoke links.</td>
+        <td><span class="tag tag-green">100% Compliant</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 class="subsection-title">1.3 Strict Dual-Channel Separation Architecture</h3>
+  <p>The codebase enforces an uncompromised structural separation between two YouTube channels:</p>
+  <ul>
+    <li><strong>APP Channel (<code>YOUTUBE_APP_CHANNEL_ID</code>)</strong>: Dedicated institutional broadcast channel. Automated API operations create unlisted broadcasts, ingest streams, and store classroom recordings. Access scopes: <code>youtube</code>, <code>youtube.upload</code>, <code>youtube.readonly</code>.</li>
+    <li><strong>MAIN Channel (<code>YOUTUBE_MAIN_CHANNEL_ID</code>)</strong>: Public institute channel. Atomic Pathshala only performs <strong>READ-ONLY</strong> operations (verifying public live events or mapping public lectures). Write operations are rejected at the code level before touching network sockets. Scope: strictly <code>youtube.readonly</code>.</li>
+  </ul>
+</div>
+
+<!-- ================= PAGE 3 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 2: Comprehensive YouTube Integration Inventory</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">2.</span> YouTube Integration Inventory</h2>
+
+  <p>Below is the complete inventory of all YouTube-related services, client libraries, API routes, database models, and user interface components identified during the audit.</p>
+
+  <h3 class="subsection-title">2.1 Core Backend Integration Libraries (<code>src/lib/youtube/</code> & <code>src/lib/live-class/</code>)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25%;">File Path</th>
+        <th style="width: 25%;">Primary Operations</th>
+        <th style="width: 50%;">Functional Responsibility & Policy Context</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>src/lib/youtube/client.ts</code></td>
+        <td><code>youtubeApi()</code></td>
+        <td>Central HTTP client for YouTube Data API v3. Enforces exponential backoff, retry policies, quota tracking, and channel-identity assertions before invocation.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/channels.ts</code></td>
+        <td>Channel credential engine</td>
+        <td>Manages isolated OAuth 2.0 refresh tokens for APP and MAIN channels. Caches access tokens in memory and validates UC... channel IDs.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/live-broadcast.ts</code></td>
+        <td><code>liveBroadcasts.*</code>, <code>liveStreams.*</code></td>
+        <td>Creates unlisted broadcasts, manages stream bindings, executes lifecycle transitions (<code>live</code>, <code>complete</code>), and polls stream health.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/stream-pool.ts</code></td>
+        <td><code>acquireStreamLease()</code></td>
+        <td>Manages reusable ingest stream slots (<code>youtube_ingest_streams</code>). Implements transactional leasing (<code>FOR UPDATE SKIP LOCKED</code>) and AES-256-GCM key decryption.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/upload-client.ts</code></td>
+        <td>Resumable uploads</td>
+        <td>Chunked upload protocol for class recordings (16 MiB chunks to <code>/upload/youtube/v3/videos</code>) and thumbnail injection (<code>thumbnails.set</code>).</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/archive-service.ts</code></td>
+        <td>Upload orchestrator</td>
+        <td>Checkpointed background runner designed for serverless time budgets (45s execution limit) with self-continuation invocations.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/usage.ts</code></td>
+        <td>Quota audit engine</td>
+        <td>Tracks exact quota consumption per API operation against the daily limit (10,000 units), persisting audit rows in database.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/video-stats.ts</code></td>
+        <td><code>videos.list</code> (stats)</td>
+        <td>Batch-fetches ISO-8601 video durations and view counts for completed classes to calculate teaching hours.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/youtube/video-link.ts</code></td>
+        <td>oEmbed verification</td>
+        <td>Extracts 11-char video IDs and checks public embeddability via YouTube oEmbed API without spending API quota.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/live-class/stage-compositor.ts</code></td>
+        <td>Canvas Compositor</td>
+        <td>Combines educator camera, microphone, whiteboard slides, and annotations into a 1080p 30fps canvas for RTMP streaming.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 class="subsection-title">2.2 Application Backend Endpoints (<code>src/app/api/</code>)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 30%;">Route Path</th>
+        <th style="width: 15%;">HTTP Method</th>
+        <th style="width: 55%;">Operational Role</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>/api/team/youtube/oauth/authorize</code></td>
+        <td><code>GET</code></td>
+        <td>Admin-only OAuth initiation route. Directs super admin to Google OAuth consent screen with CSRF state protection.</td>
+      </tr>
+      <tr>
+        <td><code>/api/team/youtube/oauth/callback</code></td>
+        <td><code>GET</code></td>
+        <td>OAuth callback handling authorization code exchange. Displays refresh token once for secure server deployment.</td>
+      </tr>
+      <tr>
+        <td><code>/api/team/youtube/oauth/verify</code></td>
+        <td><code>GET</code></td>
+        <td>Diagnostic endpoint verifying that configured tokens actively authenticate against expected channel IDs.</td>
+      </tr>
+      <tr>
+        <td><code>/api/health/youtube</code></td>
+        <td><code>GET</code></td>
+        <td>Public health probe reporting token freshness and channel connection health without exposing secrets.</td>
+      </tr>
+      <tr>
+        <td><code>/api/team/live-class/[id]/start</code></td>
+        <td><code>POST</code></td>
+        <td>Classroom initiation: leases stream slot, calls <code>liveBroadcasts.insert</code>, binds stream, issues OBS credentials.</td>
+      </tr>
+      <tr>
+        <td><code>/api/team/live-class/[id]/stream-key</code></td>
+        <td><code>POST</code></td>
+        <td>Securely hands decrypted RTMP ingest server and stream key to the authenticated educator during class.</td>
+      </tr>
+      <tr>
+        <td><code>/api/team/live-class/[id]/stream-status</code></td>
+        <td><code>GET</code></td>
+        <td>Polls YouTube stream health; triggers real-time <code>LIVE</code> notification to enrolled students once video packets arrive.</td>
+      </tr>
+      <tr>
+        <td><code>/api/whiteboard/sessions/[id]/youtube-chat</code></td>
+        <td><code>GET</code></td>
+        <td>Reads live chat messages from YouTube stream via <code>liveChatMessages.list</code> with server-level 20s caching.</td>
+      </tr>
+      <tr>
+        <td><code>/api/cron/youtube-video-stats</code></td>
+        <td><code>GET</code></td>
+        <td>Scheduled cron syncing video durations and enforcing the 30-day data retention deletion rule on stored chat messages.</td>
+      </tr>
+      <tr>
+        <td><code>/api/cron/youtube-archive/process</code></td>
+        <td><code>GET</code></td>
+        <td>Daily safety-net cron finding finished classes and resuming chunked uploads to YouTube.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ================= PAGE 4 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 3: Verified End-to-End Workflows</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">3.</span> Verified End-to-End Workflows</h2>
+
+  <h3 class="subsection-title">3.1 Live Streaming Architecture & Workflow</h3>
+  <p>The diagram and breakdown below trace the lifecycle of an educational live stream in Atomic Pathshala:</p>
+
+  <div class="code-block">
+[Teacher Room / Desktop App]  ---> [Stage Compositor (1080p 30fps)] ---> [FFmpeg / OBS Encoder]
+                                                                                | (RTMPS / Key)
+                                                                                v
+[Atomic Server: start route]  ---> API: liveBroadcasts.insert (Unlisted)  ---> [YouTube Ingest]
+                              ---> API: liveBroadcasts.bind               ---> [YouTube Live Broadcast]
+                                                                                |
+[Teacher Console: stream-status] <-- Polls: liveStreams.list (Health Good) <----+
+          |
+          v (Transitions class to LIVE)
+[Student Portal: /live-class] <--- Loads YouTubeLivePlayer (IFrame API) <----+ (Plays Live Video)
+  </div>
+
+  <ol>
+    <li><strong>Class Scheduling & Initialization</strong>: An educator or admin schedules a lecture on the academic timetable. When the educator clicks <strong>"Start Class"</strong> in the teacher console (<code>/team/live-class/[scheduleId]</code>), the backend initiates the <code>APP_YOUTUBE</code> delivery flow.</li>
+    <li><strong>Ingest Lease Allocation</strong>: <code>acquireStreamLease()</code> checks the stream pool (<code>youtube_ingest_streams</code>) and claims an available reusable stream slot using a transaction lock. The encrypted stream key is decrypted in memory.</li>
+    <li><strong>YouTube Broadcast Creation</strong>: <code>createLiveBroadcast()</code> sends a <code>POST</code> to <code>/liveBroadcasts</code> with <code>snippet.title</code> formatted academically (e.g., <em>"[Physics] Kinematics Lecture 04 | Er. Sharma | Atomic Pathshala"</em>), <code>privacyStatus: "unlisted"</code>, <code>categoryId: "27"</code> (Education), and <code>latencyPreference: "low"</code>.</li>
+    <li><strong>Binding Broadcast to Stream</strong>: <code>bindBroadcastToStream()</code> links the newly minted broadcast ID with the leased ingest stream ID via <code>POST /liveBroadcasts/bind</code>.</li>
+    <li><strong>Video Ingest (Desktop or OBS)</strong>:
+      <ul>
+        <li><em>Path A (Desktop App)</em>: The teacher runs the Atomic Pathshala Windows Desktop Application (<code>desktop/teacher/</code>). An offscreen stage window renders the board and camera; the bundled LGPL FFmpeg encoder streams constant-bitrate H.264 (4.5 Mbps, 2s keyframes, AAC audio) directly to YouTube's secure RTMPS ingest.</li>
+        <li><em>Path B (Browser / OBS)</em>: The teacher inputs the provided server URL and stream key into OBS Studio, capturing the platform's browser-rendered stage (<code>/obs-stage</code>).</li>
+      </ul>
+    </li>
+    <li><strong>Stream Status Gate</strong>: The teacher console polls <code>/stream-status</code> every 4 seconds. The backend calls <code>liveStreams.list</code>. Once YouTube reports <code>streamStatus: "active"</code>, the system confirms video packets have arrived.</li>
+    <li><strong>Going Live & Student Notification</strong>: The class state is updated to <code>LIVE</code>. Real-time WebSockets (Pusher) notify all enrolled students. The student interface mounts the player.</li>
+    <li><strong>Student Playback (API Client Location)</strong>: Enrolled students open <code>https://ap.atomicpathshala.in/live-class/[scheduleId]</code>. The <code>YouTubeLivePlayer</code> component initializes the standard YouTube iframe player with full native controls.</li>
+    <li><strong>Class Completion</strong>: The teacher clicks <strong>"End Class"</strong>. The backend executes <code>liveBroadcasts.transition(complete)</code> and releases the ingest stream lease back to the pool.</li>
+  </ol>
+
+  <h3 class="subsection-title">3.2 Video Embedding & Player Compliance</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25%;">Player Location</th>
+        <th style="width: 20%;">Component</th>
+        <th style="width: 30%;">Embedding Mechanism</th>
+        <th style="width: 25%;">Compliance Attributes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Student Live Classroom</strong><br><code>/live-class/[scheduleId]</code></td>
+        <td><code>YouTubeLivePlayer.tsx</code></td>
+        <td>Standard iframe using YouTube IFrame Player API: <code>https://www.youtube.com/embed/{id}?enablejsapi=1&autoplay=1&controls=1</code></td>
+        <td><span class="tag tag-green">Fully Compliant</span><br>Unmasked controls, native volume, fullscreen, official logo and Watch on YouTube links intact.</td>
+      </tr>
+      <tr>
+        <td><strong>Student Recorded Lecture</strong><br><code>/watch/[lectureId]</code></td>
+        <td><code>LectureVideoPlayer.tsx</code></td>
+        <td>Embedded YouTube iframe within universal lecture player wrapper.</td>
+        <td><span class="tag tag-amber">Remediation Required</span><br>Masking overlays (<code>ytTitleVeil</code>, <code>ytMaskH</code>) identified for immediate removal.</td>
+      </tr>
+      <tr>
+        <td><strong>Team Recording Preview</strong><br><code>/team/live-class/[id]/recording</code></td>
+        <td>Admin review iframe</td>
+        <td>Direct iframe embed: <code>https://www.youtube.com/embed/{id}?rel=0</code></td>
+        <td><span class="tag tag-green">Fully Compliant</span><br>Native YouTube player frame with direct link to YouTube Studio / Watch URL.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ================= PAGE 5 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 4: YouTube API Usage, OAuth & Security Audit</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">4.</span> API Usage, OAuth & Security Audit</h2>
+
+  <h3 class="subsection-title">4.1 Detailed YouTube Data API Endpoint & Quota Matrix</h3>
+  <p>Atomic Pathshala implements strict internal quota accounting via <code>src/lib/youtube/usage.ts</code>. Every outbound call is logged, cost-calculated, and monitored against the default 10,000 units/day quota allocation.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 28%;">Endpoint / Method</th>
+        <th style="width: 14%;">Quota Cost</th>
+        <th style="width: 25%;">Invocation Trigger</th>
+        <th style="width: 33%;">Data Transferred</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>POST /liveBroadcasts</code></td>
+        <td>~50 units</td>
+        <td>Start Live Class</td>
+        <td>Academic title, start time, unlisted privacy, low latency setting.</td>
+      </tr>
+      <tr>
+        <td><code>POST /liveStreams</code></td>
+        <td>~50 units</td>
+        <td>Stream pool provisioning (one-time)</td>
+        <td>Ingest title, reusable stream flag, RTMP cdn specifications.</td>
+      </tr>
+      <tr>
+        <td><code>POST /liveBroadcasts/bind</code></td>
+        <td>~50 units</td>
+        <td>Start Live Class</td>
+        <td>Broadcast ID and Ingest Stream ID.</td>
+      </tr>
+      <tr>
+        <td><code>POST /liveBroadcasts/transition</code></td>
+        <td>~50 units</td>
+        <td>Start Class / End Class</td>
+        <td>Broadcast ID, target status (<code>live</code> or <code>complete</code>).</td>
+      </tr>
+      <tr>
+        <td><code>GET /liveStreams (list)</code></td>
+        <td>1 unit</td>
+        <td>Stream health gate (teacher only)</td>
+        <td>Retrieves <code>streamStatus</code> (active/ready) and health metrics.</td>
+      </tr>
+      <tr>
+        <td><code>GET /liveBroadcasts (list)</code></td>
+        <td>1 unit</td>
+        <td>Stream health gate (teacher only)</td>
+        <td>Retrieves <code>lifeCycleStatus</code> before triggering student push.</td>
+      </tr>
+      <tr>
+        <td><code>GET /liveChat/messages</code></td>
+        <td>5 units</td>
+        <td>Teacher live console (shared cache)</td>
+        <td>Fetches comment text, author display name, author photo URL.</td>
+      </tr>
+      <tr>
+        <td><code>PUT /videos (update)</code></td>
+        <td>~50 units</td>
+        <td>Post-broadcast creation</td>
+        <td>Ensures embeddable: true and categoryId: 27 (Education).</td>
+      </tr>
+      <tr>
+        <td><code>POST /videos?uploadType=resumable</code></td>
+        <td>~1600 units</td>
+        <td>Class recording archive pipeline</td>
+        <td>Uploads completed MP4 recording chunks (16 MiB per chunk).</td>
+      </tr>
+      <tr>
+        <td><code>POST /thumbnails/set</code></td>
+        <td>~50 units</td>
+        <td>Post-upload archive hook</td>
+        <td>Injects customized lesson thumbnail into YouTube video record.</td>
+      </tr>
+      <tr>
+        <td><code>GET /videos (list)</code></td>
+        <td>1 unit</td>
+        <td>Daily video statistics cron</td>
+        <td>Reads video duration (ISO-8601) and view counts.</td>
+      </tr>
+      <tr>
+        <td><code>GET /channels (list?mine=true)</code></td>
+        <td>1 unit</td>
+        <td>OAuth verification / Startup check</td>
+        <td>Confirms authenticated channel ID matches expected UC... string.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 class="subsection-title">4.2 OAuth 2.0 Credentials, Token Storage & Security Architecture</h3>
+  <ul>
+    <li><strong>Zero End-User Authorization</strong>: Students and parents never authorize a Google or YouTube account. Atomic Pathshala does not request Google identity or tokens from students. All YouTube interactions are performed server-to-server under the institution's official channel credentials.</li>
+    <li><strong>Restricted Scope Authorization</strong>:
+      <ul>
+        <li><code>https://www.googleapis.com/auth/youtube</code>: Required solely for creating, binding, and transitioning live broadcasts and streams on the APP channel.</li>
+        <li><code>https://www.googleapis.com/auth/youtube.upload</code>: Required solely for archiving offline class video recordings.</li>
+        <li><code>https://www.googleapis.com/auth/youtube.readonly</code>: Used to look up channel title and verify ownership without write permissions.</li>
+      </ul>
+    </li>
+    <li><strong>Zero Plaintext Storage</strong>: Client secrets and refresh tokens reside exclusively in encrypted server-side environment variables (<code>YOUTUBE_CLIENT_SECRET</code>, <code>YOUTUBE_APP_REFRESH_TOKEN</code>). Database storage is zero for OAuth tokens.</li>
+    <li><strong>Stream Key Cryptography</strong>: Reusable ingest stream keys in the PostgreSQL database are encrypted at rest using AES-256-GCM via <code>src/lib/crypto/secret-box.ts</code>. Stream keys are decrypted only in memory during an active class lease and are scrubbed from logs.</li>
+    <li><strong>Data Retention & Purging Compliance</strong>: Under YouTube API Developer Policies (Section II.E), live chat messages stored from <code>/liveChat/messages</code> are automatically hard-deleted after 30 days via <code>purgeOldYoutubeChat()</code> in <code>src/app/api/cron/youtube-video-stats/route.ts</code>.</li>
+  </ul>
+</div>
+
+<!-- ================= PAGE 6 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 5: YouTube Compliance Gap Analysis</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">5.</span> YouTube Compliance Gap Analysis</h2>
+
+  <p>The table below provides a requirement-by-requirement evaluation of the YouTube Second Notice mandate against the actual Atomic Pathshala production codebase.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 22%;">Compliance Requirement</th>
+        <th style="width: 28%;">What YouTube Requires</th>
+        <th style="width: 25%;">Atomic Pathshala Reality</th>
+        <th style="width: 13%;">Verdict</th>
+        <th style="width: 12%;">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>1. Institutional Use Case</strong></td>
+        <td>Clear educational necessity for utilizing YouTube Live and Data APIs.</td>
+        <td>Core LMS delivering unlisted curriculum lectures and recordings to enrolled students.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Narrate in screencast Scene 1.</td>
+      </tr>
+      <tr>
+        <td><strong>2. Live Streaming Execution</strong></td>
+        <td>Visual proof showing how live streams are initiated on the YouTube channel.</td>
+        <td>Teacher clicks "Start Class"; backend invokes <code>liveBroadcasts.insert</code> and <code>bind</code> on APP channel.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Record Teacher Room & YouTube Studio in Scene 2.</td>
+      </tr>
+      <tr>
+        <td><strong>3. Video Ingest Delivery</strong></td>
+        <td>Proof that video streams actually ingest into YouTube RTMPS endpoints.</td>
+        <td>Built-in desktop FFmpeg encoder / OBS pushes 1080p stream to YouTube ingest.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Show YouTube Studio "Excellent Connection" in Scene 3.</td>
+      </tr>
+      <tr>
+        <td><strong>4. API Client Location Embedding</strong></td>
+        <td>Demonstrate the exact web/mobile app screens where videos are embedded.</td>
+        <td>Students watch live lectures in <code>/live-class/[id]</code> and VODs in <code>/watch/[id]</code>.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Record student portal playing video in Scenes 4 & 5.</td>
+      </tr>
+      <tr>
+        <td><strong>5. Player Chrome & Branding</strong></td>
+        <td>Native player controls, watermark, title, and Watch on YouTube link must be unmasked.</td>
+        <td><code>YouTubeLivePlayer.tsx</code> is compliant. <code>LectureVideoPlayer.tsx</code> contained custom veils.</td>
+        <td><span class="tag tag-red">Action Required</span></td>
+        <td><strong>P0</strong>: Strip veil/masks in <code>LectureVideoPlayer</code> prior to recording.</td>
+      </tr>
+      <tr>
+        <td><strong>6. End-to-End Results</strong></td>
+        <td>Demonstrate end results for both educator and student users.</td>
+        <td>Teacher console health gate synchronizes with student live playback and interactive chat.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Show side-by-side or sequential flow in Scene 6.</td>
+      </tr>
+      <tr>
+        <td><strong>7. Mandatory Policy Disclosures</strong></td>
+        <td>Privacy policy must link to YouTube Terms and Google Privacy Policy; explain data use & revoke.</td>
+        <td><code>src/app/(public)/privacy/page.tsx</code> contains exact disclosures, terms link, and Google revoke link.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Show <code>/privacy</code> page in screencast Scene 6.</td>
+      </tr>
+      <tr>
+        <td><strong>8. Data Retention Rules</strong></td>
+        <td>API data (such as live chat) must not be retained indefinitely.</td>
+        <td>Daily cron deletes stored live chat older than 30 days. Video metadata refreshed daily.</td>
+        <td><span class="tag tag-green">Compliant</span></td>
+        <td>Cite automated purge in official response email.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout-warning">
+    <h4>REMEDIATION SUMMARY: PLAYER CHROME COMPLIANCE</h4>
+    <p>YouTube's Developer Policies (Section III.D) explicitly state: <em>"You and your API Clients must not, and must not encourage, enable, or permit any third party to: ... hide or mask any YouTube player controls... obscuring branding or watermarks."</em></p>
+    <p>In <code>src/components/video-player/LectureVideoPlayer.tsx</code>, line 175 references <code>ytTitleVeil</code> ("keep the top edge veiled until it fades") and lines 1152-1168 apply top/bottom black masks (<code>ytMaskH</code>) and gradient veils. <strong>Removing these elements guarantees 100% adherence to YouTube Required Minimum Functionality.</strong></p>
+  </div>
+</div>
+
+<!-- ================= PAGE 7 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 6: Step-by-Step Screencast Protocol</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">6.</span> Screencast Protocol & Script</h2>
+
+  <p><strong>Total Recording Duration:</strong> 3 minutes 30 seconds &nbsp;|&nbsp; <strong>Resolution:</strong> 1080p (1920×1080) at 30 or 60 fps &nbsp;|&nbsp; <strong>Audio:</strong> English narration.</p>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 1: Platform Overview, Institution Context & Diagnostics</span>
+      <span class="scene-timing">0:00 – 0:35 (35s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Open browser on Atomic Pathshala portal (<code>https://atomicpathshala.com</code>), then navigate to Super Admin Live Diagnostics (<code>https://ap.atomicpathshala.in/team/live-diagnostics</code>).</p>
+    <p><strong>Action:</strong> Scroll through the diagnostics page showing real-time YouTube Data API quota tracking (units used today, remaining quota, and endpoint distribution).</p>
+    <div class="script-dialogue">
+      "Hello YouTube Compliance Team. This screencast demonstrates how Atomic Pathshala uses YouTube API Services. Atomic Pathshala is an online education platform delivering curriculum lectures to enrolled students. We integrate the YouTube Live Streaming API and YouTube Data API v3 exclusively on our institution's verified channel to create unlisted educational broadcasts and embed them within our authenticated learning portal."
+    </div>
+  </div>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 2: Educator Initiates Live Class & API Broadcast Creation</span>
+      <span class="scene-timing">0:35 – 1:20 (45s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Educator Classroom console (<code>/team/live-class/[scheduleId]</code>) side-by-side with YouTube Studio Live Control Room (<code>studio.youtube.com</code>).</p>
+    <p><strong>Action:</strong> Click <strong>"Start Class"</strong>. Show modal with leased stream ingest URL (<code>rtmps://a.rtmps.youtube.com/live2</code>). Switch to YouTube Studio showing the unlisted live broadcast generated with the educational title and Education category (27).</p>
+    <div class="script-dialogue">
+      "When an instructor starts a live class, our server calls liveBroadcasts.insert to create an unlisted broadcast on our channel and liveBroadcasts.bind to attach it to an allocated RTMP ingest slot. The broadcast is set to unlisted to protect enrolled student batches while using YouTube's robust global delivery infrastructure."
+    </div>
+  </div>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 3: Video Ingest & YouTube Studio Live Signal Confirmation</span>
+      <span class="scene-timing">1:20 – 1:55 (35s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Desktop Streamer (or OBS) streaming to YouTube & YouTube Studio Live Control Room.</p>
+    <p><strong>Action:</strong> Start streaming. Show YouTube Studio transition to 'Live' with 'Excellent Connection', showing whiteboard canvas and teacher camera. Show Teacher Console acknowledging stream health active.</p>
+    <div class="script-dialogue">
+      "The educator sends the lecture feed from our desktop encoder to YouTube's secure RTMPS ingest. Our backend verifies stream health via liveStreams.list and liveBroadcasts.list. Once YouTube confirms stream data receipt, our platform marks the class LIVE and immediately notifies students."
+    </div>
+  </div>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 4: API Client Location — Student Live Classroom Embed</span>
+      <span class="scene-timing">1:55 – 2:40 (45s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Student Portal Classroom (<code>https://ap.atomicpathshala.in/live-class/[scheduleId]</code>).</p>
+    <p><strong>Action:</strong> Log in as an enrolled student. Open the active live class. Demonstrate smooth playback in the embedded player (<code>YouTubeLivePlayer</code>). Hover over player controls showing volume, settings, quality, theater mode, and YouTube logo / 'Watch on YouTube' link fully visible and functional.</p>
+    <div class="script-dialogue">
+      "This is our API Client Location: the Atomic Pathshala student portal. Enrolled students watch the lecture using the official YouTube IFrame Player API. The player displays standard YouTube controls, branding, quality selector, and video attribution without any overlay, masking, or alteration, adhering strictly to YouTube Developer Policies."
+    </div>
+  </div>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 5: Class Conclusion & Recorded VOD Lecture Workflow</span>
+      <span class="scene-timing">2:40 – 3:10 (30s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Teacher Console ending class & Student Schedule / Watch Page (<code>/watch/[lectureId]</code>).</p>
+    <p><strong>Action:</strong> Educator clicks 'End Class' (invoking <code>liveBroadcasts.transition</code> to complete). Switch to Student Watch portal where the archived lecture appears and plays back via the embedded YouTube player.</p>
+    <div class="script-dialogue">
+      "When the class concludes, liveBroadcasts.transition marks the broadcast complete. The unlisted recording remains available to enrolled students for revision. Our background processes synchronize video duration and automatically purge stored live chat comments after 30 days."
+    </div>
+  </div>
+
+  <div class="scene-card">
+    <div class="scene-card-header">
+      <span class="scene-title">Scene 6: Policy Disclosures & Terms Compliance</span>
+      <span class="scene-timing">3:10 – 3:30 (20s)</span>
+    </div>
+    <p><strong>Screen Display:</strong> Public Privacy Policy (<code>https://atomicpathshala.com/privacy#youtube</code>).</p>
+    <p><strong>Action:</strong> Scroll to the YouTube API Services section. Highlight links to YouTube Terms of Service, Google Privacy Policy, and Google Security Permissions revoke link.</p>
+    <div class="script-dialogue">
+      "Finally, our public privacy policy clearly discloses our YouTube API usage, binds users to YouTube Terms of Service, links directly to the Google Privacy Policy, and provides Google Security settings links for access revocation. Thank you."
+    </div>
+  </div>
+</div>
+
+<!-- ================= PAGE 8 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 7: Evidence Checklist & Technical Profile</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">7.</span> Evidence Package & Technical Profile</h2>
+
+  <h3 class="subsection-title">7.1 Screenshot Package Specifications (To Attach in Email)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 15%;">Ref #</th>
+        <th style="width: 25%;">Screenshot Title</th>
+        <th style="width: 30%;">Capture Route / Location</th>
+        <th style="width: 30%;">Required Visible Elements</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>IMG-01</strong></td>
+        <td>YouTube Studio Broadcast</td>
+        <td><code>studio.youtube.com</code></td>
+        <td>Active broadcast in YouTube Studio showing Title, Unlisted status, Category (Education), and stream health.</td>
+      </tr>
+      <tr>
+        <td><strong>IMG-02</strong></td>
+        <td>Teacher Ingest Control</td>
+        <td><code>/team/live-class/[id]</code></td>
+        <td>Teacher modal displaying allocated RTMPS Ingest Server URL and Stream Key slot.</td>
+      </tr>
+      <tr>
+        <td><strong>IMG-03</strong></td>
+        <td>Student Live Classroom</td>
+        <td><code>/live-class/[scheduleId]</code></td>
+        <td>Live lecture playing inside the embedded YouTube player with YouTube logo, title, and native controls visible.</td>
+      </tr>
+      <tr>
+        <td><strong>IMG-04</strong></td>
+        <td>Student Recorded VOD</td>
+        <td><code>/watch/[lectureId]</code></td>
+        <td>Archived class lecture playing in student portal via YouTube IFrame player.</td>
+      </tr>
+      <tr>
+        <td><strong>IMG-05</strong></td>
+        <td>Quota Diagnostics Dashboard</td>
+        <td><code>/team/live-diagnostics</code></td>
+        <td>Super admin quota dashboard showing endpoint breakdown and active stream pool metrics.</td>
+      </tr>
+      <tr>
+        <td><strong>IMG-06</strong></td>
+        <td>Terms & Privacy Disclosure</td>
+        <td><code>atomicpathshala.com/privacy#youtube</code></td>
+        <td>Explicit YouTube API Services section with active hyperlinks to YouTube ToS and Google Privacy Policy.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 class="subsection-title">7.2 Verified Technical Configuration Profile</h3>
+  <div class="code-block">
+Project / Application Details:
+• Application Legal Name: Atomic Pathshala (Atomic Pathshala Enterprise)
+• Public Website URL: https://atomicpathshala.com
+• Production API Client Location: https://ap.atomicpathshala.in
+• Authorized Redirect URI: https://ap.atomicpathshala.in/api/team/youtube/oauth/callback
+• YouTube Target Channel ID: [INSERT CHANNEL ID e.g. UCxxxxxxxxxxxxxxxxxxxxxx]
+• Google Cloud Console Project ID: [INSERT GOOGLE CLOUD PROJECT ID]
+
+Authorized OAuth 2.0 Scopes:
+1. https://www.googleapis.com/auth/youtube (Manage YouTube Live Broadcasts & Streams)
+2. https://www.googleapis.com/auth/youtube.upload (Upload unlisted lecture archives)
+3. https://www.googleapis.com/auth/youtube.readonly (Verify channel identity and video stats)
+
+API Endpoints Utilized:
+• liveBroadcasts.insert, liveBroadcasts.bind, liveBroadcasts.transition, liveBroadcasts.list
+• liveStreams.insert, liveStreams.list, liveStreams.delete
+• liveChatMessages.list (with process-level caching and 30-day automated purge)
+• videos.insert (Resumable upload protocol), thumbnails.set, videos.list, videos.update
+• channels.list (part=snippet, mine=true)
+  </div>
+
+  <h3 class="subsection-title">7.3 Supporting Policies & Data Protection Verification</h3>
+  <ul>
+    <li><strong>Terms of Service:</strong> <code>https://atomicpathshala.com/terms#youtube</code> — Discloses that live classes and recorded lectures are delivered through YouTube and binds users to YouTube Terms of Service.</li>
+    <li><strong>Privacy Policy:</strong> <code>https://atomicpathshala.com/privacy#youtube</code> — Cites YouTube API Services, links to Google Privacy Policy, specifies 30-day retention of live chat comments, and links to Google Security Permissions for revoking access.</li>
+    <li><strong>Account Deletion:</strong> <code>https://atomicpathshala.com/delete-account</code> — Provides self-service user deletion compliance.</li>
+  </ul>
+</div>
+
+<!-- ================= PAGE 9 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 8: Official Response Email Drafts</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">8.</span> Official Response Email Drafts</h2>
+
+  <h3 class="subsection-title">8.1 Version A: Comprehensive Official Response (Recommended)</h3>
+  <div class="email-box">
+Subject: Re: Second Notice: YouTube API Services Compliance Review — Atomic Pathshala [Case / Ref ID]
+
+Dear YouTube API Services Compliance Team,
+
+Thank you for your second notice regarding the YouTube API Services compliance review for our application, Atomic Pathshala.
+
+In accordance with your request, we are pleased to submit our complete compliance materials, including an end-to-end screencast walkthrough, detailed workflow explanations, and supporting evidence demonstrating how we perform live streaming on our institutional YouTube channel and embed these videos within our API client location.
+
+--------------------------------------------------------------------------------
+1. COMPLIANCE SCREENCAST WALKTHROUGH
+--------------------------------------------------------------------------------
+We have recorded a step-by-step screencast demonstrating the full end-to-end integration:
+
+• Screencast Link: [INSERT UNLISTED YOUTUBE VIDEO URL OR GOOGLE DRIVE LINK]
+• Video Duration: 3 minutes 30 seconds (1080p HD, English Narration)
+
+The screencast demonstrates:
+1. Platform Overview & Diagnostics: Showing the educational platform context and YouTube Data API quota management.
+2. Live Stream & Broadcast Creation: An educator initiating a class, triggering backend calls to liveBroadcasts.insert and liveBroadcasts.bind to establish an unlisted educational broadcast on our verified YouTube channel.
+3. Video Ingestion: Video streamed from our desktop encoder to YouTube's secure RTMPS ingest, confirmed live inside YouTube Studio Live Control Room with 'Excellent Connection'.
+4. API Client Location Embedding: Enrolled students viewing the live lecture inside our authenticated student portal (https://ap.atomicpathshala.in/live-class/[id]) using the official YouTube IFrame Player API. All standard player controls, branding, and video attribution are fully visible and unaltered.
+5. Class Completion & VOD: The educator ending the class (liveBroadcasts.transition to complete) and the unlisted recording playing in the student lecture archive.
+6. Policy Compliance: Public Terms and Privacy Policy disclosures linking to YouTube Terms and Google Privacy Policy.
+
+--------------------------------------------------------------------------------
+2. ARCHITECTURAL SUMMARY & USE CASE
+--------------------------------------------------------------------------------
+• Purpose: Atomic Pathshala is an online educational operating system providing structured curriculum instruction for competitive examinations. YouTube API Services are used exclusively on our own official institution channel to deliver live lectures and archive past classes.
+• Channel Isolation: We operate strict channel isolation. Automated live broadcast creation is restricted to our dedicated institution channel; our public channel is strictly read-only.
+• Zero End-User Google Login: Students and parents never authenticate with Google or YouTube accounts. All API interactions occur server-to-server using institutional channel credentials.
+• Data Handling & Purging: We adhere strictly to Section II.E of the Developer Policies. YouTube live chat messages ingested for classroom interaction are automatically and permanently purged from our systems after 30 days.
+
+--------------------------------------------------------------------------------
+3. TECHNICAL REGISTRATION DETAILS
+--------------------------------------------------------------------------------
+• Application Legal Name: Atomic Pathshala
+• Primary Public Website: https://atomicpathshala.com
+• Production API Client Location: https://ap.atomicpathshala.in
+• Official YouTube Channel: [INSERT CHANNEL URL: https://www.youtube.com/channel/UC...]
+• Google Cloud Project ID: [INSERT PROJECT ID]
+• Terms of Service: https://atomicpathshala.com/terms
+• Privacy Policy: https://atomicpathshala.com/privacy
+
+--------------------------------------------------------------------------------
+4. ATTACHED SUPPORTING EVIDENCE
+--------------------------------------------------------------------------------
+Attached to this reply are 6 verification screenshots:
+• IMG-01: YouTube Studio showing active unlisted live broadcast creation.
+• IMG-02: Educator studio console showing RTMPS stream configuration.
+• IMG-03: Student portal showing embedded live lecture player with full YouTube chrome.
+• IMG-04: Student portal showing recorded VOD lecture playback.
+• IMG-05: Super Admin live quota monitoring dashboard.
+• IMG-06: Privacy policy section citing YouTube Terms and Google Privacy Policy.
+
+We trust this completely addresses the requirements outlined in your notice. Please let us know if any further information is needed to complete our compliance verification.
+
+Sincerely,
+
+[Your Name / Title]
+Technical Compliance Lead, Atomic Pathshala
+[Contact Email] | [Contact Phone]
+  </div>
+</div>
+
+<!-- ================= PAGE 10 ================= -->
+<div class="page">
+  <div class="header-nav">
+    <span>Atomic Pathshala Enterprise — Compliance Review</span>
+    <span>Section 9: Action Plan & Remediation Roadmap</span>
+  </div>
+
+  <h2 class="section-title"><span class="sec-num">9.</span> Priority Action Plan & Remediation</h2>
+
+  <p>To ensure full compliance before the 7-business-day deadline, execute the following prioritised action plan:</p>
+
+  <div class="callout callout-critical">
+    <h4>P0 — MANDATORY ACTIONS (MUST COMPLETE BEFORE SCREENCAST & RESPONSE)</h4>
+    <ol style="margin: 6px 0 0 0; padding-left: 18px;">
+      <li><strong>Remove Player Masking Overlays in <code>LectureVideoPlayer.tsx</code></strong>:
+        <br>Inspect <code>src/components/video-player/LectureVideoPlayer.tsx</code> at lines 175-176 and 1147-1168.
+        <br>Remove the <code>ytTitleVeil</code> state and the elements rendering <code>ytMaskH</code> black bars and gradient overlays that veil the YouTube title bar or player controls.
+        <br><em>Policy Justification: YouTube Developer Policy Section III.D prohibits any overlay that hides or modifies YouTube branding or player controls.</em>
+      </li>
+      <li><strong>Record the 6-Scene Screencast</strong>:
+        <br>Follow the Scene-by-Scene script in Section 6. Record in 1080p with clean audio narration.
+        <br>Upload to YouTube as an <strong>Unlisted Video</strong> or store on Google Drive with public view access.
+      </li>
+      <li><strong>Capture the 6 Verification Screenshots</strong>:
+        <br>Capture IMG-01 through IMG-06 as detailed in Section 7.1.
+      </li>
+      <li><strong>Populate Email Placeholders</strong>:
+        <br>Fill in YouTube Channel URL (<code>UC...</code>), Google Cloud Project ID, and Screencast URL in Email Draft Version A.
+      </li>
+    </ol>
+  </div>
+
+  <div class="callout callout-warning">
+    <h4>P1 — PRE-SUBMISSION SYSTEM VERIFICATION</h4>
+    <ol style="margin: 6px 0 0 0; padding-left: 18px;">
+      <li><strong>Verify Channel Identity via Diagnostic Route</strong>:
+        <br>Execute <code>GET /api/team/youtube/oauth/verify</code> to confirm <code>identityMatches: true</code> for the APP channel.
+      </li>
+      <li><strong>Verify Daily Quota Cushion</strong>:
+        <br>Confirm on <code>/team/live-diagnostics</code> that at least 1,500 quota units remain before initiating the demonstration live stream to avoid mid-recording quota errors.
+      </li>
+      <li><strong>Confirm Public Privacy & Terms URLs</strong>:
+        <br>Verify that <code>https://atomicpathshala.com/privacy</code> and <code>https://atomicpathshala.com/terms</code> load without authentication and display the YouTube terms links.
+      </li>
+    </ol>
+  </div>
+
+  <div class="callout callout-info">
+    <h4>P2 — POST-SUBMISSION MONITORING & CONTINGENCY</h4>
+    <ol style="margin: 6px 0 0 0; padding-left: 18px;">
+      <li><strong>Monitor Review Response</strong>:
+        <br>YouTube typically responds within 3–5 business days following screencast review.
+      </li>
+      <li><strong>Preserve Screencast Assets</strong>:
+        <br>Retain the original high-resolution MP4 recording file, project assets, and raw screenshots in archive storage.
+      </li>
+    </ol>
+  </div>
+
+  <div style="margin-top: 30px; border-top: 1.5px solid #0f172a; padding-top: 10px; display: flex; justify-content: space-between; font-size: 8pt; color: #475569;">
+    <div><strong>Atomic Pathshala Enterprise</strong> — YouTube API Services Compliance Dossier</div>
+    <div>Report Generated: November 24, 2026</div>
+    <div>Confidential & Privileged Compliance Document</div>
+  </div>
+</div>
+
+</body>
+</html>

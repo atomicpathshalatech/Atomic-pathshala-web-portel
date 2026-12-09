@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { NotInApp } from "@/components/common/NotInApp";
 
 export const metadata: Metadata = {
   title: "Course Pricing & Fee Structure — Atomic Pathshala",
@@ -42,6 +43,7 @@ export default async function PricingPage() {
           </p>
         </div>
 
+        <NotInApp>
         {/* Batches Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {batches.map((b) => {
@@ -119,6 +121,7 @@ export default async function PricingPage() {
             Explore Subscription Plans
           </Link>
         </div>
+        </NotInApp>
 
         <div className="text-center pt-2">
           <Link href="/" className="text-xs text-primary font-bold hover:underline">

@@ -108,17 +108,28 @@ function buildVerifiedQuestionWhere(
   }
 
   const lang = opts.lang?.trim().toUpperCase();
-  if (lang === "HINDI") {
+  if (lang === "HINDI" || lang === "HI") {
     andClauses.push({
       translations: {
         some: {
-          OR: [{ language: "HINDI" }, { statement: { contains: "क", mode: "insensitive" } }],
+          OR: [
+            { language: { equals: "HINDI", mode: "insensitive" } },
+            { language: { equals: "HI", mode: "insensitive" } },
+            { statement: { contains: "क", mode: "insensitive" } },
+          ],
         },
       },
     });
-  } else if (lang === "ENGLISH") {
+  } else if (lang === "ENGLISH" || lang === "EN") {
     andClauses.push({
-      translations: { some: { language: "ENGLISH" } },
+      translations: {
+        some: {
+          OR: [
+            { language: { equals: "ENGLISH", mode: "insensitive" } },
+            { language: { equals: "EN", mode: "insensitive" } },
+          ],
+        },
+      },
     });
   }
 

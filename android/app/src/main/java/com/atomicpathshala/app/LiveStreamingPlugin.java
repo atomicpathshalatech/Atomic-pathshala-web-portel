@@ -1,11 +1,14 @@
 package com.atomicpathshala.app;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -21,6 +24,13 @@ public class LiveStreamingPlugin extends Plugin {
     public void startLiveService(PluginCall call) {
         try {
             Context context = getContext();
+            boolean hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            boolean hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+            if (!hasMic && !hasCam) {
+                call.reject("Camera or microphone permission is required before starting the live streaming service.");
+                return;
+            }
+
             String title = call.getString("title", "Atomic Pathshala Live Class");
             String status = call.getString("status", "Live streaming active");
 

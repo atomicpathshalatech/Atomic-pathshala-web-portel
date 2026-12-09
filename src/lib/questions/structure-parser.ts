@@ -294,7 +294,7 @@ export function stripEmbeddedOptions(
         }
       }
 
-      if (extracted.A && extracted.B && extracted.C && extracted.D) {
+      if (extracted.A && extracted.B && extracted.C && extracted.D && stemCandidate) {
         return {
           cleanStem: stemCandidate,
           extractedOptions: extracted as OptionMap,
@@ -328,7 +328,7 @@ export function stripEmbeddedOptions(
       }
     }
 
-    if (extracted.A && extracted.B && extracted.C && extracted.D) {
+    if (extracted.A && extracted.B && extracted.C && extracted.D && stemPart) {
       return {
         cleanStem: stemPart,
         extractedOptions: extracted as OptionMap,
@@ -360,16 +360,18 @@ export function stripEmbeddedOptions(
     const keys = optLines.map((o) => o.key).join("");
     if (keys === "ABCD") {
       const stem = lines.slice(0, optLines[0]!.index).join("\n").trim();
-      return {
-        cleanStem: stem,
-        extractedOptions: {
-          A: optLines[0]!.text,
-          B: optLines[1]!.text,
-          C: optLines[2]!.text,
-          D: optLines[3]!.text,
-        },
-        hasRemovedEmbeddedOptions: true,
-      };
+      if (stem) {
+        return {
+          cleanStem: stem,
+          extractedOptions: {
+            A: optLines[0]!.text,
+            B: optLines[1]!.text,
+            C: optLines[2]!.text,
+            D: optLines[3]!.text,
+          },
+          hasRemovedEmbeddedOptions: true,
+        };
+      }
     }
   }
 

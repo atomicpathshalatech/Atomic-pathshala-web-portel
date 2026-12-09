@@ -19,16 +19,12 @@ interface CompareResult {
 
 const PROVIDERS = [
   { id: "GEMINI", label: "Google Gemini" },
-  { id: "OPENAI", label: "OpenAI / ChatGPT" },
-  { id: "XAI_GROK", label: "xAI Grok" },
-  { id: "GROQ", label: "Groq" },
-  { id: "ANTHROPIC", label: "Anthropic Claude" },
 ];
 
 export default function MultiAiComparePage() {
   const [taskType, setTaskType] = useState("SCRIPT_WRITING");
   const [prompt, setPrompt] = useState("");
-  const [selectedProviders, setSelectedProviders] = useState<string[]>(["GEMINI", "OPENAI", "XAI_GROK"]);
+  const [selectedProviders, setSelectedProviders] = useState<string[]>(["GEMINI"]);
   const [evaluateWinner, setEvaluateWinner] = useState(false);
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<CompareResult[]>([]);

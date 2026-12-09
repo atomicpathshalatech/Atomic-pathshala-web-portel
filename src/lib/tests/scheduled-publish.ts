@@ -184,10 +184,12 @@ export async function publishDueTests(options?: {
   testIds?: string[];
   chapterId?: string;
   batchScheduleId?: string;
+  now?: Date;
 }): Promise<number> {
-  const now = new Date();
+  const now = options?.now ?? new Date();
   const where: any = {
     status: "DRAFT",
+    archived: false,
     openTime: { lte: now },
   };
 
@@ -197,8 +199,6 @@ export async function publishDueTests(options?: {
     where.chapterId = options.chapterId;
   } else if (options?.batchScheduleId) {
     where.batchScheduleId = options.batchScheduleId;
-  } else {
-    return 0;
   }
 
   const due = await prisma.test.findMany({

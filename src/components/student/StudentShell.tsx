@@ -179,6 +179,7 @@ function AccountMenu({
             <span className="material-symbols-outlined text-lg text-cyan-500">insights</span>
             NEET 2026 Rank Predictor
           </Link>
+          {!useIsNativeApp() && (
           <button
             type="button"
             onClick={() => {
@@ -190,6 +191,7 @@ function AccountMenu({
             <span className="material-symbols-outlined text-lg text-sky-600">install_mobile</span>
             Download App
           </button>
+          )}
           <Link
             href="/"
             onClick={() => setOpen(false)}
@@ -478,6 +480,7 @@ export function StudentShell({
                     <span className="material-symbols-outlined text-[18px] text-white/70">settings</span>
                     <span>Settings</span>
                   </Link>
+                  {!nativeApp && (
                   <button
                     type="button"
                     onClick={() => {
@@ -489,6 +492,7 @@ export function StudentShell({
                     <span className="material-symbols-outlined text-[18px] text-white/70">install_mobile</span>
                     <span>Install App (iPhone / Android / PC)</span>
                   </button>
+                  )}
                 </div>
               </div>
             </div>

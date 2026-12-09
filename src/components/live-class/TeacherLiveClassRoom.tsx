@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useBackNavigation } from "@/lib/navigation/useBackNavigation";
+import { useBackNavigation, useBlockBrowserBack } from "@/lib/navigation/useBackNavigation";
 import { registerBackGuard } from "@/lib/navigation/back-guards";
 import {
   CanvasEngine,
@@ -852,7 +852,18 @@ export function TeacherLiveClassRoom({
   const { goBack } = useBackNavigation({ fallbackHref: "/team/my-schedule" });
   const [confirmingLeave, setConfirmingLeave] = useState(false);
 
-  const handleLeaveClass = useCallback(() => {
+  useBlockBrowserBack(wbSession?.livePhase === "LIVE", () => {
+    setConfirmingLeave(true);
+  });
+
+  const handleLeaveClass = useCallback(async () => {
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    try {
+      await flushAutosaveRef.current?.();
+    } catch {}
     setConfirmingLeave(false);
     goBack();
   }, [goBack]);
@@ -2913,9 +2924,9 @@ export function TeacherLiveClassRoom({
 
         let targetPageId: string;
         let targetPageNumber: number;
-        if (i === 1 && reuseCurrentPage) {
-          targetPageId = currentPage!.id;
-          targetPageNumber = currentPage!.pageNumber;
+        if (i === 1 && reuseCurrentPage && currentPg) {
+          targetPageId = currentPg.id;
+          targetPageNumber = currentPg.pageNumber;
         } else {
           const data = await postJson(`/api/whiteboard/sessions/${sessionId}/pages`);
           const newPage = data.page as WhiteboardPage;
@@ -3196,8 +3207,11 @@ export function TeacherLiveClassRoom({
       });
       setStreamKeyInput("");
       if (data.whiteboardSession) {
+        const resolvedPhase =
+          data.whiteboardSession.livePhase ||
+          (data.youtubeConnecting ? "WAITING_FOR_STREAM" : "LIVE");
         setWbSession((prev) =>
-          prev ? { ...prev, ...data.whiteboardSession, livePhase: "LIVE" } : data.whiteboardSession
+          prev ? { ...prev, ...data.whiteboardSession, livePhase: resolvedPhase } : data.whiteboardSession
         );
       }
       if (data.recordingWarning) setRecordingWarning(data.recordingWarning);
@@ -3293,7 +3307,16 @@ export function TeacherLiveClassRoom({
   // No start window and no fixed duration: the class starts whenever the
   // teacher presses Start and runs until they press End.
   const secondsUntilStart = scheduledStartMs > 0 ? Math.floor((scheduledStartMs - currentTimeMs) / 1000) : 0;
-  const canStartClass = wbSession?.livePhase !== "LIVE";
+  const typedYoutubeTrimmed = youtubeInputUrl.trim();
+  const hasInvalidTypedYoutube = Boolean(typedYoutubeTrimmed && !extractYouTubeVideoId(typedYoutubeTrimmed));
+  const resolvedStartYoutubeId =
+    (typedYoutubeTrimmed ? extractYouTubeVideoId(typedYoutubeTrimmed) : null) ||
+    (classMode !== "APP_ONLY" && scheduledYoutubeUrl ? extractYouTubeVideoId(scheduledYoutubeUrl) : null) ||
+    wbSession?.youtubeVideoId ||
+    extractYouTubeVideoId(manualObsYtLink);
+  const hasRequiredPlaybackUrl =
+    classMode === "APP_AND_YOUTUBE" ? Boolean(resolvedStartYoutubeId) : !hasInvalidTypedYoutube;
+  const canStartClass = wbSession?.livePhase !== "LIVE" && !hasInvalidTypedYoutube && hasRequiredPlaybackUrl;
 
   // Live mode timing
   const elapsedSeconds = actualStartedAtMs ? Math.max(0, Math.floor((currentTimeMs - actualStartedAtMs) / 1000)) : 0;

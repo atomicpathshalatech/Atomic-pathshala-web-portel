@@ -2,10 +2,10 @@
 
 import React, { useState } from "react";
 import { MathText } from "@/components/ai-chat/MathText";
-import { SolutionSpeechPlayer } from "@/components/solutions/SolutionSpeechPlayer";
 import {
   StandardSolution,
   parseStandardSolution,
+  toCompactSolution,
 } from "@/lib/solutions/standard-solution";
 
 export interface StandardSolutionViewProps {
@@ -17,9 +17,9 @@ export interface StandardSolutionViewProps {
   activeLanguage?: "ENGLISH" | "HINDI";
   /** Correct option key: "A" | "B" | "C" | "D" */
   correctOptionKey?: string;
-  /** Options dictionary to display option text in Correct/Final Answer */
+  /** Options dictionary to display option text in Correct Answer */
   options?: Record<string, string>;
-  /** Subject for subject-specific badge styling (Physics, Chemistry, Biology, Mathematics) */
+  /** Subject for context */
   subject?: string;
   /** Optional diagram or chemical structure URL */
   imageUrl?: string | null;
@@ -47,7 +47,7 @@ export function StandardSolutionView({
   // Resolve target solution based on selected language
   const targetRaw = isHindi ? (solutionHi || solution) : (solution || solutionHi);
 
-  // Parse into structured StandardSolution
+  // Parse into structured StandardSolution, then normalize to compact view
   const parsedSol: StandardSolution =
     typeof targetRaw === "object" && targetRaw !== null && "stepByStep" in targetRaw
       ? (targetRaw as StandardSolution)
@@ -55,140 +55,91 @@ export function StandardSolutionView({
           correctOptionKey,
           options,
           subject,
-          lang,
+          lang: isHindi ? "HI" : "EN",
           imageUrl,
         });
 
-  const optKey = (parsedSol.correctOptionKey || correctOptionKey || "").trim().toUpperCase();
+  const compact = toCompactSolution(parsedSol, {
+    correctOptionKey,
+    options,
+    lang: isHindi ? "HI" : "EN",
+  });
+
+  const optKey = compact.correctOptionKey;
+  const resolvedImage = compact.imageUrl || imageUrl;
 
   return (
-    <div className={`space-y-4 font-sans ${className}`}>
-      {/* Header bar: Language Switcher (optional) & Subject Badge */}
+    <div
+      className={`pyq-solution-box rounded-xl border border-emerald-200/90 dark:border-emerald-800/70 bg-emerald-50/35 dark:bg-slate-900/70 p-3.5 sm:p-4 text-slate-800 dark:text-slate-200 font-sans space-y-2 print:break-inside-avoid print:rounded-lg print:border-slate-300 print:bg-white print:p-2.5 print:text-black print:shadow-none ${className}`}
+    >
+      {/* Optional Bilingual Toggle (hidden when printing) */}
       {showLanguageToggle && solutionHi && (
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
+        <div className="flex items-center justify-end pb-1.5 border-b border-emerald-200/60 dark:border-slate-800 print:hidden">
+          <div className="inline-flex items-center gap-1 bg-white/80 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/80 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setLang("ENGLISH")}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
                 lang === "ENGLISH"
-                  ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs"
+                  ? "bg-blue-600 text-white shadow-2xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              English Solution
+              English
             </button>
             <button
               type="button"
               onClick={() => setLang("HINDI")}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${
                 lang === "HINDI"
-                  ? "bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs"
+                  ? "bg-emerald-600 text-white shadow-2xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              हिंदी हल (Hindi)
+              हिन्दी
             </button>
           </div>
-          {subject && (
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              {subject}
-            </span>
-          )}
         </div>
       )}
 
-      {/* SECTION 1: CORRECT ANSWER */}
-      <div className="rounded-2xl border border-emerald-300/80 dark:border-emerald-800/80 bg-gradient-to-r from-emerald-50 via-teal-50/40 to-emerald-50/20 dark:from-emerald-950/40 dark:via-teal-950/20 dark:to-emerald-950/10 p-3.5 sm:p-4 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-mono font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
-            {optKey || "✓"}
+      {/* 1. Correct Answer */}
+      <div className="text-xs sm:text-sm leading-snug text-slate-900 dark:text-emerald-100 print:text-black">
+        <span className="font-bold text-emerald-800 dark:text-emerald-300 print:text-black">
+          {isHindi ? "सही उत्तर:" : "Correct Answer:"}{" "}
+        </span>
+        <span className="font-semibold">
+          {optKey ? `(${optKey}) ` : ""}
+          {compact.answerText ? <MathText text={compact.answerText} /> : null}
+        </span>
+      </div>
+
+      {/* Optional Diagram / Chemical Structure */}
+      {resolvedImage && (
+        <div className="my-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 max-w-sm print:max-w-[220px] print:border-slate-300">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={resolvedImage}
+            alt={isHindi ? "प्रयुक्त चित्र / संरचना" : "Solution diagram"}
+            className="w-full max-h-48 print:max-h-36 object-contain rounded"
+            loading="lazy"
+          />
+        </div>
+      )}
+
+      {/* 2. Explanation */}
+      {compact.explanation && (
+        <div className="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-200 print:text-black print:leading-snug">
+          <span className="font-bold text-slate-900 dark:text-slate-100 print:text-black">
+            {isHindi ? "व्याख्या:" : "Explanation:"}{" "}
           </span>
-          <div className="flex-1">
-            <div className="text-[10px] uppercase font-black tracking-wider text-emerald-700 dark:text-emerald-400">
-              {isHindi ? "1. सही उत्तर" : "1. Correct Answer"}
-            </div>
-            <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-emerald-100 flex items-center gap-1.5 flex-wrap">
-              <span>{isHindi ? "सही उत्तर:" : "Correct Answer:"}</span>
-              <span className="text-emerald-700 dark:text-emerald-300 underline decoration-emerald-400 underline-offset-2">
-                <MathText text={parsedSol.correctAnswer || (optKey ? (isHindi ? `विकल्प ${optKey}` : `Option ${optKey}`) : "Option A")} />
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 2: CONCEPT USED */}
-      {parsedSol.conceptUsed && (
-        <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 shadow-2xs space-y-2">
-          <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs tracking-wider uppercase">
-            <span className="material-symbols-outlined text-base">lightbulb</span>
-            <h4>{isHindi ? "2. प्रयुक्त अवधारणा (Concept Used)" : "2. Concept Used"}</h4>
-          </div>
-          <div className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-medium pl-6">
-            <MathText text={parsedSol.conceptUsed} />
-          </div>
+          <MathText text={compact.explanation} />
         </div>
       )}
 
-      {/* SECTION 3: STEP-BY-STEP SOLUTION */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200 font-extrabold text-xs tracking-wider uppercase">
-            <span className="material-symbols-outlined text-base text-blue-600 dark:text-blue-400">
-              format_list_numbered
-            </span>
-            <h4>{isHindi ? "3. चरण-दर-चरण हल (Step-by-Step Solution)" : "3. Step-by-Step Solution"}</h4>
-          </div>
-          <div className="flex items-center gap-2">
-            <SolutionSpeechPlayer
-              text={[parsedSol.conceptUsed, parsedSol.stepByStep].filter(Boolean).join(". ")}
-              language={lang}
-            />
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-              Verified Derivation
-            </span>
-          </div>
-        </div>
-
-        {/* Embedded Diagram / Chemical Structure if available */}
-        {(parsedSol.imageUrl || imageUrl) && (
-          <div className="my-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 max-w-md mx-auto">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={parsedSol.imageUrl || imageUrl!}
-              alt="Solution Reaction / Diagram"
-              className="w-full max-h-60 object-contain rounded-lg"
-              loading="lazy"
-            />
-            <p className="text-[10px] text-center text-slate-400 mt-1">
-              {isHindi ? "प्रयुक्त चित्र / संरचना" : "Reference Visual / Reaction Scheme"}
-            </p>
-          </div>
-        )}
-
-        {/* Body Text */}
-        <div className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-normal space-y-3">
-          <MathText text={parsedSol.stepByStep || (isHindi ? "विस्तृत हल उपलब्ध नहीं है।" : "Detailed steps not provided.")} />
-        </div>
-      </div>
-
-      {/* SECTION 4: FINAL ANSWER */}
-      {parsedSol.finalAnswer && (
-        <div className="rounded-2xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 p-3.5 sm:p-4 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-blue-600 dark:text-blue-400 text-2xl shrink-0">
-              check_circle
-            </span>
-            <div className="flex-1">
-              <div className="text-[10px] uppercase font-black tracking-wider text-blue-700 dark:text-blue-400">
-                {isHindi ? "4. अंतिम उत्तर" : "4. Final Answer"}
-              </div>
-              <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-blue-100">
-                <MathText text={parsedSol.finalAnswer} />
-              </div>
-            </div>
-          </div>
+      {/* 3. Optional NCERT Reference (never fabricated) */}
+      {compact.reference && (
+        <div className="pt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 print:text-slate-700">
+          <span className="font-semibold">NCERT:</span> {compact.reference}
         </div>
       )}
     </div>

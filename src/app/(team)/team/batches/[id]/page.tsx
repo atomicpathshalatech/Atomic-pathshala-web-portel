@@ -81,13 +81,32 @@ export default async function BatchDetailPage({ params }: { params: { id: string
    * A batch reaches its chapters only through its schedules, so the chapter
    * ids are derived first and then reused for both lookups.
    */
+  // Test series & chapters directly assigned to this batch
+  const [importedSeries, assignedBatchChapters] = await Promise.all([
+    prisma.batchTestSeries.findMany({ where: { batchId: batch.id }, select: { testSeriesId: true } }),
+    prisma.batchChapter.findMany({
+      where: { batchId: batch.id, chapter: { isDeleted: false, deletedAt: null } },
+      select: {
+        chapter: {
+          select: {
+            id: true,
+            chapterId: true,
+            title: true,
+            status: true,
+            subject: { select: { title: true } },
+            _count: { select: { lectures: true, dpps: true, tests: true } },
+          },
+        },
+      },
+    }),
+  ]);
   const scheduleIds = batch.schedules.map((s) => s.id);
   const importedChapterIds = Array.from(
-    new Set(batch.schedules.map((s) => s.chapterId).filter((id): id is string => Boolean(id)))
+    new Set([
+      ...batch.schedules.map((s) => s.chapterId).filter((id): id is string => Boolean(id)),
+      ...assignedBatchChapters.map((bc) => bc.chapter.id),
+    ])
   );
-
-  // Test series imported into this batch — their tests belong in All PDFs too.
-  const importedSeries = await prisma.batchTestSeries.findMany({ where: { batchId: batch.id }, select: { testSeriesId: true } });
   const seriesIds = importedSeries.map((s) => s.testSeriesId);
   const isSuperAdmin = await isSuperAdminUser(session.user.id);
 
@@ -306,6 +325,16 @@ export default async function BatchDetailPage({ params }: { params: { id: string
       }))}
       allTeachers={allTeachers}
       allStudents={allStudents}
+      assignedChapters={assignedBatchChapters.map((bc) => ({
+        id: bc.chapter.id,
+        chapterId: bc.chapter.chapterId,
+        title: bc.chapter.title,
+        status: bc.chapter.status,
+        subjectTitle: bc.chapter.subject?.title ?? null,
+        lectureCount: bc.chapter._count.lectures,
+        dppCount: bc.chapter._count.dpps,
+        testCount: bc.chapter._count.tests,
+      }))}
       canUpdate={canUpdate}
       canManageEnrollment={canManageEnrollment}
       canManageSchedule={canManageSchedule}

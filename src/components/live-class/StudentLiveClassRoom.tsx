@@ -3,7 +3,7 @@
 import { useDeviceOrientationClass } from "@/lib/ui/use-device-orientation";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useBackNavigation } from "@/lib/navigation/useBackNavigation";
+import { useBackNavigation, useBlockBrowserBack } from "@/lib/navigation/useBackNavigation";
 import { registerBackGuard } from "@/lib/navigation/back-guards";
 import { getPusherClient } from "@/lib/realtime/pusher-client";
 import { sessionChannel, WB_EVENTS } from "@/lib/realtime/events";
@@ -1506,6 +1506,10 @@ export function StudentLiveClassRoom({
   // Navigation & Exit Handling (Universal Back / Leave Class)
   const { goBack } = useBackNavigation({ fallbackHref: "/schedule" });
   const [confirmingLeave, setConfirmingLeave] = useState(false);
+
+  useBlockBrowserBack(wbSession?.livePhase === "LIVE", () => {
+    setConfirmingLeave(true);
+  });
 
   const handleLeaveClass = useCallback(() => {
     setConfirmingLeave(false);

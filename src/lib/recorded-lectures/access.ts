@@ -78,20 +78,33 @@ export async function studentRecordedAccess(studentId: string, lectureId: string
   const media = lecture.recordedMedia;
   if (lecture.status !== "PUBLISHED" || media.uploadStatus !== "READY" || media.archivedAt) return { ok: false, reason: "NOT_PUBLISHED" };
 
-  // Any batch the student is active in: being ticked for this chapter in that
-  // batch is the grant (the tick list only offers batches that have the
-  // chapter), whichever batch the video was uploaded under.
+  // Any batch the student is active in: if RecordedChapterViewer has rows for
+  // (batchId, chapterId), only chosen students can watch; if no rows exist for
+  // that (batchId, chapterId), it is open to all actively enrolled students.
   const enrollments = await prisma.batchEnrollment.findMany({
     where: { studentId, status: "ACTIVE" },
     select: { batchId: true },
     orderBy: { enrolledAt: "desc" },
   });
   if (!enrollments.length) return { ok: false, reason: "NOT_ENROLLED" };
-  // Only students chosen for this chapter in their batch.
-  const allowed = await allowedChapters(studentId, enrollments.map((e) => e.batchId));
+  const batchIds = enrollments.map((e) => e.batchId);
+  const [allowed, restrictedRows] = await Promise.all([
+    allowedChapters(studentId, batchIds),
+    prisma.recordedChapterViewer
+      .findMany({
+        where: { batchId: { in: batchIds }, chapterId: lecture.chapterId },
+        select: { batchId: true },
+        distinct: ["batchId"],
+      })
+      .catch(() => [] as Array<{ batchId: string }>),
+  ]);
+  const restrictedBatches = new Set(restrictedRows.map((r) => r.batchId));
+  const canWatchInBatch = (batchId: string) =>
+    !restrictedBatches.has(batchId) || isAllowed(allowed, batchId, lecture.chapterId);
+
   const enrollment =
-    enrollments.find((e) => e.batchId === media.batchId && isAllowed(allowed, e.batchId, lecture.chapterId)) ??
-    enrollments.find((e) => isAllowed(allowed, e.batchId, lecture.chapterId));
+    enrollments.find((e) => e.batchId === media.batchId && canWatchInBatch(e.batchId)) ??
+    enrollments.find((e) => canWatchInBatch(e.batchId));
   if (!enrollment) return { ok: false, reason: "NOT_SELECTED" };
   return { ok: true, batchId: enrollment.batchId, premiere: await premiereForBatch(lectureId, enrollment.batchId) };
 }

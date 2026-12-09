@@ -25,42 +25,6 @@ export async function reviewQuestionWithClaude(
   const modelName = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
 
   if (!client) {
-    if (process.env.SIMULATE_MISSING_AI_PROVIDERS === "true") {
-      const stored = (snapshot.storedAnswer || [])[0] || "A";
-      return {
-        provider: "claude",
-        model: `${modelName}-simulated`,
-        solvedAnswer: stored,
-        answerMatches: true,
-        isScientificallyCorrect: true,
-        isMathematicallyCorrect: true,
-        scientificErrors: [],
-        mathematicalErrors: [],
-        solutionCorrections: null,
-        suggestedQuestion: null,
-        suggestedOptions: null,
-        suggestedAnswer: null,
-        topicCorrections: null,
-        ncertAlignment: {
-          supported: true,
-          status: "DIRECT",
-          explanation: "Simulated NCERT check passed",
-        },
-        ambiguityDetected: false,
-        multipleCorrectOptionsDetected: false,
-        decision: "APPROVE",
-        rejectionReasons: [],
-        confidenceScore: 0.94,
-        tokenUsage: {
-          inputTokens: 800,
-          outputTokens: 400,
-          durationMs: Date.now() - startTime,
-          estimatedCostUsd: 0.008,
-        },
-        rawOutput: "Simulated L3 Claude review (No ANTHROPIC_API_KEY configured)",
-      };
-    }
-
     return {
       provider: "claude",
       model: modelName,

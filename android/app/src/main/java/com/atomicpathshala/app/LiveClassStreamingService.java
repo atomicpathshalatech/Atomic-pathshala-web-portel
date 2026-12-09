@@ -1,5 +1,6 @@
 package com.atomicpathshala.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -14,6 +16,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 /**
  * Foreground Service for Atomic Pathshala Live Teaching Session.
@@ -82,13 +85,27 @@ public class LiveClassStreamingService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             int serviceType = 0;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                serviceType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
-                serviceType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    serviceType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                }
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    serviceType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+                }
             }
-            if (Build.VERSION.SDK_INT >= 34) { // Android 14+
-                serviceType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            // specialUse was removed (Play rejects it when mic/camera already
+            // fit). Guard the start so a missing mic/camera grant can't crash
+            // the service with MissingForegroundServiceTypeException on 14+.
+            try {
+                if (serviceType != 0) {
+                    startForeground(NOTIFICATION_ID, notification, serviceType);
+                } else {
+                    startForeground(NOTIFICATION_ID, notification);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "startForeground failed (mic/camera permission not granted?)", e);
+                stopSelf();
+                return;
             }
-            startForeground(NOTIFICATION_ID, notification, serviceType);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }

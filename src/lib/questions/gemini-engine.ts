@@ -51,67 +51,29 @@ export interface ExtractedQuestionData {
 }
 
 /**
- * How every AI-written solution looks (question extraction and "Generate
- * solution"): the concept first, then numbered steps, and a calculation one
- * line at a time — never several calculations run together on one line.
+ * Compact, question-type-adaptive bilingual solution rules:
+ * concise and accurate without repetitive headings, generic filler, or
+ * redundant option-by-option boilerplate.
  */
-const SOLUTION_FORMAT_RULES = `MANDATORY UNIVERSAL 4-SECTION BILINGUAL SOLUTION FORMAT (Strictly ordered):
-   Every solution MUST follow this exact 4-part structure:
-   
-   1. Correct Answer:
-      - Clearly state the correct answer and correct option at the very beginning.
-      - Format: **Correct Answer: Option X** (or direct answer if numerical).
-      
-   2. Concept Used:
-      - Explain the primary concept, law, theorem, formula, NCERT principle, or reaction rule used to solve the question.
-      - Concise, accurate, and relevant. Do not write unnecessary generic theory.
-      
-   3. Step-by-Step Solution:
-      - Complete, accurate, logically connected solution understandable to a NEET student.
-      - Maintain ~1 line visual spacing between logical steps.
-      - Physics: Concept Used -> Formula -> Substitution -> Calculation -> Final Result. Handle units correctly.
-      - Mathematics: Theorem/Concept -> Valid Step Derivation -> Final Result.
-      - Chemistry: Balanced equations, reagents, catalysts, reaction conditions, mechanisms/intermediates.
-      - Biology: NCERT terminology, evaluate statements individually, explain why correct option is correct.
-      - Calculations line by line: formula on one line, substitution on the next, calculation on the next, result on its own line.
-      
-   4. Final Answer:
-      - Display the final result clearly at the bottom (value, unit, product, conclusion, and option).
-      - Format: **Final Answer: [Result with units] — Option X**
+const SOLUTION_FORMAT_RULES = `COMPACT BILINGUAL SOLUTION FORMAT (Concise, accurate, zero filler):
+   Write a direct, print-friendly explanation tailored to the question type. Do NOT use Markdown headings (###), horizontal rules (---), repeated conclusions, or generic filler.
 
-   Markdown format:
-   - "solutionEn":
-     ### 1. Correct Answer
-     **Correct Answer: Option (X)**
+   Question-Type Rules:
+   - Simple factual MCQs: 1-3 concise sentences explaining the core fact/rule.
+   - Conceptual MCQs: State the governing principle and essential reasoning in 2-4 crisp sentences.
+   - Numerical questions: Show formula on one line, substitution on the next, calculation, and final result with units.
+   - Assertion-Reason / Statement questions: Briefly state whether Assertion/Reason (or Statement I/II) is true or false and whether Reason explains Assertion.
+   - Diagram-based questions: Directly explain the relevant diagram/structure feature.
+   - Do NOT include option-by-option analysis unless distinguishing a subtle distractor is essential.
+   - Do NOT repeat the final answer at both the top and bottom.
+   - Optionally end with "NCERT: <Class & Chapter>" ONLY if 100% certain of the exact NCERT chapter; NEVER fabricate an NCERT reference.
 
-     ### 2. Concept Used
-     [Primary law, theorem, formula or NCERT rule]
+   Format:
+   - "solutionEn": Direct explanation in English (using $...$ / $$...$$ for math/chemistry). Optional final line: "NCERT: Class 11 Biology — The Living World" (only if certain).
+   - "solutionHi": Direct explanation in Hindi with accurate NCERT Hindi terminology. Optional final line: "NCERT: कक्षा 11 जीव विज्ञान — जीव जगत" (only if certain).`;
 
-     ### 3. Step-by-Step Solution
-     Step 1 : ...
-     
-     Step 2 : ...
-
-     ### 4. Final Answer
-     **Final Answer: [Result with units] — Option (X)**
-
-   - "solutionHi":
-     ### 1. सही उत्तर
-     **सही उत्तर: विकल्प (X)**
-
-     ### 2. प्रयुक्त अवधारणा
-     [मुख्य सिद्धांत, सूत्र या NCERT नियम]
-
-     ### 3. चरण-दर-चरण हल
-     चरण 1 : ...
-     
-     चरण 2 : ...
-
-     ### 4. अंतिम उत्तर
-     **अंतिम उत्तर: [इकाई सहित परिणाम] — विकल्प (X)**`;
-
-const SOLUTION_EXAMPLE_EN = "### 1. Correct Answer\\n**Correct Answer: Option (A)**\\n\\n### 2. Concept Used\\n...\\n\\n### 3. Step-by-Step Solution\\nStep 1 : ...\\n\\nStep 2 : ...\\n\\n### 4. Final Answer\\n**Final Answer: ... — Option (A)**";
-const SOLUTION_EXAMPLE_HI = "### 1. सही उत्तर\\n**सही उत्तर: विकल्प (A)**\\n\\n### 2. प्रयुक्त अवधारणा\\n...\\n\\n### 3. चरण-दर-चरण हल\\nचरण 1 : ...\\n\\nचरण 2 : ...\\n\\n### 4. अंतिम उत्तर\\n**अंतिम उत्तर: ... — विकल्प (A)**";
+const SOLUTION_EXAMPLE_EN = "A genus comprises a group of closely related species that share common correlated characters in biological classification.\\nNCERT: Class 11 Biology — The Living World";
+const SOLUTION_EXAMPLE_HI = "जीव विज्ञान के वर्गीकरण में वंश (Genus) संबंधित प्रजातियों का एक समूह है जिनमें समान सहसंबंधित लक्षण होते हैं।\\nNCERT: कक्षा 11 जीव विज्ञान — जीव जगत";
 
 // Model order and retired / blocked handling live in one shared place.
 const GEMINI_MODELS = GEMINI_TEXT_MODELS;

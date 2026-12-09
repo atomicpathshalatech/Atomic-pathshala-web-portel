@@ -1,8 +1,13 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { normalizeOptions } from "@/lib/qc/question";
 import { extractCorrectOptionKeys, isAnswerCorrect } from "@/lib/test-engine/answer-evaluator";
+import {
+  buildBilingualQuestionContent,
+  findTranslationByLang,
+  type PyqLangKey,
+  type PyqPracticeTranslation,
+} from "@/lib/pyq/bilingual-practice";
 import {
   VERIFIED_PYQ_OCCURRENCE_WHERE,
   VERIFIED_PYQ_QUESTION_WHERE,
@@ -68,12 +73,15 @@ export async function pyqOverview(): Promise<PyqOverview> {
   };
 }
 
+export type { PyqLangKey, PyqPracticeTranslation };
+
 export type PyqPracticeQuestion = {
   id: string;
   type: string;
   statement: string;
   imageUrl: string | null;
   options: { key: string; text: string }[];
+  translations: Partial<Record<PyqLangKey, PyqPracticeTranslation>>;
   label: string | null;
 };
 
@@ -109,15 +117,17 @@ export async function pyqQuestions(p: { subject: string; examId?: string | null;
   });
   return rows
     .map((q) => {
-      const t = q.translations.find((x) => x.language.toUpperCase() === "ENGLISH") ?? q.translations.find((x) => x.language.toUpperCase() === "HINDI") ?? q.translations[0];
-      if (!t?.statement?.trim()) return null;
+      const content = buildBilingualQuestionContent(q.translations);
+      if (!content) return null;
+
       const occ = q.pyqOccurrences[0];
       return {
         id: q.id,
         type: q.type,
-        statement: t.statement,
+        statement: content.primaryStatement,
         imageUrl: q.imageUrl,
-        options: normalizeOptions(t.options),
+        options: content.primaryOptions,
+        translations: content.translations,
         label: occ ? occ.sourceLabel || [occ.exam.name, occ.year].filter(Boolean).join(" ") : null,
         order: Number.parseInt(String(occ?.questionNumber ?? "").replace(/\D/g, ""), 10) || 9999,
       };
@@ -128,7 +138,13 @@ export async function pyqQuestions(p: { subject: string; examId?: string | null;
     .map(({ order: _order, ...q }) => q);
 }
 
-export type PyqCheckResult = { questionId: string; correct: boolean; correctKeys: string[]; solution: string | null };
+export type PyqCheckResult = {
+  questionId: string;
+  correct: boolean;
+  correctKeys: string[];
+  solution: string | null;
+  solutions: Partial<Record<PyqLangKey, string | null>>;
+};
 
 /** Checks the answers of a submitted PYQ set (only these questions, only PYQs). */
 export async function checkPyqAnswers(answers: { questionId: string; selected: string[] }[]): Promise<PyqCheckResult[]> {
@@ -147,12 +163,18 @@ export async function checkPyqAnswers(answers: { questionId: string; selected: s
       if (!q) return null;
       const selected = answers.find((a) => a.questionId === id)?.selected ?? [];
       const correctKeys = extractCorrectOptionKeys(q);
-      const en = q.translations.find((t) => t.language.toUpperCase() === "ENGLISH") ?? q.translations[0];
+      const en = findTranslationByLang(q.translations, "ENGLISH");
+      const hi = findTranslationByLang(q.translations, "HINDI");
+      const fallbackSol = q.translations.find((t) => Boolean(t.solution?.trim()))?.solution || q.solution || null;
+      const solutions: Partial<Record<PyqLangKey, string | null>> = {};
+      if (en) solutions.ENGLISH = en.solution || q.solution || null;
+      if (hi) solutions.HINDI = hi.solution || q.solution || null;
       return {
         questionId: id,
         correct: selected.length > 0 && isAnswerCorrect(correctKeys, selected, q.type),
         correctKeys,
-        solution: en?.solution || q.solution || null,
+        solution: en?.solution || hi?.solution || fallbackSol,
+        solutions,
       };
     })
     .filter((r): r is PyqCheckResult => r !== null);

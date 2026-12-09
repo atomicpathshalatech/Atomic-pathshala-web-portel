@@ -9,6 +9,7 @@ import { useBackNavigation } from "@/lib/navigation/useBackNavigation";
 const BLOCKED_SWIPE_BACK_PATTERNS = [
   /^\/tests\/[^/]+\/attempt/,
   /^\/live-class/,
+  /^\/team\/live-class/,
   /^\/watch/,
   /^\/classroom/,
   /^\/practice-board/,

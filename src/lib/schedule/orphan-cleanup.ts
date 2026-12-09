@@ -81,14 +81,20 @@ export async function cleanupSchedulesForChapter(
 
   const allIds = linked.map((s) => s.id);
 
-  // Clear Attempt rows on any Test hanging off these schedules (Attempt.testId is Restrict)
-  const linkedTests = await db.test.findMany({
-    where: { batchScheduleId: { in: allIds } },
+  // Preserve Attempt rows on any Test hanging off these schedules (Attempt.testId is Restrict):
+  // detach Tests that have student Attempts instead of deleting historical Attempts.
+  const linkedTestsWithAttempts = await db.test.findMany({
+    where: { batchScheduleId: { in: allIds }, attempts: { some: {} } },
     select: { id: true },
   });
-  if (linkedTests.length > 0) {
-    await db.attempt.deleteMany({
-      where: { testId: { in: linkedTests.map((t) => t.id) } },
+  if (linkedTestsWithAttempts.length > 0) {
+    await db.test.updateMany({
+      where: { id: { in: linkedTestsWithAttempts.map((t) => t.id) } },
+      data: {
+        batchScheduleId: null,
+        chapterId: null,
+        archived: true,
+      },
     });
   }
 

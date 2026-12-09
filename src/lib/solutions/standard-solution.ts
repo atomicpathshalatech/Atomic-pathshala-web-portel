@@ -29,10 +29,25 @@ export interface StandardSolution {
   stepByStep: string;
   /** 4. Final Answer: value, unit, product, conclusion, option at the bottom */
   finalAnswer: string;
+  /** Optional NCERT / textbook reference (only if explicitly provided, never fabricated) */
+  reference?: string;
   /** Visual diagram / reaction scheme / image asset URL if present */
   imageUrl?: string | null;
   /** Source origin of the solution */
   source?: "PDF_ORIGINAL" | "TEACHER_PROVIDED" | "ALLEN_MODULE" | "NCERT_VERIFIED" | "AI_GENERATED";
+}
+
+export interface CompactSolution {
+  /** Single option letter if applicable: "A" | "B" | "C" | "D" */
+  correctOptionKey?: string;
+  /** Clean answer text (option text or numerical answer, without redundant "Option X" prefix when key is present) */
+  answerText: string;
+  /** Concise, accurate explanation */
+  explanation: string;
+  /** Optional NCERT reference (only when explicitly present in source data) */
+  reference?: string;
+  /** Visual diagram / reaction scheme / image asset URL if present */
+  imageUrl?: string | null;
 }
 
 export function createEmptyStandardSolution(): StandardSolution {
@@ -166,17 +181,26 @@ export function parseStandardSolution(
   const trimmed = raw.trim();
   const isHindi = opts.lang === "HI" || /[ऀ-ॿ]/.test(trimmed);
 
-  // 1. JSON parsing check
+  // 1. JSON parsing check (supports both StandardSolution and CompactSolution schemas)
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
       const p = JSON.parse(trimmed);
-      result.correctAnswer = p.correctAnswer || p.correct_answer || (opts.correctOptionKey ? `Option ${opts.correctOptionKey}` : "");
-      result.correctOptionKey = p.correctOptionKey || p.correct_option_key || opts.correctOptionKey;
+      const jsonKey = p.correctOptionKey || p.correct_option_key || (typeof p.correctAnswer === "string" && /^[A-D]$/i.test(p.correctAnswer.trim()) ? p.correctAnswer.trim().toUpperCase() : undefined) || opts.correctOptionKey;
+      result.correctOptionKey = jsonKey ? String(jsonKey).trim().toUpperCase() : undefined;
+      result.correctAnswer = p.answerText || p.answer_text || p.correctAnswer || p.correct_answer || (result.correctOptionKey ? `Option ${result.correctOptionKey}` : "");
       result.conceptUsed = p.conceptUsed || p.concept_used || p.concept || p.theory || "";
-      result.stepByStep = p.stepByStep || p.step_by_step || p.steps || p.solution || "";
+      result.stepByStep = p.explanation || p.stepByStep || p.step_by_step || p.steps || p.solution || "";
       result.finalAnswer = p.finalAnswer || p.final_answer || p.answer || "";
+      result.reference = p.reference || p.ncertReference || p.ncert_reference || undefined;
       if (p.imageUrl) result.imageUrl = p.imageUrl;
-      if (result.stepByStep) return result;
+      if (result.stepByStep) {
+        result.correctAnswer = normalizeCleanSolution(result.correctAnswer);
+        result.conceptUsed = normalizeCleanSolution(result.conceptUsed);
+        result.stepByStep = normalizeCleanSolution(result.stepByStep);
+        result.finalAnswer = normalizeCleanSolution(result.finalAnswer);
+        if (result.reference) result.reference = normalizeCleanSolution(result.reference);
+        return result;
+      }
     } catch {
       // Fallback to markdown parsing below
     }
@@ -259,18 +283,13 @@ export function parseStandardSolution(
     }
   }
 
-  // 5. Deduce Concept Used if empty from first line or known formula
-  if (!result.conceptUsed) {
-    const mathFormulaMatch = result.stepByStep.match(/(\$\$[\s\S]+?\$\$|\$[^\$]+?\$)/);
-    if (mathFormulaMatch && (opts.subject === "Physics" || opts.subject === "Chemistry" || opts.subject === "Mathematics")) {
-      result.conceptUsed = isHindi
-        ? `इस प्रश्न में मुख्य अवधारणा / सूत्र का प्रयोग किया गया है:`
-        : `Governing theoretical principle and formula for this question:`;
-    } else {
-      result.conceptUsed = isHindi
-        ? `NCERT पाठ्यक्रम एवं अध्याय की मुख्य अवधारणा पर आधारित।`
-        : `Based on core NCERT concepts and academic principles.`;
-    }
+  // 5. Extract explicit NCERT reference if present (never fabricate one)
+  const ncertMatch = (result.stepByStep || trimmed).match(
+    /(?:^|\n)[ \t]*(?:NCERT(?:\s*Reference)?|Reference|एनसीईआरटी(?:\s*संदर्भ)?)\s*:\s*([^\n]+)/i
+  );
+  if (ncertMatch && ncertMatch[1]) {
+    result.reference = ncertMatch[1].trim();
+    result.stepByStep = result.stepByStep.replace(ncertMatch[0], "").trim();
   }
 
   // 6. Complete Correct Answer & Final Answer if missing
@@ -316,6 +335,113 @@ export function parseStandardSolution(
   result.conceptUsed = normalizeCleanSolution(result.conceptUsed);
   result.stepByStep = normalizeCleanSolution(result.stepByStep);
   result.finalAnswer = normalizeCleanSolution(result.finalAnswer);
+  if (result.reference) {
+    result.reference = normalizeCleanSolution(result.reference);
+  }
 
   return result;
+}
+
+const GENERIC_FILLER_PATTERNS: RegExp[] = [
+  /^Governing theoretical principle and formula for this question:?$/i,
+  /^Based on core NCERT concepts and academic principles\.?$/i,
+  /^Core theoretical principle and governing concept\.?$/i,
+  /^Core fundamental concept from [^.]+\.?$/i,
+  /^इस प्रश्न में मुख्य अवधारणा \/ सूत्र का प्रयोग किया गया है:?$/,
+  /^NCERT पाठ्यक्रम एवं अध्याय की मुख्य अवधारणा पर आधारित।?$/,
+  /^मुख्य सैद्धांतिक नियम एवं प्रयुक्त अवधारणा।?$/,
+];
+
+function isGenericFiller(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return true;
+  return GENERIC_FILLER_PATTERNS.some((re) => re.test(clean));
+}
+
+function stripRedundantOptionLabel(text: string, optKey?: string): string {
+  if (!text) return "";
+  let out = text.trim();
+  out = out.replace(/^(?:Correct\s*Answer|Final\s*Answer|सही\s*उत्तर|अंतिम\s*उत्तर)\s*:\s*/i, "").trim();
+  if (optKey) {
+    // Strip leading "Option (D)" / "Option D:" / "विकल्प (D)" etc.
+    const keyRe = new RegExp(
+      `^(?:Option|विकल्प)?\\s*\\(?${optKey}\\)?\\s*[:.\\-—–]?\\s*`,
+      "i"
+    );
+    const stripped = out.replace(keyRe, "").trim();
+    // Also strip trailing "— Option (D)" or "(Option D)"
+    const cleaned = stripped
+      .replace(new RegExp(`\\s*[—–-]\\s*(?:Option|विकल्प)\\s*\\(?${optKey}\\)?$`, "i"), "")
+      .replace(new RegExp(`\\s*\\((?:Option|विकल्प)\\s*${optKey}\\)$`, "i"), "")
+      .trim();
+    if (cleaned) return cleaned;
+  }
+  return out;
+}
+
+/**
+ * Converts a StandardSolution into a single compact, non-repetitive structure
+ * for the unified Solution Box (Correct Answer + Explanation + optional NCERT reference).
+ */
+export function toCompactSolution(
+  parsed: StandardSolution,
+  opts: {
+    correctOptionKey?: string;
+    options?: Record<string, string>;
+    lang?: "EN" | "HI";
+  } = {}
+): CompactSolution {
+  const optKey = (opts.correctOptionKey || parsed.correctOptionKey || "").trim().toUpperCase() || undefined;
+  const optionTextFromMap = optKey && opts.options ? (opts.options[optKey] || "").trim() : "";
+
+  // Prefer actual option text from the question options map; otherwise clean parsed answer
+  const rawAnswer = optionTextFromMap || parsed.correctAnswer || parsed.finalAnswer || "";
+  let answerText = stripRedundantOptionLabel(rawAnswer, optKey);
+  if (!answerText && !optKey) {
+    answerText = opts.lang === "HI" ? "सत्यापित उत्तर" : "Verified Answer";
+  }
+  // Avoid printing "Option D" as answerText when key "(D)" is already shown
+  if (optKey && /^(?:Option|विकल्प)\s*\(?[A-D]\)?$/i.test(answerText)) {
+    answerText = "";
+  }
+
+  // Extract NCERT reference if embedded in conceptUsed or stepByStep
+  let reference = parsed.reference ? parsed.reference.trim() : undefined;
+
+  // Combine meaningful concept + stepByStep without generic filler or repeated answer lines
+  const concept = !isGenericFiller(parsed.conceptUsed || "") ? (parsed.conceptUsed || "").trim() : "";
+  let body = (parsed.stepByStep || "").trim();
+
+  // Strip redundant leading "Correct Answer: ..." or trailing "Final Answer: ..." lines from body
+  body = body
+    .replace(/^(?:Correct\s*Answer|सही\s*उत्तर)\s*:[^\n]*\n*/i, "")
+    .replace(/\n*(?:Final\s*Answer|अंतिम\s*उत्तर)\s*:[^\n]*$/i, "")
+    .trim();
+
+  if (!reference) {
+    const refMatch = body.match(/(?:^|\n)[ \t]*(?:NCERT(?:\s*Reference)?|Reference|एनसीईआरटी(?:\s*संदर्भ)?)\s*:\s*([^\n]+)/i);
+    if (refMatch && refMatch[1]) {
+      reference = refMatch[1].trim();
+      body = body.replace(refMatch[0], "").trim();
+    }
+  }
+
+  // Avoid duplicating concept if body already starts with it
+  const parts: string[] = [];
+  if (concept && !body.toLowerCase().includes(concept.toLowerCase().slice(0, Math.min(40, concept.length)))) {
+    parts.push(concept);
+  }
+  if (body) {
+    parts.push(body);
+  }
+
+  const explanation = normalizeCleanSolution(parts.join("\n\n"));
+
+  return {
+    correctOptionKey: optKey,
+    answerText,
+    explanation,
+    reference: reference || undefined,
+    imageUrl: parsed.imageUrl,
+  };
 }

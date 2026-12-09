@@ -266,10 +266,6 @@ export default function ContentStudioProvidersPage() {
                 className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
               >
                 <option value="GEMINI">GEMINI</option>
-                <option value="OPENAI">OPENAI</option>
-                <option value="XAI_GROK">XAI_GROK</option>
-                <option value="GROQ">GROQ</option>
-                <option value="ANTHROPIC">ANTHROPIC</option>
               </select>
             </div>
             <div>

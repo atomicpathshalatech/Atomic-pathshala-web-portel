@@ -45,11 +45,6 @@ type ClassVideoSource = {
 async function videoFromClasses(classes: ClassVideoSource[] | undefined): Promise<string | null> {
   for (const c of classes ?? []) {
     const wb = c.liveWhiteboardSession;
-    if (wb?.youtubeArchiveStatus === "COMPLETED" && wb.youtubeArchiveVideoUrl) return wb.youtubeArchiveVideoUrl;
-    if (wb?.youtubeVideoId) return `https://www.youtube.com/watch?v=${wb.youtubeVideoId}`;
-  }
-  for (const c of classes ?? []) {
-    const wb = c.liveWhiteboardSession;
     if (wb?.recordingStatus === "READY" && wb.recordingStorageKey) {
       try {
         return await createPresignedDownloadUrl({ key: wb.recordingStorageKey, expiresInSeconds: 7200 });
@@ -57,6 +52,11 @@ async function videoFromClasses(classes: ClassVideoSource[] | undefined): Promis
         console.error("Failed to create presigned download URL for recording", e);
       }
     }
+  }
+  for (const c of classes ?? []) {
+    const wb = c.liveWhiteboardSession;
+    if (wb?.youtubeArchiveStatus === "COMPLETED" && wb.youtubeArchiveVideoUrl) return wb.youtubeArchiveVideoUrl;
+    if (wb?.youtubeVideoId) return `https://www.youtube.com/watch?v=${wb.youtubeVideoId}`;
   }
   return classes?.find((c) => c.youtubeUrl)?.youtubeUrl ?? null;
 }
@@ -246,6 +246,36 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
   }
 
   if (lecture) {
+    if (lecture.isDeleted || lecture.chapter?.isDeleted) {
+      redirect("/schedule");
+    }
+    const { resolveBatchAccess } = await import("@/lib/batch/entitlement");
+    const batchLinks = await prisma.batchChapter.findMany({
+      where: { chapterId: lecture.chapterId },
+      select: { batchId: true },
+    });
+    const candidateBatchIds = Array.from(
+      new Set([
+        ...batchLinks.map((b) => b.batchId),
+        ...lecture.batchSchedules.map((s: { batchId?: string }) => s.batchId).filter((id): id is string => Boolean(id)),
+      ])
+    );
+    let hasAccess = false;
+    for (const bid of candidateBatchIds) {
+      const access = await resolveBatchAccess(student.userId, bid);
+      if (
+        access.status === "ACTIVE_ENROLLMENT" ||
+        access.status === "ACTIVE_SUBSCRIPTION" ||
+        access.status === "ADMIN_GRANTED"
+      ) {
+        hasAccess = true;
+        break;
+      }
+    }
+    if (!hasAccess) {
+      redirect("/schedule");
+    }
+
     // A lecture without a video link of its own plays the video of the class
     // held for it (the YouTube class) — never a placeholder.
     const lectureVideo = lecture.videoUrl || (await videoFromClasses(lecture.batchSchedules));

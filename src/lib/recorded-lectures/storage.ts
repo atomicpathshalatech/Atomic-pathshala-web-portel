@@ -10,6 +10,7 @@ import {
   HeadObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
+  DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { resolveRecordedStorageConfig, type RecordedStorageConfig } from "./config";
@@ -193,4 +194,10 @@ export async function signSingleUpload(params: { key: string; contentType: strin
   return getSignedUrl(client, new PutObjectCommand({ Bucket: config.bucket, Key: params.key, ContentType: params.contentType }), {
     expiresIn: params.expiresInSeconds ?? 600,
   });
+}
+
+/** Deletes an object from the recorded lectures R2 bucket (only call after ref-check). */
+export async function deleteRecordedObject(key: string): Promise<void> {
+  const { client, config } = connection();
+  await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
 }

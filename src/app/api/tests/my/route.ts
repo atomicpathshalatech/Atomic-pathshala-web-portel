@@ -82,8 +82,10 @@ export async function GET() {
           durationMin: t.durationMin,
           questionCount: calcTotalQuestions(t.sections),
           seriesName: t.testSeries?.name ?? null,
-          startsAt: null,
-          endsAt: null,
+          startsAt: t.openTime ?? null,
+          endsAt:
+            t.closeTime ??
+            (t.openTime ? new Date(t.openTime.getTime() + (t.durationMin || 60) * 60_000) : null),
           myAttempt: t.attempts[0] ?? null,
         })),
       ],

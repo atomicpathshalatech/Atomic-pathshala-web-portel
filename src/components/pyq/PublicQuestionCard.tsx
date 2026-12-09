@@ -42,10 +42,14 @@ export function PublicQuestionCard({
   defaultLang,
 }: PublicQuestionCardProps) {
   const translations = question.translations || [];
-  const enTrans = translations.find((t) => t.language?.toUpperCase() === "ENGLISH");
-  const hiTrans = translations.find(
-    (t) => t.language?.toUpperCase() === "HINDI" || /[ऀ-ॿ]/.test(t.statement || "")
-  );
+  const enTrans = translations.find((t) => {
+    const l = t.language?.trim().toUpperCase();
+    return (l === "ENGLISH" || l === "EN") && Boolean(t.statement?.trim());
+  });
+  const hiTrans = translations.find((t) => {
+    const l = t.language?.trim().toUpperCase();
+    return (l === "HINDI" || l === "HI" || /[ऀ-ॿ]/.test(t.statement || "")) && Boolean(t.statement?.trim());
+  });
 
   const hasBoth = Boolean(enTrans && hiTrans);
 
@@ -84,7 +88,7 @@ export function PublicQuestionCard({
   };
 
   return (
-    <article className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+    <article className="pyq-question-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between print:break-inside-avoid print:rounded-lg print:border-slate-300 print:p-3 print:shadow-none">
       <div>
         {/* Card Header */}
         <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 text-xs">
@@ -113,7 +117,7 @@ export function PublicQuestionCard({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 print:hidden">
             {/* Language Switcher Mini Pill */}
             {hasBoth && (
               <div className="flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-[10px]">
@@ -166,7 +170,7 @@ export function PublicQuestionCard({
 
         {/* Interactive Options Grid */}
         <div className="space-y-1 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 pb-1">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 pb-1 print:hidden">
             <span className="font-bold flex items-center gap-1">
               <span className="material-symbols-outlined text-xs text-blue-600">touch_app</span>
               {activeLang === "HINDI" ? "उत्तर जांचने के लिए क्लिक करें:" : "Click an option to test yourself:"}
@@ -245,7 +249,7 @@ export function PublicQuestionCard({
       </div>
 
       {/* Footer / Solution Gate */}
-      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs print:hidden">
         {isAuthorized ? (
           <Link
             href={`/pyq/question/${qSlug}`}

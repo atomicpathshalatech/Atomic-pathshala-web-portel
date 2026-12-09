@@ -43,16 +43,23 @@ export async function POST(
     const dbChapter = await prisma.chapter.findFirst({
       where: {
         isDeleted: false,
+        deletedAt: null,
         OR: [
           { id: masterChapter.id },
           { chapterId: masterChapter.chapterCode },
           { title: masterChapter.title },
         ],
       },
-      select: { id: true, title: true },
+      select: { id: true, title: true, status: true },
     });
 
     if (!dbChapter) return apiError(`Chapter "${masterChapter.title}" not found.`, 404);
+    if (dbChapter.status !== "APPROVED" && dbChapter.status !== "PUBLISHED") {
+      return apiError(
+        `Chapter "${masterChapter.title}" must be approved before importing into a batch (current status: ${dbChapter.status}).`,
+        400
+      );
+    }
 
     const [existingInBatch, existingAssignment] = await Promise.all([
       prisma.batchSchedule.findFirst({ where: { batchId: batch.id, chapterId: dbChapter.id }, select: { id: true } }),
@@ -66,7 +73,16 @@ export async function POST(
     }
 
     await prisma.batchChapter.create({ data: { batchId: batch.id, chapterId: dbChapter.id, assignedById: session.user.id } });
-    const sync = await syncChapterLecturesIntoBatch(batch.id, dbChapter.id, session.user.id);
+    let sync: Awaited<ReturnType<typeof syncChapterLecturesIntoBatch>>;
+    try {
+      sync = await syncChapterLecturesIntoBatch(batch.id, dbChapter.id, session.user.id);
+    } catch (syncErr) {
+      // Roll back the BatchChapter assignment so partial failure never leaves orphaned state
+      await prisma.batchChapter
+        .delete({ where: { batchId_chapterId: { batchId: batch.id, chapterId: dbChapter.id } } })
+        .catch(() => null);
+      throw syncErr;
+    }
 
     await prisma.auditLog.create({
       data: {
