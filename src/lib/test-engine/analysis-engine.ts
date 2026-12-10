@@ -132,6 +132,9 @@ export type QuestionReviewItem = {
   optionsHi?: Record<string, string>;
   solutionEn?: string | null;
   solutionHi?: string | null;
+  /** Teacher voice-over for the solution (§6), if one is set. */
+  solutionAudioUrl?: string | null;
+  solutionAudioOffsetMs?: number | null;
   /** "NEET UG 2024" — only from VERIFIED PyqOccurrence rows. */
   pyqLabels?: string[];
   imageUrl?: string | null;
@@ -1148,6 +1151,19 @@ export async function getStoredTestAnalysis(
         r.optionsHi = (hi.options as Record<string, string>) || r.optionsHi;
         r.solutionHi = hi.solution || r.solutionHi;
       }
+    }
+
+    // Teacher voice-over, read live so a newly uploaded one shows up in the
+    // review without recomputing the stored analysis (§6).
+    const audioRows = await prisma.question.findMany({
+      where: { id: { in: reviewIds } },
+      select: { id: true, solutionAudioUrl: true, solutionAudioOffsetMs: true },
+    });
+    const audioByQ = new Map(audioRows.map((a) => [a.id, a]));
+    for (const r of storedReviews) {
+      const a = audioByQ.get(r.questionId);
+      r.solutionAudioUrl = a?.solutionAudioUrl ?? null;
+      r.solutionAudioOffsetMs = a?.solutionAudioOffsetMs ?? 0;
     }
   }
 

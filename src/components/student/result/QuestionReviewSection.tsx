@@ -310,7 +310,12 @@ export function QuestionReviewSection({
                       <span className="material-symbols-outlined text-sm">lightbulb</span>
                       <span>Step-by-Step Solution &amp; Conceptual Analysis</span>
                     </div>
-                    <SolutionSpeechPlayer text={solution} language={lang} />
+                    <SolutionSpeechPlayer
+                      text={solution}
+                      language={lang}
+                      audioUrl={q.solutionAudioUrl}
+                      audioOffsetMs={q.solutionAudioOffsetMs}
+                    />
                   </div>
                   <FormulaText
                     text={solution}

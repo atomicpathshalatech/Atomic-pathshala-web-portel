@@ -1,11 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clampOffsetMs, resolveSolutionPlaybackMode } from "@/lib/solutions/solution-audio";
 
 interface SolutionSpeechPlayerProps {
   text: string;
   language?: "ENGLISH" | "HINDI" | "EN" | "HI";
   className?: string;
+  /** Teacher's uploaded voice-over. When present it is played INSTEAD of the
+   * built-in browser narrator (§6). */
+  audioUrl?: string | null;
+  /** Sync offset for the uploaded audio, in ms. */
+  audioOffsetMs?: number | null;
 }
 
 type PlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
@@ -36,6 +42,63 @@ function toSpeakableText(raw: string): string {
 }
 
 export function SolutionSpeechPlayer({
+  text,
+  language = "ENGLISH",
+  className = "",
+  audioUrl = null,
+  audioOffsetMs = 0,
+}: SolutionSpeechPlayerProps) {
+  // §6.3 — a teacher voice-over supersedes the built-in narrator entirely.
+  if (resolveSolutionPlaybackMode({ audioUrl }) === "uploaded") {
+    return <TeacherVoicePlayer audioUrl={audioUrl!} offsetMs={clampOffsetMs(audioOffsetMs)} className={className} />;
+  }
+  return <NarratorPlayer text={text} language={language} className={className} />;
+}
+
+/** The teacher's real recorded solution — a plain HTML5 audio element, with the
+ * sync offset applied as the initial start position. */
+function TeacherVoicePlayer({
+  audioUrl,
+  offsetMs,
+  className,
+}: {
+  audioUrl: string;
+  offsetMs: number;
+  className: string;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const applyOffset = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (offsetMs > 0) {
+      try {
+        el.currentTime = offsetMs / 1000;
+      } catch {
+        // currentTime not settable yet; ignore
+      }
+    }
+  }, [offsetMs]);
+
+  return (
+    <div className={`inline-flex flex-wrap items-center gap-2 ${className}`}>
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+        <span className="material-symbols-outlined text-sm">record_voice_over</span>
+        Teacher's voice
+      </span>
+      <audio
+        ref={audioRef}
+        src={audioUrl}
+        controls
+        preload="metadata"
+        onLoadedMetadata={applyOffset}
+        className="h-8 max-w-[260px]"
+      />
+    </div>
+  );
+}
+
+function NarratorPlayer({
   text,
   language = "ENGLISH",
   className = "",

@@ -133,6 +133,7 @@ model User {
   delegatedQuestions          Question[]           @relation("QuestionAssignedBy")
   submittedCorrectionQuestions Question[]          @relation("QuestionCorrectionSubmittedBy")
   correctedQuestions           QuestionCorrection[] @relation("QuestionCorrectedBy")
+  uploadedAudios               AudioUpload[]        @relation("AudioUploadedBy")
   whatsAppCampaignsCreated    WhatsAppCampaign[]   @relation("WhatsAppCampaignCreatedBy")
   aiGenerationBatches    AiGenerationBatch[] @relation("AiGenerationBatchCreatedBy")
   taxonomyTopicMemories  TaxonomyTopicMemory[] @relation("TaxonomyTopicMemoryCreatedBy")
@@ -1368,6 +1369,26 @@ model AttemptBonusMark {
   @@index([attemptId])
   @@index([questionId])
   @@map("attempt_bonus_marks")
+}
+
+/// History of teacher voice-over uploads for a question's solution (§6). The
+/// Question's active voice-over is Question.solutionAudioUrl; this table keeps
+/// every upload (so a replaced one is not lost) with who uploaded it, its
+/// duration and the sync offset used.
+model AudioUpload {
+  id           String   @id @default(cuid())
+  questionId   String
+  fileUrl      String
+  durationSec  Int?
+  offsetMs     Int      @default(0)
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation("AudioUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([questionId])
+  @@map("audio_uploads")
 }
 
 /// A student's 2nd, 3rd… sitting of a test / DPP / chapter test, for practice.
@@ -2855,6 +2876,12 @@ model Question {
   slug          String?      @unique
   questionCode  String?      @unique
   solution      String?
+  // Teacher's real voice-over for the solution (§6). When set, the solution
+  // player plays this instead of the built-in browser narrator. offsetMs lets
+  // the teacher nudge the audio into sync with a solution video.
+  solutionAudioUrl         String?
+  solutionAudioOffsetMs    Int          @default(0)
+  solutionAudioDurationSec Int?
   tags          String?
   ncertBook     String?
   ncertClass    String?
@@ -2948,6 +2975,7 @@ model Question {
   answers               AttemptAnswer[]
   corrections           QuestionCorrection[]
   bonusMarks            AttemptBonusMark[]
+  audioUploads          AudioUpload[]
   assets                QuestionAsset[]
   revisionAttempts      RevisionQuestionAttempt[]
   auditLogs             QuestionAuditLog[]
