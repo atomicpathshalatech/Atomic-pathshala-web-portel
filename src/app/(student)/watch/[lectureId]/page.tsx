@@ -7,27 +7,43 @@ import { AtomicVideoPlayer } from "@/components/student/AtomicVideoPlayer";
 import { createPresignedDownloadUrl } from "@/lib/storage/r2-client";
 import { reconcileRecordingStatus } from "@/lib/livekit/egress";
 import { recordedLecturePathFor } from "@/lib/recorded-lectures/routing";
+import { resolveStaticClassVideoUrl } from "@/lib/schedule/class-video";
 
 export const metadata: Metadata = {
   title: "Lecture Video Player — Atomic Pathshala",
 };
 
 /**
- * Shown when a class / lecture has no video to play yet. It used to play a
- * placeholder YouTube video instead — students saw an unrelated video where
- * the class should be.
+ * Explicit, self-explaining state shown when a class cannot be played. This
+ * route must NEVER silently bounce to the schedule on failure — that drops
+ * the student onto today's schedule with no idea why their recorded class
+ * didn't open (the "Play Class goes to today" bug). Every dead end lands
+ * here instead, with a reason, and is logged server-side.
  */
-function NoVideoYet({ title }: { title: string }) {
+function ClassUnavailable({
+  title,
+  icon = "hourglass_top",
+  message = "The video of this class is not available yet. Please check back later.",
+}: {
+  title: string;
+  icon?: string;
+  message?: string;
+}) {
   return (
     <div className="min-h-screen-safe w-full bg-[#031635] text-white flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <span className="material-symbols-outlined text-5xl text-blue-400">hourglass_top</span>
+      <span className="material-symbols-outlined text-5xl text-blue-400">{icon}</span>
       <h1 className="text-lg font-bold">{title}</h1>
-      <p className="text-sm text-slate-300 max-w-md">The video of this class is not available yet. Please check back later.</p>
+      <p className="text-sm text-slate-300 max-w-md">{message}</p>
       <Link href="/schedule" className="mt-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">
         Back to Schedule
       </Link>
     </div>
   );
+}
+
+/** A class / lecture that has no video to play yet (recording still pending). */
+function NoVideoYet({ title }: { title: string }) {
+  return <ClassUnavailable title={title} />;
 }
 
 type ClassVideoSource = {
@@ -55,10 +71,15 @@ async function videoFromClasses(classes: ClassVideoSource[] | undefined): Promis
   }
   for (const c of classes ?? []) {
     const wb = c.liveWhiteboardSession;
-    if (wb?.youtubeArchiveStatus === "COMPLETED" && wb.youtubeArchiveVideoUrl) return wb.youtubeArchiveVideoUrl;
-    if (wb?.youtubeVideoId) return `https://www.youtube.com/watch?v=${wb.youtubeVideoId}`;
+    const url = resolveStaticClassVideoUrl({
+      youtubeArchiveStatus: wb?.youtubeArchiveStatus,
+      youtubeArchiveVideoUrl: wb?.youtubeArchiveVideoUrl,
+      youtubeVideoId: wb?.youtubeVideoId,
+      scheduleYoutubeUrl: c.youtubeUrl,
+    });
+    if (url) return url;
   }
-  return classes?.find((c) => c.youtubeUrl)?.youtubeUrl ?? null;
+  return null;
 }
 
 /**
@@ -74,7 +95,20 @@ async function videoFromClasses(classes: ClassVideoSource[] | undefined): Promis
  */
 export default async function WatchLecturePage({ params }: { params?: { lectureId?: string } }) {
   const { student } = await requireStudentSession();
-  const targetId = params?.lectureId || "demo-lecture";
+  const targetId = (params?.lectureId ?? "").trim();
+
+  // Guard: a Play-Class link that lost its class id must show an explicit
+  // error, not fall through to a placeholder or a silent bounce to today.
+  if (!targetId) {
+    console.error("[watch] missing class id in route params", { studentUserId: student.userId });
+    return (
+      <ClassUnavailable
+        title="Class not specified"
+        icon="error"
+        message="We couldn't tell which class to open. Please go back to your schedule and tap Play Class again."
+      />
+    );
+  }
 
   // A recorded lecture (or a class slot that plays one) has its own player
   // with its own access checks — its "video url" is that page, not a file.
@@ -174,7 +208,8 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
         access.status !== "ACTIVE_SUBSCRIPTION" &&
         access.status !== "ADMIN_GRANTED"
       ) {
-        redirect("/schedule");
+        console.warn("[watch] schedule access denied", { scheduleId: schedule.id, batchId: schedule.batchId, studentUserId: student.userId, accessStatus: access.status });
+        redirect(`/schedule?blocked=1&reason=${encodeURIComponent("This class belongs to a batch you're not enrolled in.")}`);
       }
 
       // A recording linked to a class ahead of time plays only from the class's time.
@@ -206,27 +241,29 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
           console.error("Failed to create presigned download URL for recording", e);
         }
       }
-      if (!resolvedRecUrl && schedule.liveWhiteboardSession?.youtubeArchiveStatus === "COMPLETED" && schedule.liveWhiteboardSession.youtubeArchiveVideoUrl) {
-        resolvedRecUrl = schedule.liveWhiteboardSession.youtubeArchiveVideoUrl;
-      } else if (!resolvedRecUrl && schedule.liveWhiteboardSession?.youtubeVideoId) {
-        resolvedRecUrl = `https://www.youtube.com/watch?v=${schedule.liveWhiteboardSession.youtubeVideoId}`;
+      // Fall back from the Atomic recording to YouTube archive, the (unlisted)
+      // YouTube video, a linked YouTube url, then the lecture's own video — all
+      // resolved from this class's stored sources by its immutable id, never
+      // from the current date. (Single source of truth: resolveStaticClassVideoUrl.)
+      if (!resolvedRecUrl) {
+        resolvedRecUrl =
+          resolveStaticClassVideoUrl({
+            youtubeArchiveStatus: schedule.liveWhiteboardSession?.youtubeArchiveStatus,
+            youtubeArchiveVideoUrl: schedule.liveWhiteboardSession?.youtubeArchiveVideoUrl,
+            youtubeVideoId: schedule.liveWhiteboardSession?.youtubeVideoId,
+            scheduleYoutubeUrl: schedule.youtubeUrl,
+            lectureVideoUrl: schedule.lecture?.videoUrl,
+          }) ?? "";
       }
 
       // A real class was matched, but there is no playable recording yet -
       // this used to fall back to a hardcoded placeholder YouTube video
       // (silently playing unrelated content instead of the lecture, with no
-      // indication anything was wrong). Show the actual state instead: the
-      // recording pipeline is still working, or it genuinely failed, rather
-      // than a fake "broken player" that looks like the wrong video loaded.
+      // indication anything was wrong). Show the actual state instead, logged,
+      // rather than a fake "broken player" or a silent bounce to today.
       if (!resolvedRecUrl) {
-        // Check for any alternate source: youtubeUrl, lecture.videoUrl, presentationUrl, or placeholder
-        if (schedule.youtubeUrl) {
-          resolvedRecUrl = schedule.youtubeUrl;
-        } else if (schedule.lecture?.videoUrl) {
-          resolvedRecUrl = schedule.lecture.videoUrl;
-        } else {
-          return <NoVideoYet title={schedule.title} />;
-        }
+        console.error("[watch] class matched but has no playable video yet", { scheduleId: schedule.id, batchId: schedule.batchId });
+        return <NoVideoYet title={schedule.title} />;
       }
 
       return (
@@ -247,7 +284,14 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
 
   if (lecture) {
     if (lecture.isDeleted || lecture.chapter?.isDeleted) {
-      redirect("/schedule");
+      console.error("[watch] lecture (or its chapter) is deleted", { lectureId: lecture.id });
+      return (
+        <ClassUnavailable
+          title={lecture.title}
+          icon="event_busy"
+          message="This lecture is no longer available. It may have been removed from your course."
+        />
+      );
     }
     const { resolveBatchAccess } = await import("@/lib/batch/entitlement");
     const batchLinks = await prisma.batchChapter.findMany({
@@ -273,7 +317,8 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
       }
     }
     if (!hasAccess) {
-      redirect("/schedule");
+      console.warn("[watch] lecture access denied", { lectureId: lecture.id, studentUserId: student.userId });
+      redirect(`/schedule?blocked=1&reason=${encodeURIComponent("This lecture is for students of another batch.")}`);
     }
 
     // A lecture without a video link of its own plays the video of the class
@@ -295,6 +340,15 @@ export default async function WatchLecturePage({ params }: { params?: { lectureI
     );
   }
 
-  // Nothing with this id: back to the schedule (this used to play a demo video).
-  redirect("/schedule");
+  // Nothing in the database has this id (this used to play a demo video, then
+  // later silently bounced to today's schedule). Show an explicit, logged
+  // "not found" state so the student understands what happened.
+  console.error("[watch] no class or lecture found for id", { targetId, studentUserId: student.userId });
+  return (
+    <ClassUnavailable
+      title="Class not found"
+      icon="search_off"
+      message="We couldn't find this class. It may have been rescheduled or removed. Please open it again from your schedule."
+    />
+  );
 }

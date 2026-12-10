@@ -132,6 +132,8 @@ model User {
   assignedQuestions           Question[]           @relation("QuestionAssignedTo")
   delegatedQuestions          Question[]           @relation("QuestionAssignedBy")
   submittedCorrectionQuestions Question[]          @relation("QuestionCorrectionSubmittedBy")
+  correctedQuestions           QuestionCorrection[] @relation("QuestionCorrectedBy")
+  uploadedAudios               AudioUpload[]        @relation("AudioUploadedBy")
   whatsAppCampaignsCreated    WhatsAppCampaign[]   @relation("WhatsAppCampaignCreatedBy")
   aiGenerationBatches    AiGenerationBatch[] @relation("AiGenerationBatchCreatedBy")
   taxonomyTopicMemories  TaxonomyTopicMemory[] @relation("TaxonomyTopicMemoryCreatedBy")
@@ -1298,18 +1300,95 @@ model Attempt {
   // (resources/delete, chapters/[id]/tests/[testId]) explicitly delete
   // Attempt rows first, inside a transaction, before deleting the Test —
   // an intentional, auditable cascade rather than an implicit schema one.
+  // Set true once a question correction (answer-key change or statement-missing
+  // bonus) has retroactively recomputed this attempt's score. Lets the UI show
+  // "score updated after correction" and lets a re-run skip already-done work.
+  recalculated   Boolean       @default(false)
+
+  // Kept as Restrict deliberately — this is the DB-level safety net so no
+  // code path can ever silently wipe a student's attempt by deleting a
+  // Test out from under it. The actual "delete this test" admin routes
+  // (resources/delete, chapters/[id]/tests/[testId]) explicitly delete
+  // Attempt rows first, inside a transaction, before deleting the Test —
+  // an intentional, auditable cascade rather than an implicit schema one.
   test       Test?              @relation(fields: [testId], references: [id], onDelete: Restrict)
   dpp        Dpp?               @relation(fields: [dppId], references: [id])
   student    Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
   answers    AttemptAnswer[]
   violations AttemptViolation[]
   analysis   TestAttemptAnalysis?
+  bonusMarks AttemptBonusMark[]
 
   @@unique([testId, studentId])
   @@unique([dppId, studentId])
   @@index([testId])
   @@index([studentId])
   @@map("attempts")
+}
+
+/// Audit trail of a correction applied to a question after students had already
+/// attempted it: either the answer key changed, or the statement was found to
+/// be missing/broken. One row per correction; drives the retroactive score
+/// recompute and any bonus marks awarded.
+model QuestionCorrection {
+  id               String   @id @default(cuid())
+  questionId       String
+  // Previous and new correct option keys (JSON arrays). For a statement_missing
+  // correction the "answer" is moot, so these may be null.
+  oldCorrectAnswer Json?
+  newCorrectAnswer Json?
+  correctionType   String   // "statement_missing" | "answer_key_change"
+  reason           String?
+  affectedAttempts Int      @default(0)
+  correctedById    String?
+  appliedAt        DateTime @default(now())
+
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  correctedBy User?    @relation("QuestionCorrectedBy", fields: [correctedById], references: [id])
+
+  @@index([questionId])
+  @@map("question_corrections")
+}
+
+/// A bonus mark granted to one attempt for one question as a result of a
+/// correction (e.g. full marks to everyone when a question's statement was
+/// missing). Unique per (attempt, question) so re-running a correction is
+/// idempotent and can never double-award.
+model AttemptBonusMark {
+  id         String   @id @default(cuid())
+  attemptId  String
+  questionId String
+  bonusMarks Float
+  reason     String
+  createdAt  DateTime @default(now())
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@index([questionId])
+  @@map("attempt_bonus_marks")
+}
+
+/// History of teacher voice-over uploads for a question's solution (§6). The
+/// Question's active voice-over is Question.solutionAudioUrl; this table keeps
+/// every upload (so a replaced one is not lost) with who uploaded it, its
+/// duration and the sync offset used.
+model AudioUpload {
+  id           String   @id @default(cuid())
+  questionId   String
+  fileUrl      String
+  durationSec  Int?
+  offsetMs     Int      @default(0)
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation("AudioUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([questionId])
+  @@map("audio_uploads")
 }
 
 /// A student's 2nd, 3rd… sitting of a test / DPP / chapter test, for practice.
@@ -2797,6 +2876,12 @@ model Question {
   slug          String?      @unique
   questionCode  String?      @unique
   solution      String?
+  // Teacher's real voice-over for the solution (§6). When set, the solution
+  // player plays this instead of the built-in browser narrator. offsetMs lets
+  // the teacher nudge the audio into sync with a solution video.
+  solutionAudioUrl         String?
+  solutionAudioOffsetMs    Int          @default(0)
+  solutionAudioDurationSec Int?
   tags          String?
   ncertBook     String?
   ncertClass    String?
@@ -2888,6 +2973,9 @@ model Question {
   dppLinks              DppQuestion[]
   bookmarks             Bookmark[]
   answers               AttemptAnswer[]
+  corrections           QuestionCorrection[]
+  bonusMarks            AttemptBonusMark[]
+  audioUploads          AudioUpload[]
   assets                QuestionAsset[]
   revisionAttempts      RevisionQuestionAttempt[]
   auditLogs             QuestionAuditLog[]

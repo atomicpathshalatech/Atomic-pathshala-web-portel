@@ -5,11 +5,18 @@ import { prisma } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "@/lib/rbac/guard";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { computeDeadlineMs, finalizeAttempt } from "@/lib/test-engine/scoring";
+import { clampDwellSec } from "@/lib/test-engine/dwell";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { z } from "zod";
 
 // The answers on the student's screen at submit time (question id → option, or null for none).
-const submitSchema = z.object({ answers: z.record(z.string().min(1), z.string().min(1).max(20).nullable()).optional() });
+// `timings` carries the final per-question dwell (question id → seconds) so the
+// last question — and any question whose in-flight dwell never reached the
+// server — is credited with its real time. Absolute seconds, applied grow-only.
+const submitSchema = z.object({
+  answers: z.record(z.string().min(1), z.string().min(1).max(20).nullable()).optional(),
+  timings: z.record(z.string().min(1), z.number().int().min(0).max(6 * 60 * 60)).optional(),
+});
 // Answers sent with a submit are accepted up to this long after the deadline (slow networks at auto-submit).
 const SUBMIT_GRACE_MS = 2 * 60_000;
 import { areResultsReleased, resultsReleaseAt } from "@/lib/tests/schedule-rules";
@@ -73,6 +80,30 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         );
         reconciled = changes.length;
       }
+    }
+
+    // Persist the final per-question dwell so the analysis engine (which sums
+    // AttemptAnswer.timeTakenSec) reports real per-question and overall times.
+    // Grow-only, and only for questions that have a saved answer row.
+    const timings = body.success ? body.data.timings : undefined;
+    if (timings && Object.keys(timings).length) {
+      const rows = await prisma.attemptAnswer.findMany({
+        where: { attemptId: attempt.id },
+        select: { questionId: true, timeTakenSec: true },
+      });
+      const updates = rows
+        .map((row) => {
+          const raw = timings[row.questionId];
+          const next = raw === undefined ? 0 : clampDwellSec(raw);
+          return next > row.timeTakenSec
+            ? prisma.attemptAnswer.updateMany({
+                where: { attemptId: attempt.id, questionId: row.questionId },
+                data: { timeTakenSec: next },
+              })
+            : null;
+        })
+        .filter((u): u is NonNullable<typeof u> => u !== null);
+      if (updates.length) await prisma.$transaction(updates);
     }
 
     const finalized = await finalizeAttempt(attempt.id, isLate);

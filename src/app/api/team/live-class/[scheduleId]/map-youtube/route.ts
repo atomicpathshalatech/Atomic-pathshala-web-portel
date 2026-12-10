@@ -6,7 +6,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { extractYouTubeVideoId } from "@/lib/live-class/youtube";
-import { pusherServer, sessionChannel, WB_EVENTS } from "@/lib/realtime/pusher-server";
+import { notifyLiveClassWentLive } from "@/lib/live-class/notify-students";
 import { assertCanControlLiveClass } from "@/lib/live-class/ownership";
 import { syncLiveSessionOnStart } from "@/lib/live-session/service";
 
@@ -141,19 +141,18 @@ export async function POST(
       }).catch((err) => console.warn("[map-youtube] Lecture update notice:", err));
     }
 
-    // 4. Real-time broadcast
+    // 4. Real-time broadcast — on BOTH the schedule channel (students who were
+    // waiting before this session existed) and the session channel (students
+    // who joined after). Firing only on the session channel was why a mapped
+    // MAIN/second-channel class showed chat but no video for waiting students.
     try {
-      await pusherServer.trigger(sessionChannel(wbSession.id), WB_EVENTS.LIVE_PHASE_CHANGED, {
+      await notifyLiveClassWentLive({
+        scheduleId,
+        whiteboardSessionId: wbSession.id,
         phase: "LIVE",
-        livePhase: "LIVE",
         videoTransport: "YOUTUBE",
         youtubeVideoId: videoId,
-        actualStartedAt: now.toISOString(),
-        serverTime: now.toISOString(),
-      });
-      await pusherServer.trigger(sessionChannel(wbSession.id), WB_EVENTS.CONFIG_UPDATED, {
-        videoTransport: "YOUTUBE",
-        youtubeVideoId: videoId,
+        actualStartedAt: now,
       });
     } catch (pushErr) {
       console.warn("[map-youtube] Pusher broadcast warning:", pushErr);

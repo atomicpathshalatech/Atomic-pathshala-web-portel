@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { configureYouTubeSession, updateBroadcastPhase, extractYouTubeVideoId } from "@/lib/live-class/youtube";
 import { LiveClassPhase, VideoTransport } from "@prisma/client";
-import { pusherServer, sessionChannel, WB_EVENTS } from "@/lib/realtime/pusher-server";
+import { notifyLiveClassWentLive } from "@/lib/live-class/notify-students";
 import { assertCanControlLiveClass } from "@/lib/live-class/ownership";
 import { ensureOpenLiveSession, setLiveSessionDelivery, syncLiveSessionOnStart } from "@/lib/live-session/service";
 import { effectiveClassEnd } from "@/lib/whiteboard/lifecycle";
@@ -131,35 +131,16 @@ export async function POST(request: NextRequest, { params }: { params: { schedul
     const { cache } = await import("@/lib/cache/redis");
     await cache.del(`wb:schedule:${scheduleId}`);
 
-    // Realtime broadcast
+    // Realtime broadcast — both the schedule channel (students who were
+    // waiting before this session existed) and the session channel.
     try {
-      // Also notify schedule channel directly in case student is subscribed to schedule id
-      if (scheduleId && scheduleId !== wbSession.id) {
-        await pusherServer.trigger(sessionChannel(scheduleId), WB_EVENTS.LIVE_PHASE_CHANGED, {
-          phase: effectivePhase,
-          livePhase: effectivePhase,
-          videoTransport: updatedWbSession.videoTransport,
-          youtubeVideoId: updatedWbSession.youtubeVideoId,
-          actualStartedAt: now.toISOString(),
-          serverTime: now.toISOString(),
-        }).catch(() => {});
-        await pusherServer.trigger(sessionChannel(scheduleId), WB_EVENTS.CONFIG_UPDATED, {
-          videoTransport: updatedWbSession.videoTransport,
-          youtubeVideoId: updatedWbSession.youtubeVideoId,
-        }).catch(() => {});
-      }
-
-      await pusherServer.trigger(sessionChannel(wbSession.id), WB_EVENTS.LIVE_PHASE_CHANGED, {
+      await notifyLiveClassWentLive({
+        scheduleId,
+        whiteboardSessionId: wbSession.id,
         phase: effectivePhase,
-        livePhase: effectivePhase,
         videoTransport: updatedWbSession.videoTransport,
         youtubeVideoId: updatedWbSession.youtubeVideoId,
-        actualStartedAt: now.toISOString(),
-        serverTime: now.toISOString(),
-      });
-      await pusherServer.trigger(sessionChannel(wbSession.id), WB_EVENTS.CONFIG_UPDATED, {
-        videoTransport: updatedWbSession.videoTransport,
-        youtubeVideoId: updatedWbSession.youtubeVideoId,
+        actualStartedAt: now,
       });
     } catch (pushErr) {
       console.warn("[broadcast] Pusher warning:", pushErr);
