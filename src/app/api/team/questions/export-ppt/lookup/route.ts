@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
+import { questionRowToPptItem } from "@/lib/questions/ppt-source";
 
 export interface PptQuestionTranslation {
   statement: string;
@@ -26,83 +27,6 @@ export interface PptQuestionItem {
   english: PptQuestionTranslation | null;
   hindi: PptQuestionTranslation | null;
   warnings: string[];
-}
-
-function buildSourceLabel(q: {
-  pyqExam: string | null;
-  pyqYear: number | null;
-  pyqSource: string | null;
-  ncertBook: string | null;
-  category: string | null;
-}): string | null {
-  const exam = q.pyqExam?.trim();
-  const year = q.pyqYear;
-  const source = q.pyqSource?.trim();
-  const ncert = q.ncertBook?.trim();
-  const category = q.category?.trim();
-
-  if (exam && year) {
-    const hasPyq = /pyq/i.test(exam);
-    return hasPyq ? `${exam} – ${year}` : `${exam} PYQ – ${year}`;
-  }
-  if (source) return source;
-  if (exam) return exam;
-  if (ncert) return /ncert/i.test(ncert) ? ncert : `NCERT (${ncert})`;
-  if (category && /^(ncert|pyq|exemplar|jee|neet|aiims)/i.test(category)) return category;
-  return null;
-}
-
-function isReferenceImageUrl(url?: string | null): boolean {
-  if (!url) return false;
-  const lower = url.toLowerCase();
-  return (
-    url.includes("/questions/q_") ||
-    url.includes("/ref_") ||
-    lower.includes("reference") ||
-    lower.includes("question-ref")
-  );
-}
-
-function normalizeOptions(raw: unknown): Record<string, string> {
-  if (!raw) return {};
-  if (Array.isArray(raw)) {
-    const out: Record<string, string> = {};
-    const keys = ["A", "B", "C", "D", "E", "F"];
-    raw.forEach((item, idx) => {
-      const k = keys[idx] || String(idx + 1);
-      if (typeof item === "string") {
-        out[k] = item;
-      } else if (item && typeof item === "object") {
-        const obj = item as { id?: string; key?: string; text?: string; label?: string; value?: string };
-        const key = (obj.id || obj.key || k).toUpperCase();
-        out[key] = String(obj.text ?? obj.label ?? obj.value ?? "");
-      }
-    });
-    return out;
-  }
-  if (typeof raw === "object") {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      if (v !== null && v !== undefined) {
-        out[k.toUpperCase()] = String(v);
-      }
-    }
-    return out;
-  }
-  return {};
-}
-
-function normalizeCorrectIds(raw: unknown): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) {
-    return raw
-      .map((x) => String(x ?? "").trim().toUpperCase())
-      .filter(Boolean);
-  }
-  if (typeof raw === "string" && raw.trim()) {
-    return [raw.trim().toUpperCase()];
-  }
-  return [];
 }
 
 function parseRawIds(input: string): {
@@ -218,63 +142,7 @@ export async function POST(req: NextRequest) {
       }
       matchedQuestionIds.add(q.id);
 
-      const enTrans = q.translations.find((t) => t.language.toUpperCase() === "ENGLISH") || q.translations[0];
-      const hiTrans = q.translations.find((t) => t.language.toUpperCase() === "HINDI");
-
-      const english: PptQuestionTranslation | null = enTrans
-        ? {
-            statement: enTrans.statement || "",
-            options: normalizeOptions(enTrans.options),
-            correctOptionIds: normalizeCorrectIds(enTrans.correctOptionIds),
-          }
-        : null;
-
-      const hindi: PptQuestionTranslation | null = hiTrans
-        ? {
-            statement: hiTrans.statement || "",
-            options: normalizeOptions(hiTrans.options),
-            correctOptionIds: normalizeCorrectIds(hiTrans.correctOptionIds),
-          }
-        : null;
-
-      const diagramAsset = q.assets.find(
-        (a) => a.type === "DIAGRAM" && a.publicUrl && !isReferenceImageUrl(a.publicUrl)
-      );
-      const imageUrl =
-        diagramAsset?.publicUrl ||
-        (q.imageUrl && !isReferenceImageUrl(q.imageUrl) ? q.imageUrl : null);
-
-      const warnings: string[] = [];
-      const primary = english || hindi;
-      if (!primary || !primary.statement.trim()) {
-        warnings.push("Missing question statement");
-      }
-      if (q.type !== "INTEGER" && q.type !== "NUMERICAL") {
-        const optCount = Object.values(primary?.options ?? {}).filter((v) => v.trim().length > 0).length;
-        if (optCount < 2) {
-          warnings.push("Missing or incomplete options");
-        }
-      }
-      const correctKeys = primary?.correctOptionIds ?? [];
-      if (correctKeys.length === 0) {
-        warnings.push("Missing correct answer in database");
-      }
-
-      questions.push({
-        id: q.id,
-        questionCode: q.questionCode,
-        subject: q.subject,
-        chapter: q.chapter,
-        topic: q.topic,
-        type: q.type,
-        difficulty: q.difficulty,
-        sourceLabel: buildSourceLabel(q),
-        imageUrl,
-        camDrawData: q.camDrawData ?? null,
-        english,
-        hindi,
-        warnings,
-      });
+      questions.push(questionRowToPptItem(q));
     }
 
     return apiSuccess({
