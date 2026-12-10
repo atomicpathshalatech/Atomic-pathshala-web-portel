@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormulaText } from "@/components/test-portal/FormulaText";
 import { stripEmbeddedOptions } from "@/lib/questions/structure-parser";
+import { DwellTracker } from "@/lib/test-engine/dwell";
 import { isNativeApp } from "@/lib/platform";
 import { ExamLanguageModal } from "./ExamLanguageModal";
 import { ExamInstructionsView } from "./ExamInstructionsView";
@@ -209,6 +210,12 @@ export function ExamRunner({
   const sendingRef = useRef<Set<string>>(new Set());
   const stopSavingRef = useRef(false);
   const [unsavedCount, setUnsavedCount] = useState(0);
+
+  // Per-question dwell timing (wall-clock, immune to background-tab throttling
+  // and double-timer drift). `enter(qid)` is driven by the effect below on
+  // every question change; saves and the final submit read its running totals.
+  const dwellRef = useRef<DwellTracker | null>(null);
+  if (!dwellRef.current) dwellRef.current = new DwellTracker();
 
   // Answers from the server; after a refresh, the same question, language and marks as before.
   const startFrom = useCallback((d: ExamAttemptData) => {
@@ -582,7 +589,7 @@ export function ExamRunner({
             const res = await fetch(`${base}/answers`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ questionId, selectedOption: value }),
+              body: JSON.stringify({ questionId, selectedOption: value, timeTakenSec: dwellRef.current?.secondsFor(questionId) ?? 0 }),
             });
             if (res.ok) outcome = "saved";
             // Time is up / already submitted / not part of the test: sending again cannot help.
@@ -636,6 +643,14 @@ export function ExamRunner({
 
   // 7. Actions: Save & Next, Clear, Save & Mark, Mark & Next
   const currentQ = data?.questions[currentIndex];
+
+  // Start the dwell clock for whichever question is on screen. Runs on first
+  // paint, on every navigation, and after a resume-from-refresh — `enter`
+  // commits the previous question's time and is a no-op if the id is unchanged
+  // (e.g. a language toggle re-render), so no time is lost or double-counted.
+  useEffect(() => {
+    if (phase === "RUNNING" && currentQ?.id) dwellRef.current?.enter(currentQ.id);
+  }, [phase, currentQ?.id]);
 
   const handleSelectOption = (optKey: string) => {
     if (!currentQ) return;
@@ -741,10 +756,14 @@ export function ExamRunner({
       for (let i = 0; i < 20 && sendingRef.current.size > 0 && Object.keys(unsavedRef.current).length > 0; i++) await wait(250);
       // The submit carries every answer shown on this screen, so nothing the
       // student chose is lost even if a save above never got through.
+      // Fold in the time still accruing on the current question, then send the
+      // final per-question dwell so the last question is credited too.
+      dwellRef.current?.commit();
+      const timings = dwellRef.current?.snapshot() ?? {};
       const res = await fetch(`${base}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: answersRef.current }),
+        body: JSON.stringify({ answers: answersRef.current, timings }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {

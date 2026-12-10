@@ -29,6 +29,11 @@ export const testAnswerUpsertSchema = z.object({
   // explicitly clears a previously-saved answer (student changed their mind
   // back to "skip").
   selectedOption: z.string().min(1).max(20).nullable(),
+  // Accumulated wall-clock seconds the student has spent on this question so
+  // far (see lib/test-engine/dwell). Absolute, not additive — the server
+  // stores it as-is. Optional so older clients keep working. Hard-capped to a
+  // sane range; the server clamps again defensively.
+  timeTakenSec: z.number().int().min(0).max(6 * 60 * 60).optional(),
 });
 
 export const attemptViolationSchema = z.object({
