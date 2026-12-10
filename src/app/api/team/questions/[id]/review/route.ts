@@ -8,6 +8,57 @@ import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * §4.2 — Question-ID review. Returns the question as it stands now (statement,
+ * options, correct answer per language) plus how many student attempts included
+ * it and how they did, so an admin can review a flagged question by its ID and
+ * decide whether a correction is needed.
+ */
+export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) throw new UnauthorizedError();
+    await requirePermission(session.user.id, PERMISSIONS.QUESTION_READ);
+
+    const question = await prisma.question.findUnique({
+      where: { id: params.id },
+      include: {
+        translations: { select: { language: true, statement: true, options: true, correctOptionIds: true, solution: true } },
+        corrections: { orderBy: { appliedAt: "desc" }, take: 20 },
+      },
+    });
+    if (!question) return apiError("Question not found", 404);
+
+    // Usage + performance across submitted attempts (every test the question is in).
+    const answers = await prisma.attemptAnswer.findMany({
+      where: { questionId: params.id, attempt: { status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] } } },
+      select: { isCorrect: true, attemptId: true },
+    });
+    const attemptCount = answers.length;
+    const correct = answers.filter((a) => a.isCorrect === true).length;
+    const incorrect = answers.filter((a) => a.isCorrect === false).length;
+
+    return apiSuccess({
+      question: {
+        id: question.id,
+        questionCode: question.questionCode,
+        type: question.type,
+        translations: question.translations,
+      },
+      corrections: question.corrections,
+      attemptStats: {
+        attemptCount,
+        correct,
+        incorrect,
+        unanswered: attemptCount - correct - incorrect,
+        accuracy: attemptCount > 0 ? Math.round((correct / attemptCount) * 100) : null,
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
