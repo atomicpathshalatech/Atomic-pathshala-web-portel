@@ -5,7 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 
 const overrideSchema = z.object({
   auditId: z.string().min(1),
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!existing) {
-      return handleApiError(new Error("Audit record not found"), 404);
+      return apiError("Audit record not found", 404);
     }
 
     // Merge override updates

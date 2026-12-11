@@ -1507,9 +1507,7 @@ export function StudentLiveClassRoom({
   const { goBack } = useBackNavigation({ fallbackHref: "/schedule" });
   const [confirmingLeave, setConfirmingLeave] = useState(false);
 
-  useBlockBrowserBack(wbSession?.livePhase === "LIVE", () => {
-    setConfirmingLeave(true);
-  });
+  useBlockBrowserBack(wbSession?.livePhase === "LIVE");
 
   const handleLeaveClass = useCallback(() => {
     setConfirmingLeave(false);

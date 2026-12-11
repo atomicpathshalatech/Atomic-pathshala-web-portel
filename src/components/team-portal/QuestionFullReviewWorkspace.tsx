@@ -2365,7 +2365,7 @@ export function QuestionFullReviewWorkspace({
                     <div className="mt-3 p-3 rounded-2xl bg-emerald-50/20 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 animate-in fade-in">
                       <StandardSolutionView
                         solution={activeTrans?.solution || question.solution || "No detailed step-by-step solution provided."}
-                        activeLanguage={previewLang === "HI" ? "HINDI" : "ENGLISH"}
+                        activeLanguage={cbtPreviewLang === "HINDI" ? "HINDI" : "ENGLISH"}
                         subject={question.subject}
                         correctOptionKey={correctOptionIds[0]}
                         options={typeof activeTrans?.options === "object" && !Array.isArray(activeTrans?.options) ? activeTrans?.options : undefined}

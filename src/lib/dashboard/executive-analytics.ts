@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { getISTDayBounds, getDateRangeBounds } from "@/lib/analytics/ist-dates";
-import { getActiveNowOverview, type ActiveNowOverviewData } from "@/lib/analytics/session-tracking";
+import { getActiveNowOverview } from "@/lib/analytics/session-tracking";
+
+type ActiveNowOverviewData = Awaited<ReturnType<typeof getActiveNowOverview>>;
 
 export interface ExecutiveDashboardData {
   activeNow: ActiveNowOverviewData;

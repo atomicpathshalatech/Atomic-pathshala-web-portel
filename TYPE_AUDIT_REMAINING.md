@@ -17,6 +17,10 @@ branch. Band-aiding them (casting, `as any`, `!`) would hide the real problem.
 These behave like the `TS2304` class already fixed: at runtime they throw or pass
 `undefined` where a value is required.
 
+> **Update:** A2, A3 and A4 below are now **FIXED** (each had a clear, correct fix).
+> **A1 (missing RBAC permission constants) is the only group-A item still open** — it
+> needs your access-control decision and was deliberately left untouched.
+
 ### A1. Missing RBAC permission constants (7 API routes) — SECURITY-SENSITIVE
 The code reads permission keys that are **not defined** in the permissions registry
 (`src/lib/rbac/permissions` or equivalent). `PERMISSIONS.X` is therefore `undefined`,

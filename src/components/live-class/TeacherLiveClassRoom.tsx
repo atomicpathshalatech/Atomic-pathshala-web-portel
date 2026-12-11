@@ -483,7 +483,7 @@ export function TeacherLiveClassRoom({
   // the right panel anytime to give the whiteboard maximum writeable area.
   const [panelOpen, setPanelOpen] = useState(false);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useState(false);
-  const mainCanvasContainerRef = useRef<HTMLElement>(null);
+  const mainCanvasContainerRef = useRef<HTMLElement | null>(null);
   const [stageDimensions, setStageDimensions] = useState<{ width: number; height: number }>({ width: 960, height: 540 });
 
   const computeStage = useCallback(() => {
@@ -852,9 +852,7 @@ export function TeacherLiveClassRoom({
   const { goBack } = useBackNavigation({ fallbackHref: "/team/my-schedule" });
   const [confirmingLeave, setConfirmingLeave] = useState(false);
 
-  useBlockBrowserBack(wbSession?.livePhase === "LIVE", () => {
-    setConfirmingLeave(true);
-  });
+  useBlockBrowserBack(wbSession?.livePhase === "LIVE");
 
   const handleLeaveClass = useCallback(async () => {
     if (autosaveTimer.current) {

@@ -5,7 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { runMultiModelAudit } from "@/lib/ai-provider/multi-model-hub";
 import { retrieveSourceContext } from "@/lib/source-library/service";
 import { QuestionSnapshot } from "@/lib/ai-provider/types";
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
         include: { translations: true },
       });
       if (!q) {
-        return handleApiError(new Error("Question not found"), 404);
+        return apiError("Question not found", 404);
       }
 
       const enTrans = q.translations.find((t) => t.language === "ENGLISH") || q.translations[0];
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
         type: q.type || "SINGLE_CORRECT",
       };
     } else {
-      return handleApiError(new Error("Either questionId or snapshot is required"), 400);
+      return apiError("Either questionId or snapshot is required", 400);
     }
 
     // Retrieve source material grounding context if available

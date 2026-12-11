@@ -14,7 +14,6 @@ import {
   AlertCircle,
   Wifi,
   Battery,
-  SimCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CrmLead } from "./types";
