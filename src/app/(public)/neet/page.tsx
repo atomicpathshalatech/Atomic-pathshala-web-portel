@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 
@@ -30,29 +31,37 @@ export const metadata: Metadata = {
 };
 
 export default async function NeetLandingPage() {
-  const [course, batches, teachers, pyqCount] = await Promise.all([
-    prisma.course.findFirst({
-      where: { slug: "neet-ug-2026" },
-      include: { subjects: true },
-    }),
-    prisma.batch.findMany({
-      where: { targetExam: "NEET", status: "ACTIVE" },
-      select: { id: true, name: true, code: true, description: true, thumbnailUrl: true },
-    }),
-    prisma.teacher.findMany({
-      where: {
-        onboardingStatus: { not: "REJECTED" },
-        OR: [{ department: { in: ["Chemistry", "Physics", "Biology", "NEET"] } }, { targetExams: { has: "NEET" } }],
-      },
-      include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
-      take: 6,
-    }),
-    prisma.pyqOccurrence.count({
-      where: {
-        exam: { canonicalType: "NEET_UG" },
-        verificationStatus: "VERIFIED",
-      },
-    }),
+  const [batches, teachers, pyqCount] = await Promise.all([
+    safe(
+      prisma.batch.findMany({
+        where: { targetExam: "NEET", status: "ACTIVE" },
+        select: { id: true, name: true, code: true, description: true, thumbnailUrl: true },
+      }),
+      [],
+      "neet:batches",
+    ),
+    safe(
+      prisma.teacher.findMany({
+        where: {
+          onboardingStatus: { not: "REJECTED" },
+          OR: [{ department: { in: ["Chemistry", "Physics", "Biology", "NEET"] } }, { targetExams: { has: "NEET" } }],
+        },
+        include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
+        take: 6,
+      }),
+      [],
+      "neet:teachers",
+    ),
+    safe(
+      prisma.pyqOccurrence.count({
+        where: {
+          exam: { canonicalType: "NEET_UG" },
+          verificationStatus: "VERIFIED",
+        },
+      }),
+      0,
+      "neet:pyqCount",
+    ),
   ]);
 
   const faqs = [

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 
@@ -31,20 +32,28 @@ export const metadata: Metadata = {
 
 export default async function ChemistryLandingPage() {
   const [chemistryTeachers, chemQuestionsCount] = await Promise.all([
-    prisma.teacher.findMany({
-      where: {
-        onboardingStatus: { not: "REJECTED" },
-        OR: [{ department: "Chemistry" }, { subjects: { has: "Chemistry" } }],
-      },
-      include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
-    }),
-    prisma.question.count({
-      where: {
-        isPublished: true,
-        subject: { contains: "Chemistry", mode: "insensitive" },
-        pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
-      },
-    }),
+    safe(
+      prisma.teacher.findMany({
+        where: {
+          onboardingStatus: { not: "REJECTED" },
+          OR: [{ department: "Chemistry" }, { subjects: { has: "Chemistry" } }],
+        },
+        include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
+      }),
+      [],
+      "chemistry:teachers",
+    ),
+    safe(
+      prisma.question.count({
+        where: {
+          isPublished: true,
+          subject: { contains: "Chemistry", mode: "insensitive" },
+          pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
+        },
+      }),
+      0,
+      "chemistry:questionsCount",
+    ),
   ]);
 
   const branches = [

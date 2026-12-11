@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 
@@ -30,20 +31,28 @@ export const metadata: Metadata = {
 
 export default async function JeeLandingPage() {
   const [teachers, pyqCount] = await Promise.all([
-    prisma.teacher.findMany({
-      where: {
-        onboardingStatus: { not: "REJECTED" },
-        OR: [{ department: { in: ["Physics", "Chemistry", "Mathematics"] } }, { targetExams: { has: "JEE Main" } }],
-      },
-      include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
-      take: 6,
-    }),
-    prisma.pyqOccurrence.count({
-      where: {
-        exam: { canonicalType: { in: ["JEE_MAIN", "JEE_ADVANCED"] } },
-        verificationStatus: "VERIFIED",
-      },
-    }),
+    safe(
+      prisma.teacher.findMany({
+        where: {
+          onboardingStatus: { not: "REJECTED" },
+          OR: [{ department: { in: ["Physics", "Chemistry", "Mathematics"] } }, { targetExams: { has: "JEE Main" } }],
+        },
+        include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
+        take: 6,
+      }),
+      [],
+      "jee:teachers",
+    ),
+    safe(
+      prisma.pyqOccurrence.count({
+        where: {
+          exam: { canonicalType: { in: ["JEE_MAIN", "JEE_ADVANCED"] } },
+          verificationStatus: "VERIFIED",
+        },
+      }),
+      0,
+      "jee:pyqCount",
+    ),
   ]);
 
   const faqs = [

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 
@@ -30,20 +31,28 @@ export const metadata: Metadata = {
 
 export default async function BiologyLandingPage() {
   const [bioTeachers, bioQuestionsCount] = await Promise.all([
-    prisma.teacher.findMany({
-      where: {
-        onboardingStatus: { not: "REJECTED" },
-        OR: [{ department: "Biology" }, { subjects: { has: "Biology" } }],
-      },
-      include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
-    }),
-    prisma.question.count({
-      where: {
-        isPublished: true,
-        subject: { in: ["Biology", "Botany", "Zoology"] },
-        pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
-      },
-    }),
+    safe(
+      prisma.teacher.findMany({
+        where: {
+          onboardingStatus: { not: "REJECTED" },
+          OR: [{ department: "Biology" }, { subjects: { has: "Biology" } }],
+        },
+        include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
+      }),
+      [],
+      "biology:teachers",
+    ),
+    safe(
+      prisma.question.count({
+        where: {
+          isPublished: true,
+          subject: { in: ["Biology", "Botany", "Zoology"] },
+          pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
+        },
+      }),
+      0,
+      "biology:questionsCount",
+    ),
   ]);
 
   const jsonLd = [

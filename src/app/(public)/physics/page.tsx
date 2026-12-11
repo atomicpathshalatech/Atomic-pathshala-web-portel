@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 
@@ -30,20 +31,28 @@ export const metadata: Metadata = {
 
 export default async function PhysicsLandingPage() {
   const [physicsTeachers, physCount] = await Promise.all([
-    prisma.teacher.findMany({
-      where: {
-        onboardingStatus: { not: "REJECTED" },
-        OR: [{ department: "Physics" }, { subjects: { has: "Physics" } }],
-      },
-      include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
-    }),
-    prisma.question.count({
-      where: {
-        isPublished: true,
-        subject: { contains: "Physics", mode: "insensitive" },
-        pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
-      },
-    }),
+    safe(
+      prisma.teacher.findMany({
+        where: {
+          onboardingStatus: { not: "REJECTED" },
+          OR: [{ department: "Physics" }, { subjects: { has: "Physics" } }],
+        },
+        include: { user: { select: { name: true, photoUrl: true } }, seoProfile: true },
+      }),
+      [],
+      "physics:teachers",
+    ),
+    safe(
+      prisma.question.count({
+        where: {
+          isPublished: true,
+          subject: { contains: "Physics", mode: "insensitive" },
+          pyqOccurrences: { some: { verificationStatus: "VERIFIED" } },
+        },
+      }),
+      0,
+      "physics:questionsCount",
+    ),
   ]);
 
   const units = [
