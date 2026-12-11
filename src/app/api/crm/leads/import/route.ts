@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
     if (lines.length < 2) return apiError("CSV file is empty or missing data rows", 400);
 
-    const header = lines[0].split(",").map((h) => h.replace(/^["']|["']$/g, "").trim().toLowerCase());
+    const header = lines[0]!.split(",").map((h) => h.replace(/^["']|["']$/g, "").trim().toLowerCase());
     const nameIdx = header.findIndex((h) => h.includes("name"));
     const phoneIdx = header.findIndex((h) => h.includes("phone") || h.includes("mobile"));
     const emailIdx = header.findIndex((h) => h.includes("email"));
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     const errors: string[] = [];
 
     for (let i = 1; i < lines.length; i++) {
-      const parts = lines[i].split(",").map((p) => p.replace(/^["']|["']$/g, "").trim());
+      const parts = lines[i]!.split(",").map((p) => p.replace(/^["']|["']$/g, "").trim());
       const rawPhone = parts[phoneIdx];
       if (!rawPhone || rawPhone.length < 8) continue;
 

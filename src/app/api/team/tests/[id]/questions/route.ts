@@ -161,7 +161,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     // If single addition was requested and it's a duplicate, return 409 with rich details
     if (toAdd.length === 0 && duplicateDetailsList.length === 1 && input.questionIds.length === 1) {
-      const dup = duplicateDetailsList[0];
+      const dup = duplicateDetailsList[0]!;
       return apiError(
         `${dup.message} (${dup.assignedQuestionNumber} in ${dup.section}, Chapter: ${dup.chapter})`,
         409,
