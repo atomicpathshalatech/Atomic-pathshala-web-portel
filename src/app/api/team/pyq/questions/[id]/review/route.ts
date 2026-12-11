@@ -279,7 +279,7 @@ export async function POST(
 
         // Update PyqOccurrence if present
         if ((existingQuestion.pyqOccurrences?.length ?? 0) > 0 && (editedQuestion.pyqYear || editedQuestion.pyqExam || editedQuestion.session || editedQuestion.shift || editedQuestion.paper)) {
-          const occ = existingQuestion.pyqOccurrences![0];
+          const occ = existingQuestion.pyqOccurrences![0]!;
           await tx.pyqOccurrence.update({
             where: { id: occ.id },
             data: {

@@ -6,6 +6,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { getLeadById } from "@/lib/crm/crm-service";
 import { aiProviderGateway } from "@/lib/ai-gateway";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { z } from "zod";
 
 const aiRequestSchema = z.object({
@@ -17,7 +18,7 @@ const aiRequestSchema = z.object({
 function getGeminiClient(): GoogleGenerativeAI | null {
   const raw = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS;
   if (!raw) return null;
-  const key = raw.split(",")[0].trim();
+  const key = raw.split(",")[0]?.trim();
   return key ? new GoogleGenerativeAI(key) : null;
 }
 

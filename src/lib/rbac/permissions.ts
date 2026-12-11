@@ -176,6 +176,7 @@ export const PERMISSIONS = {
   CONTRACT_SIGN_SELF: "contract.sign.self",
   CONTRACT_READ_ANY: "contract.read.any",
   CONTRACT_CREATE: "contract.create",
+  CONTRACT_UPDATE: "contract.update",
 
   // Penalty & Compliance Rule Engine
   PENALTY_RULE_MANAGE: "penalty.rule.manage",
@@ -237,6 +238,10 @@ export const PERMISSIONS = {
   TESTIMONIAL_MANAGE: "cms.testimonial.manage",
   SEO_MANAGE: "cms.seo.manage",
   FOUNDER_MANAGE: "cms.founder.manage",
+
+  // System / AI infrastructure settings
+  SYSTEM_VIEW: "system.view",
+  SYSTEM_MANAGE: "system.manage",
 
   // AI Chat / Atomic Guru
   AICHAT_ADMIN_ACCESS: "aichat.admin.access",
@@ -735,6 +740,7 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.ONBOARDING_REVIEW,
     PERMISSIONS.CONTRACT_READ_ANY,
     PERMISSIONS.CONTRACT_CREATE,
+    PERMISSIONS.CONTRACT_UPDATE,
     PERMISSIONS.LEADERBOARD_READ,
     PERMISSIONS.HR_EMPLOYEE_MANAGE,
     PERMISSIONS.HR_SALARY_STRUCTURE_MANAGE,

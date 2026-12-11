@@ -1433,7 +1433,7 @@ export function ModuleEditor({ moduleId }: { moduleId: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => setPreviewMode((v) => !v)}
+                onClick={() => setPreviewMode(!previewMode)}
                 className={`px-3 py-1.5 rounded-full text-label-sm flex items-center gap-1.5 ${previewMode ? "bg-primary text-on-primary font-semibold" : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"}`}
                 title="Toggle a read-only preview that renders math (KaTeX) and images the way the export will"
               >

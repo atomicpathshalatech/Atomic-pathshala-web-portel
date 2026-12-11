@@ -346,7 +346,7 @@ export function TeacherMediaDiagnosticsHUD({
         analyserRef.current.getByteFrequencyData(dataArray);
         let sum = 0;
         for (let i = 0; i < dataArray.length; i++) {
-          sum += dataArray[i];
+          sum += dataArray[i] ?? 0;
         }
         const avg = sum / dataArray.length;
         const pct = Math.min(100, Math.round((avg / 128) * 100));

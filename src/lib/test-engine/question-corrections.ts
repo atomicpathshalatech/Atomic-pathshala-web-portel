@@ -120,7 +120,9 @@ export async function recomputeAttemptScore(attemptId: string): Promise<number |
   const bonuses: Record<string, number> = {};
   for (const b of attempt.bonusMarks) bonuses[b.questionId] = b.bonusMarks;
 
-  const { score, isCorrectByQuestion } = scoreAttempt(questions, answers, bonuses, isAnswerCorrect);
+  const { score, isCorrectByQuestion } = scoreAttempt(questions, answers, bonuses, (correct, selected, type) =>
+    isAnswerCorrect(correct, selected, type ?? undefined)
+  );
 
   const answerFlagUpdates = Object.entries(isCorrectByQuestion)
     .map(([qid, isCorrect]) => {

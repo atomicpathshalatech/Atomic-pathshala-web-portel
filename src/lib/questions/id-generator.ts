@@ -48,7 +48,7 @@ export function getSubjectPrefix(subjectName?: string | null): string {
       return prefix;
     }
   }
-  return SUBJECT_PREFIXES.SCIENCE;
+  return SUBJECT_PREFIXES.SCIENCE!;
 }
 
 /**

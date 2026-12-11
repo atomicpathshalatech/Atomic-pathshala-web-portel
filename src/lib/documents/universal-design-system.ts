@@ -173,9 +173,9 @@ export function drawRichParagraph(
       flushBufferToPart();
       isBold = !isBold;
       i += 2;
-    } else if (/\s/.test(clean[i])) {
+    } else if (/\s/.test(clean[i] ?? "")) {
       flushWord();
-      while (i < clean.length && /\s/.test(clean[i])) {
+      while (i < clean.length && /\s/.test(clean[i] ?? "")) {
         i++;
       }
     } else {
@@ -194,6 +194,7 @@ export function drawRichParagraph(
     let curX = x;
     for (let wIdx = 0; wIdx < lineWords.length; wIdx++) {
       const word = lineWords[wIdx];
+      if (!word) continue;
       for (const part of word.parts) {
         const font = part.isBold ? fonts.timesBold : fonts.timesRoman;
         page.drawText(part.text, {

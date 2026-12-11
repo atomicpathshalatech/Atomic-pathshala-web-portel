@@ -66,6 +66,13 @@ function AccountMenu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // Must be called unconditionally at the top level — NOT inside the
+  // `{open && (...)}` dropdown JSX below. useIsNativeApp() is a hook
+  // (useState + useEffect); calling it only when the menu is open made the
+  // hook count jump from 3 to 5 on open, which is React error #310
+  // ("rendered more hooks than during the previous render") and crashed the
+  // whole page the moment a student opened their profile/account menu.
+  const isNative = useIsNativeApp();
   const initial = studentName.trim().charAt(0).toUpperCase() || "A";
 
   useEffect(() => {
@@ -179,7 +186,7 @@ function AccountMenu({
             <span className="material-symbols-outlined text-lg text-cyan-500">insights</span>
             NEET 2026 Rank Predictor
           </Link>
-          {!useIsNativeApp() && (
+          {!isNative && (
           <button
             type="button"
             onClick={() => {

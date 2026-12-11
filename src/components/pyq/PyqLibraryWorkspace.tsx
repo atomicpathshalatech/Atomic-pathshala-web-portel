@@ -514,6 +514,7 @@ export function PyqLibraryWorkspace({ canImport, canBuildModules }: { canImport:
         <ul className="space-y-2">
           {data?.items.map((q) => {
             const en = q.translations.find((t) => t.language === "ENGLISH") ?? q.translations[0];
+            const hi = q.translations.find((t) => t.language === "HINDI");
             const isOpen = expanded.has(q.id);
             return (
               <li key={q.id} className={`rounded-2xl border bg-white dark:bg-slate-900 p-3 ${selected.has(q.id) ? "border-blue-400 ring-1 ring-blue-300" : "border-slate-200 dark:border-slate-800"}`}>

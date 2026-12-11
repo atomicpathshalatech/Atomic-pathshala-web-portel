@@ -330,7 +330,7 @@ export async function createLead(
 
   // Deduplication warning check
   const duplicates = await findDuplicateLeads(phone, data.email);
-  const duplicateOfId = duplicates.length > 0 ? duplicates[0].id : undefined;
+  const duplicateOfId = duplicates.length > 0 ? duplicates[0]!.id : undefined;
 
   const { score, priority } = calculateLeadScore({
     targetExam: data.targetExam,

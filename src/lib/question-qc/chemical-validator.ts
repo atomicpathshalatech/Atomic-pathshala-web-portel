@@ -98,7 +98,7 @@ export function validateChemistry(text: string, solutionText?: string): Chemical
   let match: RegExpExecArray | null;
   while ((match = formulaRegex.exec(combined)) !== null) {
     const candidate = match[1];
-    if (candidate.length > 1 && /[A-Z]/.test(candidate) && !["NEET", "NCERT", "CBSE", "AIIMS", "IIT"].includes(candidate)) {
+    if (candidate && candidate.length > 1 && /[A-Z]/.test(candidate) && !["NEET", "NCERT", "CBSE", "AIIMS", "IIT"].includes(candidate)) {
       detectedFormulas.push(candidate);
     }
   }
@@ -115,8 +115,8 @@ export function validateChemistry(text: string, solutionText?: string): Chemical
   const arrowRegex = /([^=\n\r]+?)(?:\\rightarrow|->|→)([^=\n\r]+)/g;
   let rxnMatch: RegExpExecArray | null;
   while ((rxnMatch = arrowRegex.exec(combined)) !== null) {
-    const reactantSide = rxnMatch[1];
-    const productSide = rxnMatch[2];
+    const reactantSide = rxnMatch[1] ?? "";
+    const productSide = rxnMatch[2] ?? "";
 
     const parseSideCharge = (side: string): number => {
       let totalCharge = 0;

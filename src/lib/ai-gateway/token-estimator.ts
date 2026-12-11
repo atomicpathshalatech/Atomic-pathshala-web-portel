@@ -45,7 +45,7 @@ export function calculateAICost(
   outputTokens: number,
   modelName: string
 ): AICostEstimate {
-  const pricing = MODEL_TOKEN_PRICING[modelName] || MODEL_TOKEN_PRICING.default;
+  const pricing = MODEL_TOKEN_PRICING[modelName] || MODEL_TOKEN_PRICING.default!;
   const inputUsd = (inputTokens / 1_000_000) * pricing.inputUsdPerM;
   const outputUsd = (outputTokens / 1_000_000) * pricing.outputUsdPerM;
   const totalUsd = inputUsd + outputUsd;

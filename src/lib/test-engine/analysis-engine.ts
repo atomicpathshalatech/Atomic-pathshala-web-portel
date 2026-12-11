@@ -1337,7 +1337,7 @@ export async function getPrivacySafeLeaderboard(testId: string, currentStudentId
   const allRows = attempts.map((att, idx) => {
     const isMe = att.studentId === currentStudentId;
     if (idx > 0) {
-      const prev = attempts[idx - 1];
+      const prev = attempts[idx - 1]!;
       const sameScore = (prev.score ?? 0) === (att.score ?? 0);
       const sameAcc = (prev.analysis?.accuracy ?? 0) === (att.analysis?.accuracy ?? 0);
       const sameTime = (prev.analysis?.timeTakenSec ?? 0) === (att.analysis?.timeTakenSec ?? 0);

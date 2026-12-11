@@ -57,10 +57,10 @@ export function validateMathematics(text: string, solutionText?: string): Mathem
     const arithmeticPattern = /(\d+(?:\.\d+)?)\s*([\+\-\*\/])\s*(\d+(?:\.\d+)?)\s*=\s*(\d+(?:\.\d+)?)/g;
     let arithMatch: RegExpExecArray | null;
     while ((arithMatch = arithmeticPattern.exec(solutionText)) !== null) {
-      const a = parseFloat(arithMatch[1]);
+      const a = parseFloat(arithMatch[1] ?? "");
       const op = arithMatch[2];
-      const b = parseFloat(arithMatch[3]);
-      const stated = parseFloat(arithMatch[4]);
+      const b = parseFloat(arithMatch[3] ?? "");
+      const stated = parseFloat(arithMatch[4] ?? "");
       let expected: number | null = null;
 
       if (op === "+") expected = a + b;

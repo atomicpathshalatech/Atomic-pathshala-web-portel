@@ -43,7 +43,7 @@ export async function getNextEmployeeSequence(): Promise<number> {
   for (const emp of employees) {
     const match = emp.employeeId.match(/^AP(\d{5})$/i);
     if (match) {
-      const num = parseInt(match[1], 10);
+      const num = parseInt(match[1] ?? "", 10);
       if (!isNaN(num) && num > maxNum) {
         maxNum = num;
       }
@@ -59,7 +59,7 @@ export async function getNextEmployeeSequence(): Promise<number> {
     for (const m of legacyMappings) {
       const match = m.newEmployeeId.match(/^AP(\d{5})$/i);
       if (match) {
-        const num = parseInt(match[1], 10);
+        const num = parseInt(match[1] ?? "", 10);
         if (!isNaN(num) && num > maxNum) {
           maxNum = num;
         }
