@@ -17,9 +17,12 @@ branch. Band-aiding them (casting, `as any`, `!`) would hide the real problem.
 These behave like the `TS2304` class already fixed: at runtime they throw or pass
 `undefined` where a value is required.
 
-> **Update:** A2, A3 and A4 below are now **FIXED** (each had a clear, correct fix).
-> **A1 (missing RBAC permission constants) is the only group-A item still open** — it
-> needs your access-control decision and was deliberately left untouched.
+> **Update:** All of group A (A1, A2, A3, A4) is now **FIXED**.
+> A1 was resolved with the owner's decision: added `CONTRACT_UPDATE`, `SYSTEM_VIEW`,
+> `SYSTEM_MANAGE` to the permissions registry; `CONTRACT_UPDATE` granted to HR (plus
+> ADMIN/FOUNDER who already hold everything); `SYSTEM_VIEW`/`SYSTEM_MANAGE` left to
+> ADMIN/FOUNDER only. The check reads the static `ROLE_PERMISSION_DEFAULTS` map at
+> runtime, so no DB seed/migration is required.
 
 ### A1. Missing RBAC permission constants (7 API routes) — SECURITY-SENSITIVE
 The code reads permission keys that are **not defined** in the permissions registry
