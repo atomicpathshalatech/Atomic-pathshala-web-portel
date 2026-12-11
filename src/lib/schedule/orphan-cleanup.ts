@@ -18,8 +18,14 @@ export const ACTIVE_LECTURE_WHERE: Prisma.LectureWhereInput = {
 };
 
 export const NON_ORPHAN_SCHEDULE_WHERE: Prisma.BatchScheduleWhereInput = {
-  NOT: { notes: "Chapter deleted" },
   AND: [
+    // Exclude only rows explicitly tombstoned with notes = "Chapter deleted".
+    // This MUST keep rows where notes IS NULL (the normal case): a bare
+    // `NOT: { notes: "Chapter deleted" }` compiles to `NOT(notes = '...')`,
+    // which is NULL — and therefore false — for every notes IS NULL row, so
+    // it silently hid all normally-conducted classes from every schedule,
+    // batch-home and team listing. Spell out the null case so they survive.
+    { OR: [{ notes: null }, { notes: { not: "Chapter deleted" } }] },
     { OR: [{ chapterId: null }, { chapter: ACTIVE_CHAPTER_WHERE }] },
     {
       OR: [
