@@ -210,7 +210,7 @@ export function InbuiltTelecallerModal({
               <div>
                 <p className="text-sm font-semibold text-on-surface">Ready to connect with student</p>
                 <p className="text-xs text-on-surface-variant mt-1 max-w-sm mx-auto">
-                  Student will receive this call showing <strong>{virtualLine.split(" ")[0]}</strong>. Your personal mobile number will NOT be shared.
+                  Student will receive this call showing <strong>{virtualLine?.split(" ")[0]}</strong>. Your personal mobile number will NOT be shared.
                 </p>
               </div>
               <button

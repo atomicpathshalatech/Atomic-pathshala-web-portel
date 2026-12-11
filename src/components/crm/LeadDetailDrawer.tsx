@@ -91,7 +91,7 @@ export function LeadDetailDrawer({
         if (json.data.lead.targetBatchId) {
           setAdmissionBatchId(json.data.lead.targetBatchId);
         } else if (batches.length > 0) {
-          setAdmissionBatchId(batches[0].id);
+          setAdmissionBatchId(batches[0]!.id);
         }
       } else {
         toast.error(json.error || "Could not load lead details");

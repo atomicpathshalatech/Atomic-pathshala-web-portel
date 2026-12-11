@@ -112,7 +112,7 @@ export function LeaderboardBoard() {
       const t = xpTier(entry.percentile);
       return `${t.emoji} ${t.name} · Level ${entry.level}`;
     }
-    const attempts = "testsAttempted" in entry ? entry.testsAttempted : 1;
+    const attempts = ("testsAttempted" in entry ? entry.testsAttempted : 1) ?? 1;
     return `${attempts} test${attempts > 1 ? "s" : ""} · Total ${entry.score} marks`;
   }
 

@@ -297,8 +297,8 @@ export function RoleSimulatorDashboard() {
             onClick={() => {
               setActiveTab("ROLE");
               if (!selectedRoleName && roles.length > 0) {
-                setSelectedRoleName(roles[0].name);
-                triggerRoleSimulation(roles[0].name);
+                setSelectedRoleName(roles[0]!.name);
+                triggerRoleSimulation(roles[0]!.name);
               } else if (selectedRoleName) {
                 triggerRoleSimulation(selectedRoleName);
               }

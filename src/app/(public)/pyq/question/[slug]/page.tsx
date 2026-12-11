@@ -23,7 +23,7 @@ function buildSlugFilter(rawSlug: string) {
   const decoded = decodeURIComponent(rawSlug || "").trim();
   const normalized = decoded.toLowerCase().replace(/[\s_]+/g, "-");
   const codeMatch = decoded.match(/([a-zA-Z]\d{8,12})/);
-  const extractedCode = codeMatch ? codeMatch[1].toUpperCase() : null;
+  const extractedCode = codeMatch?.[1]?.toUpperCase() ?? null;
 
   // Extract last hyphen segment (e.g. b260002497 or cuid)
   const segments = normalized.split("-").filter(Boolean);
