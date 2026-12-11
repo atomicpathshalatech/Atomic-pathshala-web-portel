@@ -836,8 +836,8 @@ export function compareSimulations(res1: SimulationResult, res2: SimulationResul
     ? (res2.sidebarEvaluation as any).flatMap((g: any) => g.items)
     : res2.sidebarEvaluation.items;
 
-  const sidebarDifferences = nav1Items.map((item1) => {
-    const item2 = nav2Items.find((i) => i.href === item1.href);
+  const sidebarDifferences = nav1Items.map((item1: any) => {
+    const item2 = nav2Items.find((i: any) => i.href === item1.href);
     const target1State = item1.status;
     const target2State = item2?.status || "HIDDEN";
     return {
@@ -849,7 +849,7 @@ export function compareSimulations(res1: SimulationResult, res2: SimulationResul
       status2: target2State,
       isDifferent: target1State !== target2State,
     };
-  }).filter((d) => d.isDifferent);
+  }).filter((d: any) => d.isDifferent);
 
   return {
     sharedPermissions: both,

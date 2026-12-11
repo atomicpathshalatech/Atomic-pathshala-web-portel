@@ -3,7 +3,7 @@
  * Shared Types & Interfaces
  */
 
-export type ModelProvider = "gemini" | "openai" | "claude" | "groq";
+export type ModelProvider = "gemini" | "openai" | "claude" | "groq" | "grok";
 
 export type QualityStatus =
   | "APPROVED_BY_ALL"

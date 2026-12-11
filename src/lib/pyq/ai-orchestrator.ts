@@ -61,7 +61,7 @@ export async function conditionallyVerifyWithAI(input: {
     const snapshot: QuestionSnapshot = {
       id: input.questionId || "draft",
       subject: input.subject || "General",
-      chapter: input.chapter || null,
+      chapter: input.chapter || undefined,
       statement: input.statement,
       options: input.options,
       storedAnswer: input.extractedAnswer ? [input.extractedAnswer] : [],

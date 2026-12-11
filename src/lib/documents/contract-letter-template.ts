@@ -586,6 +586,7 @@ export async function buildContractLetterPdf(
 
   for (let idx = 0; idx < totalPages; idx++) {
     const p = pages[idx];
+    if (!p) continue;
     const isFirst = idx === 0;
 
     // Thin royal blue border on every page

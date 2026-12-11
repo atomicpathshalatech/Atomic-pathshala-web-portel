@@ -186,6 +186,7 @@ export async function createOrCalculatePayrollRun(input: CalculatePayrollInput) 
 
   for (let i = 0; i < activeEmployees.length; i++) {
     const emp = activeEmployees[i];
+    if (!emp) continue;
     const structure = emp.salaryStructures[0] || null;
 
     const calc = calculateEmployeeSalary(structure, emp);

@@ -274,9 +274,9 @@ export function parseStandardSolution(
     const inlineFinal = trimmed.match(/(?:^|\n)\s*(?:Final\s*Answer|अंतिम\s*उत्तर)\s*:\s*([\s\S]*?)$/i);
 
     if (inlineSolution || inlineConcept) {
-      result.conceptUsed = inlineConcept ? inlineConcept[1].trim() : "";
-      result.stepByStep = inlineSolution ? inlineSolution[1].trim() : trimmed;
-      result.finalAnswer = inlineFinal ? inlineFinal[1].trim() : "";
+      result.conceptUsed = inlineConcept ? (inlineConcept[1] ?? "").trim() : "";
+      result.stepByStep = inlineSolution ? (inlineSolution[1] ?? "").trim() : trimmed;
+      result.finalAnswer = inlineFinal ? (inlineFinal[1] ?? "").trim() : "";
     } else {
       // Entire text is the step-by-step solution body
       result.stepByStep = trimmed;
@@ -301,7 +301,7 @@ export function parseStandardSolution(
       || searchText.match(/\b([A-D])\s*(?:is\s*(?:the\s*)?correct|सही\s*है)/i);
 
     if (detectedOptionMatch) {
-      const rawMatch = detectedOptionMatch[1].toUpperCase();
+      const rawMatch = (detectedOptionMatch[1] ?? "").toUpperCase();
       const numToLetterMap: Record<string, string> = { "1": "A", "2": "B", "3": "C", "4": "D" };
       resolvedKey = numToLetterMap[rawMatch] || rawMatch;
     }
