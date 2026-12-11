@@ -78,9 +78,9 @@ function convertImageToTransparentPng(
       const step = Math.max(1, Math.floor(w / 30));
       for (let x = 0; x < w; x += step) {
         const topIdx = x * 4;
-        borderSum += 0.299 * data[topIdx] + 0.587 * data[topIdx + 1] + 0.114 * data[topIdx + 2];
+        borderSum += 0.299 * (data[topIdx] ?? 0) + 0.587 * (data[topIdx + 1] ?? 0) + 0.114 * (data[topIdx + 2] ?? 0);
         const botIdx = ((h - 1) * w + x) * 4;
-        borderSum += 0.299 * data[botIdx] + 0.587 * data[botIdx + 1] + 0.114 * data[botIdx + 2];
+        borderSum += 0.299 * (data[botIdx] ?? 0) + 0.587 * (data[botIdx + 1] ?? 0) + 0.114 * (data[botIdx + 2] ?? 0);
         samples += 2;
       }
 
@@ -95,9 +95,9 @@ function convertImageToTransparentPng(
       let inkPixels = 0;
 
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
+        const r = data[i] ?? 0;
+        const g = data[i + 1] ?? 0;
+        const b = data[i + 2] ?? 0;
         const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
 
         const idx = i / 4;
@@ -115,7 +115,7 @@ function convertImageToTransparentPng(
           data[i + 1] = Math.round(g * 0.7);
           data[i + 2] = Math.round(b * 0.85);
 
-          if (data[i + 3] > 30) {
+          if ((data[i + 3] ?? 0) > 30) {
             inkPixels++;
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
@@ -176,7 +176,7 @@ export default function EducatorSigningPage({
       return params.token;
     }
     if (routeParams?.token) {
-      return Array.isArray(routeParams.token) ? routeParams.token[0] : routeParams.token;
+      return (Array.isArray(routeParams.token) ? routeParams.token[0] : routeParams.token) ?? "";
     }
     return "";
   });
@@ -184,7 +184,7 @@ export default function EducatorSigningPage({
   useEffect(() => {
     if (!token) {
       if (routeParams?.token) {
-        setToken(Array.isArray(routeParams.token) ? routeParams.token[0] : routeParams.token);
+        setToken((Array.isArray(routeParams.token) ? routeParams.token[0] : routeParams.token) ?? "");
       } else if (params && typeof (params as any).then === "function") {
         (params as Promise<{ token?: string }>).then((p) => {
           if (p?.token) setToken(p.token);
@@ -261,6 +261,7 @@ export default function EducatorSigningPage({
     const rect = canvas.getBoundingClientRect();
     if ("touches" in e) {
       const touch = e.touches[0];
+      if (!touch) return { x: 0, y: 0 };
       return {
         x: touch.clientX - rect.left,
         y: touch.clientY - rect.top,

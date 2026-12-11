@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slugParts = params.slug || [];
 
   // Case 1: Year Paper (/pyq/[exam]/2024)
-  if (slugParts.length === 1 && /^\d{4}$/.test(slugParts[0])) {
+  if (slugParts.length === 1 && /^\d{4}$/.test(slugParts[0] ?? "")) {
     const year = slugParts[0];
     return {
       title: `${examTitle} ${year} Question Paper with Solutions | Atomic Pathshala`,
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   // Case 2: Subject Hub (/pyq/[exam]/physics)
   if (slugParts.length === 1) {
-    const subject = slugParts[0].charAt(0).toUpperCase() + slugParts[0].slice(1);
+    const subject = (slugParts[0] ?? "").charAt(0).toUpperCase() + (slugParts[0] ?? "").slice(1);
     return {
       title: `${examTitle} ${subject} PYQ – Previous Year Questions | Atomic Pathshala`,
       description: `Practice all ${examTitle} ${subject} previous year questions chapter-wise with detailed solutions.`,
@@ -53,8 +53,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   // Case 3: Chapter Page (/pyq/[exam]/physics/kinematics)
-  const subject = slugParts[0].charAt(0).toUpperCase() + slugParts[0].slice(1);
-  const chapterName = slugParts[1].replace(/-/g, " ");
+  const subject = (slugParts[0] ?? "").charAt(0).toUpperCase() + (slugParts[0] ?? "").slice(1);
+  const chapterName = (slugParts[1] ?? "").replace(/-/g, " ");
   const titleChapter = chapterName.charAt(0).toUpperCase() + chapterName.slice(1);
   return {
     title: `${titleChapter} ${examTitle} PYQ – Previous Year Questions | Atomic Pathshala`,
@@ -78,8 +78,8 @@ export default async function DynamicPyqRouter({ params, searchParams }: Props) 
   // ---------------------------------------------------------------------------
   // 1. YEAR PAPER VIEW (/pyq/[exam]/2024)
   // ---------------------------------------------------------------------------
-  if (slugParts.length === 1 && /^\d{4}$/.test(slugParts[0])) {
-    const yearNum = parseInt(slugParts[0], 10);
+  if (slugParts.length === 1 && /^\d{4}$/.test(slugParts[0] ?? "")) {
+    const yearNum = parseInt(slugParts[0] ?? "", 10);
     const occurrenceWhere: any = {
       examId: exam.id,
       year: yearNum,
@@ -196,7 +196,7 @@ export default async function DynamicPyqRouter({ params, searchParams }: Props) 
   // 2. SUBJECT OVERVIEW (/pyq/[exam]/physics)
   // ---------------------------------------------------------------------------
   if (slugParts.length === 1) {
-    const rawSubject = slugParts[0];
+    const rawSubject = slugParts[0] ?? "";
     const normSubject = normalizeSubjectName(rawSubject);
     const masterChapters = getMasterNcertChapters(normSubject);
 
@@ -263,8 +263,8 @@ export default async function DynamicPyqRouter({ params, searchParams }: Props) 
   // ---------------------------------------------------------------------------
   // 3. CHAPTER PAGE (/pyq/[exam]/physics/kinematics)
   // ---------------------------------------------------------------------------
-  const rawSubject = slugParts[0];
-  const rawChapterSlug = slugParts[1];
+  const rawSubject = slugParts[0] ?? "";
+  const rawChapterSlug = slugParts[1] ?? "";
   const normSubject = normalizeSubjectName(rawSubject);
   const masterChapters = getMasterNcertChapters(normSubject);
 
