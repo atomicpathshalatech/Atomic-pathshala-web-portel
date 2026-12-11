@@ -1,5 +1,6 @@
 import { aiProviderGateway } from "@/lib/ai-gateway";
 import { parseAiJson } from "@/lib/ai/latex-json";
+import { readGeminiKeys, usableKeys } from "@/lib/ai/gemini-models";
 
 export type QuestionCategory =
   | "CONCEPTUAL"

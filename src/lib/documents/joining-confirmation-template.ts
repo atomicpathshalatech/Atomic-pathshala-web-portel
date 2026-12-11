@@ -3,7 +3,7 @@
  * Category 1: Comprehensive Institutional Joining Confirmation Letter
  */
 
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, type PDFFont } from "pdf-lib";
 import {
   UniversalFonts,
   embedUniversalFonts,
