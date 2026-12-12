@@ -40,12 +40,12 @@ function trimCache(cache: Map<string, unknown>) {
   }
 }
 
-/** Where pdf.js finds its CJK maps and the 14 standard PDF fonts — the
- * version must match the installed library, or text from fonts the PDF
- * doesn't embed draws wrong. */
-function pdfAssetBase(version: string) {
-  return `https://unpkg.com/pdfjs-dist@${version}`;
-}
+/** Where pdf.js finds its CJK maps and the 14 standard PDF fonts. Served from
+ * our own origin (copied into public/pdfjs by scripts/copy-pdf-worker.js at
+ * install, matching the installed version) instead of a public CDN — a CDN
+ * fetch per page made the reader slow on weak networks and left Hindi / fonts
+ * the PDF doesn't embed blank or boxed when the CDN was slow or blocked. */
+const PDF_ASSET_BASE = "/pdfjs";
 
 export function NcertOriginalPageViewer({
   documentId,
@@ -207,7 +207,7 @@ export function NcertOriginalPageViewer({
         const pdfjsLib = await import("pdfjs-dist");
         pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-        const assets = pdfAssetBase(pdfjsLib.version);
+        const assets = PDF_ASSET_BASE;
         const open = (url: string) =>
           pdfjsLib.getDocument({
             url,

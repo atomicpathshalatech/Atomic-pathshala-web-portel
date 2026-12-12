@@ -25,3 +25,24 @@ fs.mkdirSync(publicDir, { recursive: true });
 fs.copyFileSync(src, dest);
 
 console.log(`[copy-pdf-worker] copied ${src} -> ${dest}`);
+
+// Also copy pdf.js's cMaps (CJK/encoding maps) and the 14 standard PDF fonts
+// into public/pdfjs so the NCERT reader loads them from our own origin instead
+// of a public CDN (unpkg). The CDN fetch per page made the reader slow on weak
+// networks and left Hindi / non-embedded fonts blank when the CDN was slow or
+// blocked. Like the worker above, these are regenerated on every install (so
+// they always match the installed pdfjs-dist) and are NOT committed to git.
+const pdfjsRoot = path.dirname(path.dirname(require.resolve("pdfjs-dist/package.json")));
+for (const name of ["cmaps", "standard_fonts"]) {
+  const from = path.join(pdfjsRoot, "pdfjs-dist", name);
+  const to = path.join(publicDir, "pdfjs", name);
+  if (fs.existsSync(from)) {
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.cpSync(from, to, { recursive: true });
+    const n = fs.readdirSync(to).length;
+    console.log(`[copy-pdf-worker] copied ${name} (${n} files) -> ${to}`);
+  } else {
+    console.warn(`[copy-pdf-worker] WARNING: ${from} not found; NCERT reader fonts/cmaps missing`);
+  }
+}
