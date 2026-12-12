@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
 import { FacultyDirectoryList } from "@/components/teacher/FacultyDirectoryList";
@@ -31,7 +32,8 @@ export const metadata: Metadata = {
 };
 
 export default async function FacultyDirectoryPage() {
-  const teachers = await prisma.teacher.findMany({
+  const teachers = await safe(
+    prisma.teacher.findMany({
     where: {
       onboardingStatus: { not: "REJECTED" },
       user: {
@@ -70,7 +72,10 @@ export default async function FacultyDirectoryPage() {
       seoProfile: true,
     },
     orderBy: { createdAt: "asc" },
-  });
+    }),
+    [],
+    "teachers:directory",
+  );
 
   const visibleTeachers = teachers.filter((t) => !t.seoProfile || t.seoProfile.isPublicProfileEnabled);
 

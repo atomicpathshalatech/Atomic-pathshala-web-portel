@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safe } from "@/lib/safe-query";
 import { NotInApp } from "@/components/common/NotInApp";
 
 export const metadata: Metadata = {
@@ -9,25 +10,29 @@ export const metadata: Metadata = {
 };
 
 export default async function PricingPage() {
-  const batches = await prisma.batch.findMany({
-    where: {
-      status: { in: ["ACTIVE", "UPCOMING"] },
-      isPurchasable: true,
-      price: { not: null },
-    },
-    select: {
-      id: true,
-      name: true,
-      code: true,
-      price: true,
-      originalPrice: true,
-      targetExam: true,
-      description: true,
-      thumbnailUrl: true,
-    },
-    orderBy: { createdAt: "desc" },
-    take: 12,
-  });
+  const batches = await safe(
+    prisma.batch.findMany({
+      where: {
+        status: { in: ["ACTIVE", "UPCOMING"] },
+        isPurchasable: true,
+        price: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        price: true,
+        originalPrice: true,
+        targetExam: true,
+        description: true,
+        thumbnailUrl: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 12,
+    }),
+    [],
+    "pricing:batches",
+  );
 
   return (
     <div className="min-h-screen bg-[#fbfcff] text-[#121c2c] py-12 px-4 font-sans">
