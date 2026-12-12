@@ -14,6 +14,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "rag:backfill": "tsx scripts/rag-backfill.ts",
     "create-team-user": "tsx prisma/create-team-user.ts",
     "postinstall": "prisma generate && node scripts/copy-pdf-worker.js",
     "cap:sync": "cap sync android",
