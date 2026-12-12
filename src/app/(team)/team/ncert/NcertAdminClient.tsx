@@ -185,8 +185,12 @@ export default function NcertAdminClient() {
     const arrayBuffer = await file.arrayBuffer();
     const loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(arrayBuffer),
-      cMapUrl: "https://unpkg.com/pdfjs-dist@4.0.0/cmaps/",
+      // Served from our own origin (copied into public/pdfjs at install,
+      // matching the installed pdfjs-dist) instead of a public CDN at a
+      // hard-coded, mismatched version.
+      cMapUrl: "/pdfjs/cmaps/",
       cMapPacked: true,
+      standardFontDataUrl: "/pdfjs/standard_fonts/",
     });
 
     const doc = await loadingTask.promise;
