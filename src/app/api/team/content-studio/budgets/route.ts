@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { getBudgetStatus } from "@/lib/ai-studio/budget";
 
 const upsertBudgetSchema = z.object({
   scopeType: z.enum(["GLOBAL", "ROLE", "USER", "PROJECT"]),
@@ -22,11 +23,14 @@ export async function GET() {
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.CONTENT_STUDIO_ACCESS);
 
-    const limits = await prisma.aiBudgetLimit.findMany({
-      orderBy: [{ scopeType: "asc" }, { scopeId: "asc" }],
-    });
+    const [limits, status] = await Promise.all([
+      prisma.aiBudgetLimit.findMany({
+        orderBy: [{ scopeType: "asc" }, { scopeId: "asc" }],
+      }),
+      getBudgetStatus(),
+    ]);
 
-    return apiSuccess({ limits });
+    return apiSuccess({ limits, status });
   } catch (err) {
     return handleApiError(err);
   }

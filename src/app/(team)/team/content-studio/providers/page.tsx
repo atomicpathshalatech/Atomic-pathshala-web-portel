@@ -31,9 +31,73 @@ interface BudgetRow {
   isActive: boolean;
 }
 
+interface BudgetStatus {
+  id: string;
+  scopeType: string;
+  scopeId: string;
+  dailyLimitUsd: number;
+  monthlyLimitUsd: number;
+  hardStop: boolean;
+  isActive: boolean;
+  dailySpendUsd: number;
+  monthlySpendUsd: number;
+  dailyRemainingUsd: number;
+  monthlyRemainingUsd: number;
+  dailyUsedPct: number;
+  monthlyUsedPct: number;
+  dailySpendInr: number;
+  monthlySpendInr: number;
+}
+
+const PROVIDER_ENV_DEFAULTS: Record<string, string> = {
+  GEMINI: "GEMINI_API_KEY",
+  OPENAI: "OPENAI_API_KEY",
+  XAI_GROK: "XAI_API_KEY",
+  GROQ: "GROQ_API_KEY",
+  ANTHROPIC: "ANTHROPIC_API_KEY",
+};
+
+function SpendBar({
+  label,
+  spentUsd,
+  limitUsd,
+  spentInr,
+  pct,
+}: {
+  label: string;
+  spentUsd: number;
+  limitUsd: number;
+  spentInr: number;
+  pct: number;
+}) {
+  const clamped = Math.min(100, Math.max(0, pct));
+  const barColor = pct >= 100 ? "bg-error" : pct >= 85 ? "bg-primary" : "bg-tertiary";
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs">
+        <span className="text-on-surface-variant">{label}</span>
+        <span className="font-medium text-on-surface">
+          ${spentUsd.toFixed(2)} / ${limitUsd.toFixed(2)}
+          <span className="ml-1 text-on-surface-variant">· ₹{spentInr.toFixed(0)}</span>
+        </span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-container-high">
+        <div
+          className={`h-full rounded-full ${barColor} transition-all`}
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
+      <div className="mt-1 text-right text-[10px] text-on-surface-variant">
+        {pct.toFixed(0)}% used
+      </div>
+    </div>
+  );
+}
+
 export default function ContentStudioProvidersPage() {
   const [providers, setProviders] = useState<ProviderRow[]>([]);
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
+  const [budgetStatus, setBudgetStatus] = useState<BudgetStatus[]>([]);
   const [usingDefaults, setUsingDefaults] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -73,6 +137,7 @@ export default function ContentStudioProvidersPage() {
       }
       if (bJson.success) {
         setBudgets(bJson.data.limits || []);
+        setBudgetStatus(bJson.data.status || []);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to load provider config");
@@ -192,6 +257,70 @@ export default function ContentStudioProvidersPage() {
         </div>
       )}
 
+      {/* Live Spend vs Budgets */}
+      <div className="overflow-hidden rounded-xl border border-outline-variant/60 bg-surface shadow-sm">
+        <div className="flex items-center justify-between border-b border-outline-variant/50 px-5 py-3.5">
+          <h2 className="text-base font-semibold text-on-surface">Live Spend vs Budgets</h2>
+          <span className="text-xs text-on-surface-variant">UTC day · current month</span>
+        </div>
+        {loading ? (
+          <div className="px-5 py-8 text-center text-sm text-on-surface-variant">Loading spend…</div>
+        ) : budgetStatus.length === 0 ? (
+          <div className="px-5 py-8 text-center text-sm text-on-surface-variant">
+            No budget limits configured yet. Add a limit below to start tracking spend.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            {budgetStatus.map((s) => (
+              <div
+                key={s.id}
+                className={`rounded-lg border p-4 ${
+                  !s.isActive
+                    ? "border-outline-variant/40 bg-surface-container-low opacity-60"
+                    : s.dailyUsedPct >= 100 || s.monthlyUsedPct >= 100
+                      ? "border-error/40 bg-error-container/30"
+                      : "border-outline-variant/50 bg-surface-container-low"
+                }`}
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="text-sm font-semibold text-on-surface">
+                    {s.scopeType}
+                    <span className="text-on-surface-variant">:{s.scopeId}</span>
+                  </div>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      s.hardStop
+                        ? "bg-error-container text-on-error-container"
+                        : "bg-surface-container-high text-on-surface-variant"
+                    }`}
+                  >
+                    {s.hardStop ? "HARD STOP" : "SOFT"}
+                  </span>
+                </div>
+                <SpendBar
+                  label="Today"
+                  spentUsd={s.dailySpendUsd}
+                  limitUsd={s.dailyLimitUsd}
+                  spentInr={s.dailySpendInr}
+                  pct={s.dailyUsedPct}
+                />
+                <div className="h-3" />
+                <SpendBar
+                  label="This month"
+                  spentUsd={s.monthlySpendUsd}
+                  limitUsd={s.monthlyLimitUsd}
+                  spentInr={s.monthlySpendInr}
+                  pct={s.monthlyUsedPct}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="border-t border-outline-variant/40 px-5 py-2.5 text-[11px] text-on-surface-variant">
+          GLOBAL &amp; ROLE figures track Content Studio spend only; USER &amp; PROJECT track all AI usage for that scope.
+        </div>
+      </div>
+
       {/* Provider Table */}
       <div className="rounded-xl border border-outline-variant/60 bg-surface shadow-sm overflow-hidden">
         <div className="border-b border-outline-variant/50 px-5 py-3.5">
@@ -262,10 +391,18 @@ export default function ContentStudioProvidersPage() {
               <label className="block text-xs font-medium text-on-surface-variant mb-1">Provider</label>
               <select
                 value={provider}
-                onChange={(e) => setProvider(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setProvider(v);
+                  if (PROVIDER_ENV_DEFAULTS[v]) setEnvKeyRef(PROVIDER_ENV_DEFAULTS[v]);
+                }}
                 className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
               >
                 <option value="GEMINI">GEMINI</option>
+                <option value="OPENAI">OPENAI</option>
+                <option value="XAI_GROK">XAI_GROK</option>
+                <option value="GROQ">GROQ</option>
+                <option value="ANTHROPIC">ANTHROPIC</option>
               </select>
             </div>
             <div>
