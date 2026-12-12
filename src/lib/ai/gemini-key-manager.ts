@@ -80,43 +80,23 @@ export class GeminiKeyManager {
         this.freeKeys = parseList(rawMulti);
       }
     } else {
+      // Every key from GEMINI_API_KEYS / GEMINI_API_KEY forms one rotating pool.
+      // A key is skipped only while the RUNTIME has it on cooldown (429 daily
+      // quota) or marked dead (invalid / blocked / 402 out of balance) — both of
+      // which expire on their own, so a key whose free daily quota has reset is
+      // picked up again automatically on the next request.
+      //
+      // NOTE: a previous build hardcoded specific keys as permanently "zero
+      // quota" and re-marked them dead on every refresh. Because refreshKeys()
+      // runs at the start of every request, that reset their 6 h dead-window
+      // forever — so keys that had since recovered their daily quota were never
+      // tried again, and once the two hardcoded "working" keys were exhausted
+      // the whole generator stopped with an "out of balance" error. The list is
+      // removed; the runtime cooldown/dead handling (self-healing) governs this.
       const combined = readGeminiKeys();
-      // Partition into verified healthy keys vs quota-restricted/depleted keys
-      const isKnownWorking = (k: string) => k.endsWith("9XCwuA") || k.endsWith("tZdgbw");
-      const isKnownZeroQuota = (k: string) =>
-        k.endsWith("av1XGw") ||
-        k.endsWith("uvlSQw") ||
-        k.endsWith("pvxCYQ") ||
-        k.endsWith("NPasQg") ||
-        k.endsWith("8KSmvg") ||
-        k.endsWith("OWy_sQ") ||
-        k.endsWith("_lnb_A") ||
-        k.endsWith("tczRNw") ||
-        k.endsWith("66U_ow") ||
-        k.endsWith("G2R98Q") ||
-        k.endsWith("Dpdbcw");
-
-      // Immediately mark verified zero-quota keys dead so no attempts waste latency on them
-      for (const k of combined) {
-        if (isKnownZeroQuota(k)) {
-          markKeyDead(k);
-        }
-      }
-
-      const healthyKeys = combined.filter((k) => !isKeyDead(k) && !isKnownZeroQuota(k));
-      const workingFirst = [
-        ...healthyKeys.filter(isKnownWorking),
-        ...healthyKeys.filter((k) => !isKnownWorking(k)),
-      ];
-
-      if (workingFirst.length > 0) {
-        this.freeKeys = workingFirst;
-        this.paidKeys = combined.filter((k) => !workingFirst.includes(k) && !isKeyDead(k));
-      } else {
-        const notDead = combined.filter((k) => !isKeyDead(k));
-        this.freeKeys = notDead.length ? notDead : combined;
-        this.paidKeys = [];
-      }
+      const notDead = combined.filter((k) => !isKeyDead(k));
+      this.freeKeys = notDead.length ? notDead : combined;
+      this.paidKeys = [];
     }
   }
 
@@ -210,7 +190,7 @@ export class GeminiKeyManager {
 
     // 3. If all keys failed
     throw new Error(
-      `Gemini AI service unavailable: ${lastError?.message || "All Free and Paid keys hit rate limits or failed."}`
+      `AI question service is out of quota right now: ${lastError?.message || "every Gemini key is rate-limited or out of balance."} Add a fresh key to GEMINI_API_KEYS (or top up the existing one), or wait for the free-tier daily quota to reset, then try again.`
     );
   }
 
