@@ -9,10 +9,10 @@ import { hasComplexMath, renderRichTextToPng } from "@/lib/questions/latex-image
 /** Screen px per inch used when sizing rendered maths images onto slides. */
 const PX_PER_IN = 96;
 
-/** Complex maths is imaged only for non-Devanagari text (no bundled Hindi font
- * yet); Hindi blocks stay on the native-text path. */
+/** Blocks with complex maths are rendered as images (Latin and Hindi alike —
+ * the renderer bundles both fonts). */
 function shouldImageMaths(text: string): boolean {
-  return hasComplexMath(text) && !containsDevanagari(text);
+  return hasComplexMath(text);
 }
 
 /** Render a text block (with inline maths) to a slide-ready image, or null. */
@@ -362,27 +362,35 @@ export async function renderQuestionsToPptx(
           });
           cursorY += 0.58;
         }
-      } else if (planned.statementEn && shouldImageMaths(planned.statementEn)) {
-        // English statement contains complex maths → render it (text + inline
-        // formulae) as one image so the maths looks exactly like a textbook.
-        const enImg = await renderBlockImage(planned.statementEn, contentW, planned.estimatedFontPt);
-        if (enImg) {
-          const h = Math.min(enImg.hIn, planned.kind === "STATEMENT_ONLY" ? 4.3 : 2.6);
-          slide.addImage({ data: enImg.dataUrl, x: 0.45, y: cursorY, w: enImg.wIn, h, sizing: { type: "contain", w: enImg.wIn, h } });
-          cursorY += h + 0.12;
-        } else {
-          slide.addText(toPptxRichRuns(planned.statementEn, { fontSize: planned.estimatedFontPt, color: PURE_WHITE }), {
-            x: 0.45, y: cursorY, w: contentW, h: 2.0, valign: "top", margin: 0, wrap: true, lineSpacingMultiple: 1.15,
-          });
-          cursorY += 2.12;
-        }
-        // Hindi (if present) stays on the native-text path, stacked below.
-        if (planned.statementHi) {
-          const hiRuns = toPptxRichRuns(planned.statementHi, { fontSize: Math.max(13, planned.estimatedFontPt - 0.5), color: PURE_WHITE });
-          const hiLines = Math.max(1, Math.ceil(normalizeLatexToText(planned.statementHi).length / (hasRightDiagram ? 68 : 96)));
-          const hiH = Math.min(2.0, Math.max(0.5, hiLines * 0.3));
-          slide.addText(hiRuns, { x: 0.45, y: cursorY, w: contentW, h: hiH, valign: "top", margin: 0, wrap: true, lineSpacingMultiple: 1.15 });
-          cursorY += hiH + 0.12;
+      } else if (
+        (planned.statementEn && shouldImageMaths(planned.statementEn)) ||
+        (planned.statementHi && shouldImageMaths(planned.statementHi))
+      ) {
+        // Statement has complex maths → render each language block that needs it
+        // as a textbook-quality image (text + inline formulae); a block without
+        // complex maths stays native, editable text. English and Hindi are
+        // stacked in that order.
+        const blocks: Array<{ text: string; fontPt: number }> = [];
+        if (planned.statementEn) blocks.push({ text: planned.statementEn, fontPt: planned.estimatedFontPt });
+        if (planned.statementHi) blocks.push({ text: planned.statementHi, fontPt: Math.max(13, planned.estimatedFontPt - 0.5) });
+        for (const b of blocks) {
+          if (shouldImageMaths(b.text)) {
+            const im = await renderBlockImage(b.text, contentW, b.fontPt);
+            if (im) {
+              const h = Math.min(im.hIn, planned.kind === "STATEMENT_ONLY" ? 4.0 : 2.4);
+              slide.addImage({ data: im.dataUrl, x: 0.45, y: cursorY, w: im.wIn, h, sizing: { type: "contain", w: im.wIn, h } });
+              cursorY += h + 0.1;
+              continue;
+            }
+          }
+          const runs = toPptxRichRuns(b.text, { fontSize: b.fontPt, color: PURE_WHITE });
+          const lines = Math.max(
+            1,
+            Math.ceil(normalizeLatexToText(b.text).length / (hasRightDiagram ? 68 : 96)) + (b.text.match(/\n/g)?.length ?? 0)
+          );
+          const bh = Math.min(planned.kind === "STATEMENT_ONLY" ? 3.6 : 2.0, Math.max(0.5, lines * 0.32));
+          slide.addText(runs, { x: 0.45, y: cursorY, w: contentW, h: bh, valign: "top", margin: 0, wrap: true, lineSpacingMultiple: 1.15 });
+          cursorY += bh + 0.12;
         }
       } else {
         const stmtRuns: PptxGenJS.TextProps[] = [];

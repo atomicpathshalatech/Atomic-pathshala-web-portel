@@ -138,6 +138,19 @@ const nextConfig = {
       // Exercise Builder and PYQ question-module PDFs are printed by Chrome.
       "/api/team/exercises/[id]/export": ["node_modules/@sparticuz/chromium/bin/**"],
       "/api/team/pyq/modules/[id]/export": ["node_modules/@sparticuz/chromium/bin/**"],
+      // Question → PPT export renders complex maths (and the surrounding text,
+      // incl. Hindi) to PNG with the native canvas + MathJax. Ship the canvas
+      // binary, the Latin font (pdf.js) and the bundled Devanagari font.
+      "/api/team/ppt/generate": [
+        "node_modules/@napi-rs/canvas-linux-x64-gnu/**",
+        "node_modules/pdfjs-dist/standard_fonts/LiberationSans-*.ttf",
+        "src/lib/questions/fonts/NotoSansDevanagari-Regular.ttf",
+      ],
+      "/api/team/questions/export-ppt/generate": [
+        "node_modules/@napi-rs/canvas-linux-x64-gnu/**",
+        "node_modules/pdfjs-dist/standard_fonts/LiberationSans-*.ttf",
+        "src/lib/questions/fonts/NotoSansDevanagari-Regular.ttf",
+      ],
     },
   },
   async headers() {

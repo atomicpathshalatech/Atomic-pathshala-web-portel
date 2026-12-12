@@ -1,5 +1,7 @@
 import "server-only";
-import { createCanvas, loadImage, type Canvas } from "@napi-rs/canvas";
+import path from "node:path";
+import { existsSync } from "node:fs";
+import { createCanvas, loadImage, GlobalFonts, type Canvas } from "@napi-rs/canvas";
 import { mathjax } from "mathjax-full/js/mathjax.js";
 import { TeX } from "mathjax-full/js/input/tex.js";
 import { SVG } from "mathjax-full/js/output/svg.js";
@@ -54,6 +56,34 @@ export interface LatexPngOptions {
 
 /** How many device px one MathJax "ex" unit maps to, per px of target font. */
 const EX_PER_PX = 0.86;
+
+const FONT_LATIN = "Liberation Sans";
+const FONT_DEVANAGARI = "Noto Sans Devanagari";
+
+let fontsReady = false;
+/** Register bundled fonts once. The server has no system fonts, so composite
+ * text (both Latin and Hindi) needs these explicitly registered. */
+function ensureFonts(): void {
+  if (fontsReady) return;
+  fontsReady = true;
+  // Latin: Liberation Sans shipped with pdf.js (already a dependency).
+  const latinDir = path.join(process.cwd(), "node_modules", "pdfjs-dist", "standard_fonts");
+  for (const f of ["LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"]) {
+    const p = path.join(latinDir, f);
+    if (existsSync(p)) GlobalFonts.registerFromPath(p, FONT_LATIN);
+  }
+  // Devanagari: bundled Noto Sans Devanagari (for Hindi question text).
+  const dev = path.join(process.cwd(), "src", "lib", "questions", "fonts", "NotoSansDevanagari-Regular.ttf");
+  if (existsSync(dev)) GlobalFonts.registerFromPath(dev, FONT_DEVANAGARI);
+}
+
+function hasDevanagari(text: string): boolean {
+  return /[ऀ-ॿ]/.test(text);
+}
+/** Pick a font family that can draw the given word. */
+function fontFamilyFor(text: string): string {
+  return hasDevanagari(text) ? FONT_DEVANAGARI : FONT_LATIN;
+}
 
 function num(re: RegExp, s: string, d: number): number {
   const m = s.match(re);
@@ -163,30 +193,31 @@ function cleanTextSegment(s: string): string {
 }
 
 type Piece =
-  | { kind: "word"; text: string; w: number; ascent: number; descent: number }
+  | { kind: "word"; text: string; w: number; ascent: number; descent: number; font: string }
   | { kind: "space"; w: number }
   | { kind: "break" }
   | { kind: "math"; canvas: Canvas; w: number; ascent: number; descent: number };
 
 /**
  * Render a block of text that may contain inline `$...$` maths into one PNG,
- * wrapping at maxWidthPx. Latin text uses the canvas default font; callers
- * should keep Devanagari blocks on the native-text path (no bundled Hindi font
- * yet). Returns null if nothing renders, so the caller can fall back.
+ * wrapping at maxWidthPx. Latin words use Liberation Sans and Devanagari words
+ * Noto Sans Devanagari (both registered from bundled files, since the server has
+ * no system fonts). Returns null if nothing renders, so the caller can fall back.
  */
 export async function renderRichTextToPng(
   raw: string,
   opts: { maxWidthPx: number; fontSizePx: number; colorHex?: string }
 ): Promise<LatexPng | null> {
+  ensureFonts();
   const colorHex = (opts.colorHex ?? "FFFFFF").replace(/^#/, "");
   const fontPx = opts.fontSizePx;
   const maxW = Math.max(60, Math.floor(opts.maxWidthPx));
 
-  // Measuring context (also used for the final draw font).
+  const fontStr = (fam: string) => `${fontPx}px "${fam}"`;
+  // Measuring context.
   const probe = createCanvas(10, 10);
   const pctx = probe.getContext("2d");
-  const font = `${fontPx}px sans-serif`;
-  pctx.font = font;
+  pctx.font = fontStr(FONT_LATIN);
   const spaceW = pctx.measureText(" ").width || fontPx * 0.3;
   const textAscent = fontPx * 0.8;
   const textDescent = fontPx * 0.25;
@@ -232,7 +263,9 @@ export async function renderRichTextToPng(
         if (/^\s+$/.test(p)) {
           pieces.push({ kind: "space", w: spaceW * p.length });
         } else {
-          pieces.push({ kind: "word", text: p, w: pctx.measureText(p).width, ascent: textAscent, descent: textDescent });
+          const fam = fontFamilyFor(p);
+          pctx.font = fontStr(fam);
+          pieces.push({ kind: "word", text: p, w: pctx.measureText(p).width, ascent: textAscent, descent: textDescent, font: fam });
         }
       }
     });
@@ -281,7 +314,6 @@ export async function renderRichTextToPng(
   // 4) Draw.
   const canvas = createCanvas(totalW, Math.ceil(totalH));
   const ctx = canvas.getContext("2d");
-  ctx.font = font;
   ctx.fillStyle = `#${colorHex}`;
   ctx.textBaseline = "alphabetic";
   let y = 0;
@@ -296,6 +328,7 @@ export async function renderRichTextToPng(
     for (const it of r.items) {
       if (it.kind === "space") { x += it.w; continue; }
       if (it.kind === "word") {
+        ctx.font = fontStr(it.font);
         ctx.fillText(it.text, x, baseline);
         x += it.w;
       } else if (it.kind === "math") {

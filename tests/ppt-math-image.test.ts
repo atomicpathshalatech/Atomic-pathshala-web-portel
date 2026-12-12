@@ -30,6 +30,15 @@ test("renderRichTextToPng composes text + inline maths into one image", async ()
   assert.ok(r!.heightPx > 0 && r!.widthPx > 0);
 });
 
+test("renderRichTextToPng handles Hindi text with inline maths", async () => {
+  const r = await renderRichTextToPng("किसी कण का वेग $v = \\frac{dx}{dt}$ है।", {
+    maxWidthPx: 600,
+    fontSizePx: 24,
+  });
+  assert.ok(r, "expected a Hindi composite image");
+  assert.ok(r!.heightPx > 0 && r!.widthPx > 0);
+});
+
 test("renderQuestionsToPptx embeds images for complex-maths questions", async () => {
   const question: PptQuestionItem = {
     id: "Q1",
