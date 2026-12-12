@@ -188,10 +188,21 @@ export class GeminiKeyManager {
       }
     }
 
-    // 3. If all keys failed
-    throw new Error(
-      `AI question service is out of quota right now: ${lastError?.message || "every Gemini key is rate-limited or out of balance."} Add a fresh key to GEMINI_API_KEYS (or top up the existing one), or wait for the free-tier daily quota to reset, then try again.`
+    // 3. If all keys failed. The real reason (quota / out of balance / blocked
+    //    project) goes to the SERVER LOG for admins/devs — it is deliberately
+    //    kept OUT of the thrown message, because that message can surface to
+    //    students, who must only ever see a neutral "try again later" and never
+    //    anything about balance or quota. The detail is also attached on
+    //    `.detail` for any internal caller that wants it.
+    console.warn(
+      `[GeminiKeyManager] All Gemini keys unavailable. Last error: ${lastError?.message || "every key is rate-limited or out of balance."}`
     );
+    const unavailable = new Error(
+      "The AI service is temporarily unavailable. Please try again after some time."
+    ) as Error & { code?: string; detail?: string };
+    unavailable.code = "AI_SERVICE_UNAVAILABLE";
+    unavailable.detail = lastError?.message;
+    throw unavailable;
   }
 
   private handleKeyError(key: string, err: any) {

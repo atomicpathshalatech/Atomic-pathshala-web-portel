@@ -69,8 +69,10 @@ export async function POST(
     );
 
     if (questions.length === 0) {
+      // Keep this neutral: a student must never see anything about AI quota or
+      // balance (the real reason is logged server-side in the key manager).
       return NextResponse.json({
-        message: "No verified questions could be generated from this page content.",
+        message: "Something went wrong. Please try again after some time.",
         questions: [],
         canSkip: true,
       });
