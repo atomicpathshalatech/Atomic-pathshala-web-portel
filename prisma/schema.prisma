@@ -11304,6 +11304,42 @@ model StudentRecognitionConsent {
   @@map("student_recognition_consents")
 }
 
+// ==========================================================================
+// RAG (Phase 1): pgvector-backed retrieval shared by NCERT highlights and
+// NTA/board question generation. The `embedding` column is a pgvector
+// vector(768) created by a hand-written migration (CREATE EXTENSION vector +
+// HNSW index). Prisma treats it as Unsupported, so inserts and similarity
+// search go through $executeRaw / $queryRaw — see src/lib/ai-rag.
+// ==========================================================================
+
+enum RagSource {
+  NCERT
+  PYQ
+  BOARD_PAPER
+  MODULE
+  SYLLABUS
+}
+
+model RagChunk {
+  id          String                     @id @default(cuid())
+  source      RagSource
+  sourceId    String
+  subject     String?
+  classExam   String?
+  board       String?
+  year        Int?
+  topicNodeId String?
+  text        String
+  tokens      Int                        @default(0)
+  embedding   Unsupported("vector(768)")
+  createdAt   DateTime                   @default(now())
+
+  @@index([source, subject, classExam])
+  @@index([topicNodeId])
+  @@index([source, sourceId])
+  @@map("rag_chunks")
+}
+
 
 
 
