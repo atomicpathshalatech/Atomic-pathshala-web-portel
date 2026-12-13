@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { FormulaText } from "@/components/test-portal/FormulaText";
 import { StandardSolutionView } from "@/components/solutions/StandardSolutionView";
+import { SolutionVoiceOverManager } from "@/components/team-portal/SolutionVoiceOverManager";
 import type { MultiDimensionalAuditResult } from "@/lib/questions/ai-audit-engine";
 import { AddToCollectionButton, ChipCard, LanguageQuestionCard, fmtDateTime, humanize } from "@/components/team-portal/question-review/QuestionReviewParts";
 import { BLOOM_LEVELS, DIFFICULTIES, IMPORTANCE_LEVELS, KEY_SKILLS, QUESTION_TYPE_OPTIONS, SOLVE_TIMES, labelOf } from "@/lib/questions/classification-options";
@@ -983,6 +984,14 @@ export function QuestionFullReviewWorkspace({
                   className="w-full px-3 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+
+              {/* §6 — Teacher voice-over for this solution (managed independently of the text save) */}
+              <SolutionVoiceOverManager
+                questionId={question.id}
+                initialUrl={(question as any).solutionAudioUrl ?? null}
+                initialOffsetMs={(question as any).solutionAudioOffsetMs ?? 0}
+                initialDurationSec={(question as any).solutionAudioDurationSec ?? null}
+              />
 
               {/* Classification metadata fields */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
