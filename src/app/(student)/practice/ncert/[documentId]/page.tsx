@@ -49,6 +49,19 @@ const NcertOriginalPageViewer = dynamic(
   }
 );
 
+const NcertSmartHighlights = dynamic(
+  () =>
+    import("@/components/ncert/NcertSmartHighlights").then((m) => m.NcertSmartHighlights),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center p-12 text-xs font-semibold text-slate-500">
+        Loading smart highlights...
+      </div>
+    ),
+  }
+);
+
 interface QuestionOption {
   id: "A" | "B" | "C" | "D";
   text: string;
@@ -236,6 +249,8 @@ export default function NcertChapterReaderPage() {
 
   // Reader Controls
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
+  // Left-panel view: original book PDF vs AI Smart Highlights over page text.
+  const [leftView, setLeftView] = useState<"BOOK" | "HIGHLIGHTS">("BOOK");
 
   // Fetch page details (non-blocking for PDF viewer)
   useEffect(() => {
@@ -554,18 +569,52 @@ export default function NcertChapterReaderPage() {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* ================= LEFT PANEL: NCERT READER ================= */}
         <div className="flex-1 lg:w-1/2 flex flex-col border-r border-slate-200 bg-slate-900 overflow-hidden">
-          <NcertOriginalPageViewer
-            documentId={documentId}
-            fileUrl={pageData?.fileUrl}
-            pageNumber={currentPageNum}
-            totalPages={totalPages}
-            onPageChange={(newPage) => {
-              if (newPage >= 1 && newPage <= totalPages) {
-                setCurrentPageNum(newPage);
-                setMobileDrawerOpen(false);
-              }
-            }}
-          />
+          {/* View toggle: Original book page vs AI Smart Highlights */}
+          <div className="shrink-0 flex items-center gap-1 border-b border-slate-800 bg-slate-900 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => setLeftView("BOOK")}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                leftView === "BOOK"
+                  ? "bg-white text-slate-900"
+                  : "text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              <span className="material-symbols-outlined text-sm">menu_book</span>
+              Book Page
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftView("HIGHLIGHTS")}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                leftView === "HIGHLIGHTS"
+                  ? "bg-white text-slate-900"
+                  : "text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              <span className="material-symbols-outlined text-sm">ink_highlighter</span>
+              Smart Highlights
+            </button>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-hidden">
+            {leftView === "BOOK" ? (
+              <NcertOriginalPageViewer
+                documentId={documentId}
+                fileUrl={pageData?.fileUrl}
+                pageNumber={currentPageNum}
+                totalPages={totalPages}
+                onPageChange={(newPage) => {
+                  if (newPage >= 1 && newPage <= totalPages) {
+                    setCurrentPageNum(newPage);
+                    setMobileDrawerOpen(false);
+                  }
+                }}
+              />
+            ) : (
+              <NcertSmartHighlights documentId={documentId} pageNumber={currentPageNum} />
+            )}
+          </div>
 
           {/* Mobile bottom sticky action bar (shows only on mobile screens < lg) */}
           <div className="lg:hidden shrink-0 border-t border-slate-200 bg-white p-3 flex gap-2">
