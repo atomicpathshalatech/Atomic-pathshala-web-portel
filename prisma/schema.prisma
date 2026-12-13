@@ -805,10 +805,106 @@ model Batch {
   testSeries  BatchTestSeries[]
   whatsAppContacts WhatsAppContact[]
   whatsAppCampaigns WhatsAppCampaign[]
+  // Point 6: a batch can sit under several Goals (many-to-many via GoalBatch),
+  // and carry its own batch-specific features (BatchFeature). Both are
+  // additive join-table relations — the existing Batch.targetExam string is
+  // untouched and still drives the old string-match flows until callers move
+  // over to the Goal graph.
+  goalLinks    GoalBatch[]
+  featureLinks BatchFeature[]
 
   @@index([status])
   @@index([targetExam])
   @@map("batches")
+}
+
+// =====================================================================
+// Point 6 — Goals → Batches → Features → Entitlements (additive graph).
+// Replaces the loose `Student.targetExam` / `Batch.targetExam` strings with
+// a real Goal node so a batch can belong to MULTIPLE goals and features can
+// be either common-to-a-goal or specific-to-a-batch (purchase-gated). None
+// of the existing string fields are removed; this graph is layered on top.
+// =====================================================================
+
+enum FeatureScope {
+  GOAL_COMMON    // visible to every student who owns any batch under the goal
+  BATCH_SPECIFIC // visible only to students who bought the batch that carries it
+}
+
+model Goal {
+  id        String   @id @default(cuid())
+  key       String   @unique // "NEET_UG" | "JEE" | "CLASS_12" | "FOUNDATION" | "CUET_UG"
+  name      String
+  iconUrl   String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batchLinks GoalBatch[]
+  features   GoalFeature[]
+
+  @@index([isActive])
+  @@map("goals")
+}
+
+/// Many-to-many Goal<->Batch: the same batch can be synced under several goals.
+model GoalBatch {
+  goalId    String
+  batchId   String
+  createdAt DateTime @default(now())
+
+  goal  Goal  @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  batch Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, batchId])
+  @@index([batchId])
+  @@map("goal_batches")
+}
+
+/// Catalog of toggleable features/badges. `scope` decides whether owning ANY
+/// batch under the goal unlocks it (GOAL_COMMON) or only the specific batch
+/// that carries it (BATCH_SPECIFIC, e.g. a bundled Test Series).
+model Feature {
+  id        String       @id @default(cuid())
+  key       String       @unique // "TEST_SERIES" | "DOUBT_BOOKING" | "PYQ" | ...
+  name      String
+  scope     FeatureScope
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  goalLinks  GoalFeature[]
+  batchLinks BatchFeature[]
+
+  @@map("features")
+}
+
+/// Features common to a whole goal (only meaningful for GOAL_COMMON features).
+model GoalFeature {
+  goalId    String
+  featureId String
+
+  goal    Goal    @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, featureId])
+  @@index([featureId])
+  @@map("goal_features")
+}
+
+/// Batch-specific features — unlocked only by buying that batch (or its
+/// standalone product). Keeps a Test Series hidden unless the student owns the
+/// batch that bundles it, exactly as the requirement describes.
+model BatchFeature {
+  batchId   String
+  featureId String
+
+  batch   Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, featureId])
+  @@index([featureId])
+  @@map("batch_features")
 }
 
 /// Explicit chapter->batch assignment (the "My Lectures" content-isolation
