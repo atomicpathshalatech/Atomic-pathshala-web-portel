@@ -7133,6 +7133,7 @@ model NcertPage {
   document           NcertDocument       @relation(fields: [documentId], references: [id], onDelete: Cascade)
   questions          NcertPageQuestion[]
   studentProgress    NcertStudentPageProgress[]
+  highlights         NcertHighlight[]
 
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -7140,6 +7141,59 @@ model NcertPage {
   @@unique([documentId, pageNumber])
   @@index([documentId])
   @@map("ncert_pages")
+}
+
+/// Smart Reader highlight: an AI-authored, teacher-reviewed span over an
+/// NcertPage's extractedText. Two colours in the student reader — spans
+/// already asked in PYQs (PYQ_ASKED) and spans predicted high-yield for
+/// NEET 2027 (PREDICTION_2027). Students only ever see APPROVED rows.
+enum NcertHighlightCategory {
+  PYQ_ASKED
+  PREDICTION_2027
+}
+
+enum NcertHighlightReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model NcertHighlight {
+  id           String                     @id @default(cuid())
+  pageId       String
+  documentId   String
+  category     NcertHighlightCategory
+
+  // Verbatim span copied character-for-character from NcertPage.extractedText
+  // (anti-hallucination: the engine drops any span that is not an exact
+  // substring). The char offsets are the fast path for the reader overlay;
+  // `quote` is the stable anchor used to re-locate the span if the offsets
+  // ever drift (e.g. the page is re-extracted).
+  quote        String                     @db.Text
+  startOffset  Int
+  endOffset    Int
+
+  // { sourceIds: string[] (RagChunk / ExtractedQuestion ids), pyqYears: int[],
+  //   why: string } — cited evidence for why this span was highlighted.
+  evidenceJson Json
+  confidence   Float                      @default(0)
+
+  reviewStatus NcertHighlightReviewStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  provider     String?
+  model        String?
+  createdById  String
+
+  page         NcertPage                  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+
+  @@index([pageId, reviewStatus])
+  @@index([documentId, category])
+  @@map("ncert_highlights")
 }
 
 model NcertPageQuestion {

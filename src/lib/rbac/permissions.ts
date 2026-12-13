@@ -162,6 +162,13 @@ export const PERMISSIONS = {
   // else has it via the Roles UI.
   STUDY_MATERIAL_MANAGE: "study_material.manage",
 
+  // NCERT Smart Reader highlight system (Phase 3). GENERATE lets a teacher
+  // run the AI authoring job across a document/chapter; REVIEW lets them
+  // approve/reject the PENDING highlights before students ever see them.
+  // Admin / Founder pass every check automatically.
+  NCERT_HIGHLIGHT_GENERATE: "ncert.highlight.generate",
+  NCERT_HIGHLIGHT_REVIEW: "ncert.highlight.review",
+
   // ID / KYC Document Management
   DOCUMENT_READ_SELF: "document.read.self",
   DOCUMENT_UPLOAD_SELF: "document.upload.self",
@@ -435,6 +442,8 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
     PERMISSIONS.AICHAT_SCHEDULE_MANAGE,
     PERMISSIONS.AICHAT_QUESTION_BANK_VIEW,
     PERMISSIONS.DPP_READ,
@@ -468,6 +477,8 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
   ],
   SME: [
     PERMISSIONS.TEAM_PORTAL_ACCESS,
@@ -485,6 +496,7 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.DOUBT_READ,
     PERMISSIONS.DOUBT_REVIEW,
     PERMISSIONS.CHAPTER_READ,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
   ],
   SALES: [
     PERMISSIONS.TEAM_PORTAL_ACCESS,

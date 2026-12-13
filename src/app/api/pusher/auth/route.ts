@@ -138,6 +138,20 @@ export async function POST(request: NextRequest) {
       return Response.json(authResponse);
     }
 
+    // NCERT Smart Reader highlight-generation progress (teacher-facing only):
+    // one channel per document. Carries QUEUED/PROGRESS/DONE job events, never
+    // any budget/provider internals or student data.
+    const ncertHighlightMatch = channelName.match(/^private-ncert-highlights-(.+)$/);
+    if (ncertHighlightMatch) {
+      const { hasPermission } = await import("@/lib/rbac/guard");
+      const { PERMISSIONS } = await import("@/lib/rbac/permissions");
+      const canView =
+        (await hasPermission(session.user.id, PERMISSIONS.NCERT_HIGHLIGHT_GENERATE)) ||
+        (await hasPermission(session.user.id, PERMISSIONS.NCERT_HIGHLIGHT_REVIEW));
+      if (!canView) return apiError("Forbidden", 403);
+      return Response.json(pusherServer.authorizeChannel(socketId, channelName));
+    }
+
     return apiError("Unknown channel", 400);
   } catch (error) {
     console.error("[pusher_auth_error]", error);

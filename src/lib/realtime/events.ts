@@ -39,6 +39,19 @@ export const DOUBT_BOOKING_EVENTS = {
   SESSION_ENDED: "doubt-session-ended",
 } as const;
 
+/** One private channel per NCERT document for Smart Reader highlight-generation
+ * progress. Teacher-facing only (see /api/pusher/auth) — carries job progress
+ * counts, never budget/provider internals or any student data. */
+export function ncertHighlightChannel(documentId: string) {
+  return `private-ncert-highlights-${documentId}`;
+}
+
+export const NCERT_HIGHLIGHT_EVENTS = {
+  JOB_QUEUED: "ncert-highlight-job-queued",
+  JOB_PROGRESS: "ncert-highlight-job-progress",
+  JOB_DONE: "ncert-highlight-job-done",
+} as const;
+
 export const WB_EVENTS = {
   HAND_RAISE_LIST: "hand-raise-list",
   QUIZ_LAUNCHED: "quiz-launched",
