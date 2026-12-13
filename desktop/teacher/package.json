@@ -12,7 +12,8 @@
     "test:encoder": "node scripts/test-encoder.mjs",
     "test:e2e": "node scripts/test-desktop-e2e.mjs",
     "predist": "node scripts/fetch-ffmpeg.mjs",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis",
+    "dist:store": "electron-builder --win appx"
   },
   "devDependencies": {
     "electron": "44.4.5",
@@ -43,6 +44,17 @@
       "shortcutName": "Atomic Pathshala",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
+    },
+    "appx": {
+      "identityName": "REPLACE_WITH_PARTNER_CENTER_PACKAGE_IDENTITY_NAME",
+      "publisher": "CN=REPLACE_WITH_PARTNER_CENTER_PUBLISHER_ID",
+      "publisherDisplayName": "Atomic Pathshala",
+      "applicationId": "AtomicPathshalaTeacher",
+      "displayName": "Atomic Pathshala",
+      "backgroundColor": "#090D16",
+      "languages": [
+        "en-US"
+      ]
     },
     "extraResources": [
       {
