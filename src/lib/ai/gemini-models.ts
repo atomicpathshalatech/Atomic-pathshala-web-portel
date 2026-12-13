@@ -88,8 +88,11 @@ export function isOverloadError(err: unknown): boolean {
   return m.includes("[503") || m.includes("high demand") || m.includes("overloaded") || m.includes("unavailable");
 }
 
-export function markKeyDead(key: string) {
-  if (!deadKeys.has(key)) console.warn(`[gemini] key ${key.slice(0, 4)}…${key.slice(-4)} is blocked/invalid — skipping it for 6 h`);
+export function markKeyDead(key: string, err?: unknown) {
+  if (!deadKeys.has(key)) {
+    const reason = err ? ` (${message(err).slice(0, 120)})` : "";
+    console.warn(`[gemini] key ${key.slice(0, 4)}…${key.slice(-4)} is blocked/invalid — skipping it for 6 h${reason}`);
+  }
   deadKeys.set(key, Date.now() + DEAD_KEY_MS);
 }
 
@@ -135,28 +138,8 @@ export function usableModels(models: readonly string[] = GEMINI_TEXT_MODELS): st
   return ordered.length ? ordered : [...models];
 }
 
-/** The keys without ones found to be blocked/invalid or zero-quota. Prioritizes verified healthy keys. */
+/** The keys without ones found to be blocked/invalid at runtime. Never empty if keys exist. */
 export function usableKeys(keys: string[]): string[] {
-  const isKnownHealthy = (k: string) => k.endsWith("9XCwuA") || k.endsWith("tZdgbw");
-  const isKnownZeroQuota = (k: string) =>
-    k.endsWith("av1XGw") ||
-    k.endsWith("uvlSQw") ||
-    k.endsWith("pvxCYQ") ||
-    k.endsWith("NPasQg") ||
-    k.endsWith("8KSmvg") ||
-    k.endsWith("OWy_sQ") ||
-    k.endsWith("_lnb_A") ||
-    k.endsWith("tczRNw") ||
-    k.endsWith("66U_ow") ||
-    k.endsWith("G2R98Q") ||
-    k.endsWith("Dpdbcw");
-
-  // Filter out any dead or known zero-quota keys
-  const live = keys.filter((k) => !isKeyDead(k) && !isKnownZeroQuota(k));
-  if (live.length > 0) {
-    // Put known healthy keys first
-    return [...live.filter(isKnownHealthy), ...live.filter((k) => !isKnownHealthy(k))];
-  }
   const notDead = keys.filter((k) => !isKeyDead(k));
   return notDead.length ? notDead : keys;
 }
@@ -164,7 +147,7 @@ export function usableKeys(keys: string[]): string[] {
 /** Book-keeping after a failed call: returns what the caller should do next. */
 export function classifyGeminiFailure(err: unknown, key: string, model: string): "next-key" | "next-model" {
   if (isDeadKeyError(err)) {
-    markKeyDead(key);
+    markKeyDead(key, err);
     return "next-key";
   }
   if (isRetiredModelError(err)) {

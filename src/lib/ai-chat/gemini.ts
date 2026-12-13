@@ -5,7 +5,8 @@ import {
   mapGeminiError,
 } from "@/lib/ai-chat/errors";
 import { getSystemPrompt } from "@/lib/ai-chat/prompts";
-import { GEMINI_FAST_MODELS, GEMINI_TEXT_MODELS, LightGoogleGenerativeAI, classifyGeminiFailure, isDeadKeyError, isOverloadError, isRetiredModelError, markModelBusy, readGeminiKeys, retryAfterMs, usableKeys, usableModels } from "@/lib/ai/gemini-models";
+import { GEMINI_FAST_MODELS, GEMINI_TEXT_MODELS, LightGoogleGenerativeAI, classifyGeminiFailure, isDeadKeyError, isKeyDead, isOverloadError, isRetiredModelError, markModelBusy, readGeminiKeys, retryAfterMs, usableKeys, usableModels } from "@/lib/ai/gemini-models";
+import { generateWithFallbackProviders } from "@/lib/ai-chat/multi-provider-fallback";
 import type {
   ChatRequestAttachment,
   ChatRequestBody,
@@ -90,12 +91,14 @@ function retryCooldownMs(error: unknown) {
 
 function availableKeysForModel(modelName: string, apiKeys: string[]) {
   const now = Date.now();
-  const available = apiKeys.filter((apiKey) => {
+  const live = apiKeys.filter((apiKey) => !isKeyDead(apiKey));
+  if (live.length === 0) return [];
+  const available = live.filter((apiKey) => {
     const retryAt = retryCooldownUntil.get(retryCooldownKey(modelName, apiKey));
     return !retryAt || retryAt <= now;
   });
 
-  return available.length ? available : apiKeys;
+  return available.length ? available : live;
 }
 
 function markRetryableFailure(modelName: string, apiKey: string, error: unknown) {
@@ -290,6 +293,18 @@ export async function generateChatResponse(body: ChatRequestBody): Promise<strin
     }
   }
 
+  const lastUserText = body.messages[body.messages.length - 1]?.content?.trim();
+  if (lastUserText) {
+    const fallback = await generateWithFallbackProviders({
+      systemInstruction: getSystemPrompt(body.language, body.studentProfile),
+      promptText: lastUserText,
+      jsonMode: false,
+      maxTokens: 4096,
+      temperature: 0.2,
+    });
+    if (fallback) return fallback;
+  }
+
   throw mapGeminiError(lastError);
 }
 
@@ -361,6 +376,21 @@ export async function* generateChatResponseStream(
           await sleep(RETRY_BASE_DELAY_MS);
         }
       }
+    }
+  }
+
+  const lastUserText = body.messages[body.messages.length - 1]?.content?.trim();
+  if (lastUserText) {
+    const fallback = await generateWithFallbackProviders({
+      systemInstruction: getSystemPrompt(body.language, body.studentProfile),
+      promptText: lastUserText,
+      jsonMode: false,
+      maxTokens: 4096,
+      temperature: 0.2,
+    });
+    if (fallback) {
+      yield fallback;
+      return;
     }
   }
 
@@ -444,6 +474,16 @@ export async function generateQuizQuestions(
     }
   }
 
+  const fallback = await generateWithFallbackProviders({
+    systemInstruction: QUIZ_SYSTEM_INSTRUCTION,
+    promptText,
+    jsonMode: true,
+    maxTokens: 8192,
+    temperature: 0.1,
+    timeoutMs: opts.attemptTimeoutMs,
+  });
+  if (fallback) return fallback;
+
   throw mapGeminiError(lastError);
 }
 const BOARD_EXAM_SYSTEM_INSTRUCTION = `You are a board-exam question generator for Atomic Pathshala, covering CBSE and Hindi-medium state boards (UP, Bihar, MP, Rajasthan, Uttarakhand, Haryana, Jharkhand, Chhattisgarh, Himachal, J&K). You output ONLY valid JSON matching the exact schema requested by the user message. No markdown, no headings, no code fences, no commentary before or after the JSON. Follow the latest NCERT/state board syllabus for the given class and subject. Never fabricate or copy actual official past-year questions verbatim - always generate original questions in the same style, difficulty, and pattern instead.`;
@@ -505,6 +545,15 @@ export async function generateBoardExamContent(promptText: string): Promise<stri
     }
   }
 
+  const fallback = await generateWithFallbackProviders({
+    systemInstruction: BOARD_EXAM_SYSTEM_INSTRUCTION,
+    promptText,
+    jsonMode: true,
+    maxTokens: 8192,
+    temperature: 0.1,
+  });
+  if (fallback) return fallback;
+
   throw mapGeminiError(lastError);
 }
 
@@ -565,6 +614,15 @@ export async function generateStudyPlanContent(promptText: string): Promise<stri
     }
   }
 
+  const fallback = await generateWithFallbackProviders({
+    systemInstruction: STUDY_PLAN_SYSTEM_INSTRUCTION,
+    promptText,
+    jsonMode: true,
+    maxTokens: 8192,
+    temperature: 0.3,
+  });
+  if (fallback) return fallback;
+
   throw mapGeminiError(lastError);
 }
 
@@ -623,6 +681,15 @@ export async function generateCoachReply(promptText: string): Promise<string> {
       }
     }
   }
+
+  const fallback = await generateWithFallbackProviders({
+    systemInstruction: COACH_SYSTEM_INSTRUCTION,
+    promptText,
+    jsonMode: false,
+    maxTokens: 2048,
+    temperature: 0.6,
+  });
+  if (fallback) return fallback;
 
   throw mapGeminiError(lastError);
 }

@@ -74,15 +74,20 @@ export async function registerDailyActivity(userId: string) {
   const nextStreak = continuesStreak ? profile.currentStreak + 1 : 1;
   const nextLongest = Math.max(profile.longestStreak, nextStreak);
 
-  await prisma.userProfile.update({
-    where: { userId },
-    data: {
-      currentStreak: nextStreak,
-      longestStreak: nextLongest,
-      lastActiveDate: now,
-      xp: { increment: 5 },
-    },
-  });
+  try {
+    await prisma.userProfile.update({
+      where: { userId },
+      data: {
+        currentStreak: nextStreak,
+        longestStreak: nextLongest,
+        lastActiveDate: now,
+        xp: { increment: 5 },
+      },
+    });
+  } catch (err) {
+    // UserProfile may not exist yet or may have been deleted concurrently
+    console.warn("[ai-chat] userProfile daily update skipped:", err);
+  }
 
   // Award student daily login XP through centralized engine (ONCE_PER_DAY)
   try {

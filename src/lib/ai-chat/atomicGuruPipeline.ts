@@ -354,7 +354,10 @@ export async function recordQuizAnswer({
   const finalChapter = questionRecord?.chapter || chapter || null;
   const finalTopic = questionRecord?.topic || topic || null;
   const structured = questionRecord ? formatStructuredSolution(questionRecord as any) : null;
-  const finalSolution = structured || questionRecord?.explanation || solution || null;
+  const finalSolution =
+    structured?.solution ||
+    questionRecord?.explanation ||
+    (typeof solution === "string" ? solution : null);
 
   // De-duplication: check how many times this student previously attempted this question
   let previousAttemptsCount = 0;
