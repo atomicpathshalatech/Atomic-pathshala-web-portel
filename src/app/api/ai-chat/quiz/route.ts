@@ -37,6 +37,7 @@ import {
   recordQuizProgression,
 } from "@/lib/ai-chat/practice-engine/progression";
 import { buildAdvancedPracticePrompt, PROMPT_VERSION } from "@/lib/ai-chat/practice-engine/prompt-builder";
+import { normalizePracticeLanguage, DEFAULT_PRACTICE_LANGUAGE } from "@/lib/ai-chat/language";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 import { prisma } from "@/lib/db";
 
@@ -183,9 +184,17 @@ export async function POST(request: NextRequest) {
       sourceModule?: string;
     };
     const subject = body.subject;
-    const language = VALID_LANGUAGES.includes(body.language ?? "")
-      ? (body.language as "english" | "hindi" | "hinglish")
-      : "english";
+    let language = DEFAULT_PRACTICE_LANGUAGE;
+    if (body.language !== undefined && body.language !== null && String(body.language).trim() !== "") {
+      const normalized = normalizePracticeLanguage(body.language);
+      if (!normalized) {
+        return NextResponse.json(
+          { error: "Unsupported language. Supported values: en, hi." },
+          { status: 400 }
+        );
+      }
+      language = normalized;
+    }
     const topic = body.topic?.trim() || undefined;
     const VALID_LEVELS: QuizLevel[] = ["Easy", "Medium", "Hard", "Mixed"];
     const level: QuizLevel = VALID_LEVELS.includes(body.level as QuizLevel)
@@ -372,7 +381,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const combined = [...dbSelected, ...validatedFromAi].slice(0, entry.questionCount);
+      const combined = [...dbSelected, ...validatedFromAi]
+        .filter((q) => {
+          if (language === "hi") {
+            return Boolean(q.textHi?.trim() && Array.isArray(q.optionsHi) && q.optionsHi.length === 4);
+          }
+          return true;
+        })
+        .slice(0, entry.questionCount);
       if (combined.length < entry.questionCount) {
         poolExhausted = true;
       }
@@ -403,13 +419,19 @@ export async function POST(request: NextRequest) {
         await updateGenerationJob({
           jobId: generationJobId,
           status: "FAILED",
-          errorDetails: "No unseen validated questions available and AI generation failed.",
+          errorDetails:
+            language === "hi"
+              ? "No validated Hindi questions available and AI generation failed."
+              : "No unseen validated questions available and AI generation failed.",
         }).catch(() => undefined);
       }
       return NextResponse.json(
         {
           error:
-            "Could not generate new unseen questions for this topic right now. Try Revision Mode or another topic.",
+            language === "hi"
+              ? "Hindi translation/questions could not be generated right now. Please try again."
+              : "Could not generate new unseen questions for this topic right now. Try Revision Mode or another topic.",
+          code: language === "hi" ? "MISSING_HINDI_TRANSLATION" : "POOL_EXHAUSTED",
           poolExhausted: true,
           revisionAvailable: true,
         },
@@ -485,6 +507,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({
+      language,
       questions,
       entries: finalEntries,
       quizId: dbQuizId,

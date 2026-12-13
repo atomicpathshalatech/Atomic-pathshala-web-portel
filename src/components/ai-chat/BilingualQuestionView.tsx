@@ -2,23 +2,24 @@
 
 import React from "react";
 import { MathText } from "@/components/ai-chat/MathText";
+import { isHindiMode } from "@/lib/ai-chat/language";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 
 interface BilingualQuestionViewProps {
   question: RichBilingualQuestion;
-  practiceLanguage?: "english" | "hindi" | "hinglish";
+  practiceLanguage?: string;
 }
 
 /**
  * Renders question stems, Assertion/Reason pairs, and multi-line statements.
- * - English mode: English-only (no Hindi).
- * - Hindi mode: English first, Hindi translation immediately below each line.
+ * - English mode (`en`): English-only (no Hindi).
+ * - Hindi mode (`hi`): English first, Hindi translation immediately below each line.
  */
 export function BilingualQuestionView({
   question,
-  practiceLanguage = "hindi",
+  practiceLanguage = "hi",
 }: BilingualQuestionViewProps) {
-  const showHindi = practiceLanguage !== "english";
+  const showHindi = isHindiMode(practiceLanguage);
   const stemEn = question.textEn || question.text || "";
   const stemHi = showHindi ? question.textHi || "" : "";
   const isAssertion =

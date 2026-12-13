@@ -4,8 +4,7 @@ import type { Language } from "@/types/ai-chat";
 
 const LANGUAGES: { value: Language; label: string; shortLabel: string }[] = [
   { value: "english", label: "English", shortLabel: "Eng" },
-  { value: "hindi", label: "हिंदी", shortLabel: "हिं" },
-  { value: "hinglish", label: "Hinglish", shortLabel: "Mix" },
+  { value: "hindi", label: "हिंदी (Hindi)", shortLabel: "हिं" },
 ];
 
 interface LanguageSelectorProps {

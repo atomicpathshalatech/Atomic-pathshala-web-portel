@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { formatFullQuestionStatement, type QuestionType } from "@/lib/ai-chat/quiz";
+import { normalizePracticeLanguage, type NormalizedLanguage } from "@/lib/ai-chat/language";
 import { computeSemanticFingerprint, getSeenQuestionIds } from "./deduplicator";
 import { validateRichQuestion } from "./validator";
 import type {
@@ -17,8 +18,7 @@ export function normalizeTopicKey(subject: string, topic?: string): string {
 }
 
 export function isEnglishOnlyMode(language: string): boolean {
-  const l = language.trim().toLowerCase();
-  return l === "english" || l === "en";
+  return normalizePracticeLanguage(language) === "en";
 }
 
 export function projectQuestionForLanguage(
@@ -159,9 +159,10 @@ export async function getStudentProgression(
 
 /**
  * DB-first question selection with strict language-separated records:
- * - English mode: returns English-only records (language in ["en", "english"]).
- * - Hindi mode: merges paired `en` + `hi` records sharing `canonicalQuestionId`
- *   into ONE bilingual quiz question.
+ * - English mode (`en`): returns English-only records.
+ * - Hindi mode (`hi`): ONLY returns canonical questions that have a validated
+ *   `hi` record paired with its `en` record via `canonicalQuestionId`.
+ *   NEVER silently returns English-only legacy rows in Hindi mode.
  */
 export async function selectDbFirstQuestions(opts: {
   subject: string;
@@ -177,38 +178,36 @@ export async function selectDbFirstQuestions(opts: {
   const englishOnly = isEnglishOnlyMode(opts.language);
   const excludeList = Array.from(opts.excludeIds);
 
-  const rows = await prisma.questionBank.findMany({
-    where: {
-      subject: opts.subject,
-      validationStatus: "VALIDATED",
-      id: { notIn: excludeList },
-      OR: [
-        { canonicalQuestionId: null },
-        { canonicalQuestionId: { notIn: excludeList } },
-      ],
-      reports: { none: {} },
-      ...(englishOnly
-        ? { language: { in: ["en", "english"] } }
-        : { language: { in: ["en", "hi", "english", "hindi", "bilingual"] } }),
-      ...(opts.format ? { questionType: opts.format } : {}),
-      ...(topicWords
-        ? {
-            AND: [
-              {
-                OR: [
-                  { chapter: { contains: topicWords, mode: "insensitive" } },
-                  { topic: { contains: topicWords, mode: "insensitive" } },
-                ],
-              },
-            ],
-          }
-        : {}),
-    },
-    orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
-    take: Math.min(200, opts.need * 10),
-  });
-
   if (englishOnly) {
+    const rows = await prisma.questionBank.findMany({
+      where: {
+        subject: opts.subject,
+        validationStatus: "VALIDATED",
+        language: { in: ["en", "english"] },
+        id: { notIn: excludeList },
+        OR: [
+          { canonicalQuestionId: null },
+          { canonicalQuestionId: { notIn: excludeList } },
+        ],
+        reports: { none: {} },
+        ...(opts.format ? { questionType: opts.format } : {}),
+        ...(topicWords
+          ? {
+              AND: [
+                {
+                  OR: [
+                    { chapter: { contains: topicWords, mode: "insensitive" } },
+                    { topic: { contains: topicWords, mode: "insensitive" } },
+                  ],
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
+      take: Math.min(200, opts.need * 8),
+    });
+
     const scored = rows
       .map((r) => {
         const tierDist = Math.abs((r.difficultyTier ?? 1) - opts.targetTier);
@@ -255,96 +254,200 @@ export async function selectDbFirstQuestions(opts: {
             imageUrl: r.imageUrl ?? sd.imageUrl ?? undefined,
             semanticFingerprint: r.semanticFingerprint ?? undefined,
           },
-          "english"
+          "en"
         )
       );
     }
     return out;
   }
 
-  // Hindi / Bilingual mode: group by canonicalQuestionId and pair EN + HI records
-  const byCanon = new Map<string, { en?: (typeof rows)[number]; hi?: (typeof rows)[number]; legacy?: (typeof rows)[number] }>();
-  for (const r of rows) {
-    const canonId = r.canonicalQuestionId || r.id;
-    const bucket = byCanon.get(canonId) || {};
-    if (r.language === "en") bucket.en = r;
-    else if (r.language === "hi") bucket.hi = r;
-    else bucket.legacy = r;
-    byCanon.set(canonId, bucket);
-  }
+  // Hindi mode: ONLY select canonical questions with a validated `hi` record
+  const hiRows = await prisma.questionBank.findMany({
+    where: {
+      subject: opts.subject,
+      validationStatus: "VALIDATED",
+      language: "hi",
+      canonicalQuestionId: { not: null, notIn: excludeList },
+      id: { notIn: excludeList },
+      reports: { none: {} },
+      ...(opts.format ? { questionType: opts.format } : {}),
+      ...(topicWords
+        ? {
+            OR: [
+              { chapter: { contains: topicWords, mode: "insensitive" } },
+              { topic: { contains: topicWords, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
+    take: Math.min(120, opts.need * 6),
+  });
 
-  const candidates = Array.from(byCanon.entries())
-    .map(([canonId, pair]) => {
-      const hasBoth = pair.en && pair.hi ? 0 : 1;
-      const primary = pair.en || pair.hi || pair.legacy!;
-      const tierDist = Math.abs((primary.difficultyTier ?? 1) - opts.targetTier);
-      return { canonId, pair, primary, score: hasBoth * 20 + tierDist * 10 };
-    })
-    .sort((a, b) => a.score - b.score);
+  if (hiRows.length === 0) return [];
+
+  const canonIds = Array.from(
+    new Set(hiRows.map((r) => r.canonicalQuestionId).filter((id): id is string => Boolean(id)))
+  );
+  const enRows = await prisma.questionBank.findMany({
+    where: {
+      canonicalQuestionId: { in: canonIds },
+      language: "en",
+      validationStatus: "VALIDATED",
+    },
+  });
+  const enByCanon = new Map(enRows.map((r) => [r.canonicalQuestionId!, r]));
+
+  return mergeCanonicalPairs(hiRows, enByCanon, opts.targetTier, opts.need);
+}
+
+function mergeCanonicalPairs(
+  hiRows: Array<any>,
+  enByCanon: Map<string, any>,
+  targetTier: DifficultyTier,
+  limit: number
+): RichBilingualQuestion[] {
+  const scored = hiRows
+    .filter((hi) => hi.canonicalQuestionId && enByCanon.has(hi.canonicalQuestionId))
+    .map((hi) => ({
+      hi,
+      en: enByCanon.get(hi.canonicalQuestionId!)!,
+      dist: Math.abs((hi.difficultyTier ?? 1) - targetTier),
+    }))
+    .sort((a, b) => a.dist - b.dist);
 
   const out: RichBilingualQuestion[] = [];
-  for (const { canonId, pair, primary } of candidates) {
-    if (out.length >= opts.need) break;
-    const enRow = pair.en || pair.legacy;
-    const hiRow = pair.hi;
-    const baseRow = enRow || hiRow || primary;
-    const enOpts = Array.isArray(baseRow.options) ? (baseRow.options as unknown[]).map(String) : [];
-    const hiOpts = hiRow && Array.isArray(hiRow.options) ? (hiRow.options as unknown[]).map(String) : undefined;
-    if (enOpts.length !== 4 || enOpts.some((o) => !o.trim())) continue;
+  const seen = new Set<string>();
+  for (const { hi, en } of scored) {
+    if (out.length >= limit) break;
+    const canonId = hi.canonicalQuestionId as string;
+    if (seen.has(canonId)) continue;
+    seen.add(canonId);
 
-    const enSd = (enRow?.structuredData && typeof enRow.structuredData === "object"
-      ? enRow.structuredData
-      : {}) as Partial<RichBilingualQuestion> & { statementsEn?: string[] };
-    const hiSd = (hiRow?.structuredData && typeof hiRow.structuredData === "object"
-      ? hiRow.structuredData
-      : {}) as Partial<RichBilingualQuestion> & { statementsHi?: string[] };
+    const enOpts = Array.isArray(en.options) ? (en.options as unknown[]).map(String) : [];
+    const hiOpts = Array.isArray(hi.options) ? (hi.options as unknown[]).map(String) : [];
+    if (enOpts.length !== 4 || hiOpts.length !== 4) continue;
+    if (enOpts.some((o) => !o.trim()) || hiOpts.some((o) => !o.trim())) continue;
 
-    let statementsBilingual: BilingualStatement[] | undefined = enSd.statementsBilingual;
-    if (!statementsBilingual && enSd.statementsEn?.length) {
-      statementsBilingual = enSd.statementsEn.map((enText, idx) => ({
-        label: ["I", "II", "III", "IV", "V"][idx] || String(idx + 1),
-        en: enText,
-        hi: hiSd.statementsHi?.[idx] || "",
-      }));
-    }
+    const enSd = (en.structuredData && typeof en.structuredData === "object" ? en.structuredData : {}) as any;
+    const hiSd = (hi.structuredData && typeof hi.structuredData === "object" ? hi.structuredData : {}) as any;
+
+    const statementsBilingual: BilingualStatement[] | undefined = Array.isArray(enSd.statementsEn)
+      ? enSd.statementsEn.map((enText: string, idx: number) => ({
+          label: ["I", "II", "III", "IV", "V"][idx] || String(idx + 1),
+          en: enText,
+          hi: hiSd.statementsHi?.[idx] || "",
+        }))
+      : undefined;
+
+    const enDistractors: any[] = Array.isArray(enSd.distractorAnalysis) ? enSd.distractorAnalysis : [];
+    const hiDistractors: any[] = Array.isArray(hiSd.distractorAnalysis) ? hiSd.distractorAnalysis : [];
+    const distractorAnalysis = enDistractors.map((d, idx) => ({
+      optionIndex: d.optionIndex ?? idx,
+      label: d.label || String.fromCharCode(65 + idx),
+      reasonEn: d.reasonEn || "",
+      reasonHi: hiDistractors[idx]?.reasonHi || "",
+    }));
 
     out.push({
       ...enSd,
       id: canonId,
       canonicalId: canonId,
-      subject: baseRow.subject,
-      chapter: baseRow.chapter ?? enSd.chapter ?? undefined,
-      topic: baseRow.topic ?? enSd.topic ?? undefined,
-      text: enSd.textEn || baseRow.text,
-      textEn: enSd.textEn || baseRow.text,
-      textHi: hiSd.textHi || hiRow?.text || enSd.textHi,
+      subject: en.subject,
+      chapter: en.chapter ?? undefined,
+      topic: en.topic ?? undefined,
+      text: enSd.textEn || en.text,
+      textEn: enSd.textEn || en.text,
+      textHi: hiSd.textHi || hi.text,
       options: enOpts,
       optionsEn: enSd.optionsEn || enOpts,
-      optionsHi: hiOpts || hiSd.optionsHi || enSd.optionsHi,
+      optionsHi: hiSd.optionsHi || hiOpts,
       statementsBilingual,
       assertionEn: enSd.assertionEn || enSd.assertionText,
-      assertionHi: hiSd.assertionHi || enSd.assertionHi,
+      assertionHi: hiSd.assertionHi,
       reasonEn: enSd.reasonEn || enSd.reasonText,
-      reasonHi: hiSd.reasonHi || enSd.reasonHi,
-      correctIndex: baseRow.correctIndex,
-      explanation: baseRow.explanation,
+      reasonHi: hiSd.reasonHi,
+      correctIndex: en.correctIndex,
+      explanation: en.explanation,
       explainQuestionEn: enSd.explainQuestionEn,
-      explainQuestionHi: hiSd.explainQuestionHi || enSd.explainQuestionHi,
+      explainQuestionHi: hiSd.explainQuestionHi,
       conceptEn: enSd.conceptEn,
-      conceptHi: hiSd.conceptHi || enSd.conceptHi,
-      solutionEn: enSd.solutionEn || enRow?.explanation || baseRow.explanation,
-      solutionHi: hiSd.solutionHi || hiRow?.explanation || enSd.solutionHi,
-      difficulty: baseRow.difficulty ?? undefined,
-      difficultyTier: (baseRow.difficultyTier as DifficultyTier) || 1,
-      questionType: (baseRow.questionType as QuestionType) || enSd.questionType || "single_correct",
-      ncertReference: baseRow.ncertReference ?? enSd.ncertReference ?? undefined,
-      pyqConceptRef: baseRow.pyqConceptRef ?? enSd.pyqConceptRef ?? undefined,
-      imageUrl: baseRow.imageUrl ?? enSd.imageUrl ?? undefined,
-      semanticFingerprint: baseRow.semanticFingerprint ?? undefined,
+      conceptHi: hiSd.conceptHi,
+      solutionEn: enSd.solutionEn || en.explanation,
+      solutionHi: hiSd.solutionHi || hi.explanation,
+      distractorAnalysis,
+      difficulty: en.difficulty ?? undefined,
+      difficultyTier: (en.difficultyTier as DifficultyTier) || 1,
+      questionType: (en.questionType as QuestionType) || enSd.questionType || "single_correct",
+      ncertReference: en.ncertReference ?? enSd.ncertReference ?? undefined,
+      pyqConceptRef: en.pyqConceptRef ?? enSd.pyqConceptRef ?? undefined,
+      imageUrl: en.imageUrl ?? undefined,
+      semanticFingerprint: en.semanticFingerprint ?? undefined,
     });
   }
 
   return out;
+}
+
+/**
+ * Fetches language-projected versions for an existing list of canonical IDs
+ * when a student switches display language mid-session without duplicating attempts.
+ */
+export async function fetchQuestionsByCanonicalIds(
+  canonicalIds: string[],
+  language: NormalizedLanguage
+): Promise<{ questions: RichBilingualQuestion[]; missingHindiIds: string[] }> {
+  const cleanIds = canonicalIds.filter(Boolean);
+  if (cleanIds.length === 0) return { questions: [], missingHindiIds: [] };
+
+  const rows = await prisma.questionBank.findMany({
+    where: {
+      canonicalQuestionId: { in: cleanIds },
+      validationStatus: "VALIDATED",
+      language: language === "en" ? "en" : { in: ["en", "hi"] },
+    },
+  });
+
+  if (language === "en") {
+    const out: RichBilingualQuestion[] = [];
+    for (const id of cleanIds) {
+      const r = rows.find((x) => x.canonicalQuestionId === id && x.language === "en");
+      if (!r) continue;
+      const sd = (r.structuredData && typeof r.structuredData === "object" ? r.structuredData : {}) as any;
+      const opts = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
+      out.push(
+        projectQuestionForLanguage(
+          {
+            ...sd,
+            id,
+            canonicalId: id,
+            subject: r.subject,
+            chapter: r.chapter ?? undefined,
+            topic: r.topic ?? undefined,
+            text: sd.textEn || r.text,
+            textEn: sd.textEn || r.text,
+            options: opts,
+            optionsEn: sd.optionsEn || opts,
+            correctIndex: r.correctIndex,
+            explanation: r.explanation,
+            solutionEn: sd.solutionEn || r.explanation,
+            questionType: (r.questionType as QuestionType) || "single_correct",
+          },
+          "en"
+        )
+      );
+    }
+    return { questions: out, missingHindiIds: [] };
+  }
+
+  const enByCanon = new Map(
+    rows.filter((r) => r.language === "en" && r.canonicalQuestionId).map((r) => [r.canonicalQuestionId!, r])
+  );
+  const hiRows = rows.filter((r) => r.language === "hi" && r.canonicalQuestionId);
+  const merged = mergeCanonicalPairs(hiRows, enByCanon, 2, cleanIds.length);
+  const foundSet = new Set(merged.map((m) => m.canonicalId));
+  const missingHindiIds = cleanIds.filter((id) => !foundSet.has(id));
+  return { questions: merged, missingHindiIds };
 }
 
 /**

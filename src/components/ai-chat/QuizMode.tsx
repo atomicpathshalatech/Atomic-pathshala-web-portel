@@ -21,6 +21,13 @@ import { MathText } from "@/components/ai-chat/MathText";
 import { BilingualQuestionView } from "@/components/ai-chat/BilingualQuestionView";
 import { ConsolidatedSolutionCard } from "@/components/ai-chat/ConsolidatedSolutionCard";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
+import {
+  isHindiMode,
+  normalizePracticeLanguage,
+  readStoredPracticeLanguage,
+  writeStoredPracticeLanguage,
+  type NormalizedLanguage,
+} from "@/lib/ai-chat/language";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 import {
   formatStructuredSolution,
@@ -48,7 +55,7 @@ type QuizStage =
   | "active"
   | "summary"
   | "review";
-type QuizLanguage = "english" | "hindi" | "hinglish";
+type QuizLanguage = NormalizedLanguage;
 type PyqSubjectOption = "Biology" | "Physics" | "Chemistry";
 
 interface SubjectTally {
@@ -69,9 +76,8 @@ const SUBJECT_OPTIONS: { value: QuizSubject; label: string }[] = [
   { value: "Full NEET", label: "Full NEET Quiz (40 Q)" },
 ];
 const LANGUAGE_OPTIONS: { value: QuizLanguage; label: string }[] = [
-  { value: "english", label: "English" },
-  { value: "hindi", label: "Hindi" },
-  { value: "hinglish", label: "Hinglish" },
+  { value: "en", label: "English" },
+  { value: "hi", label: "हिंदी (Hindi)" },
 ];
 const LEVEL_OPTIONS: { value: QuizLevel; label: string }[] = [
   { value: "Easy", label: "Easy" },
@@ -169,10 +175,12 @@ function QuestionExtras({
   const hasSequence = sequenceItems.length > 0;
   const hasFlowchart = flowchartSteps.length > 0;
   const hasImage = Boolean(question.imageRequired);
-  const hasPassage = Boolean(question.passage?.trim()) && !inStem(question.passage);
+  const hasPassage = !isPdf ? false : Boolean(question.passage?.trim()) && !inStem(question.passage);
   const hasAssertionReason =
+    isPdf &&
     Boolean(question.assertionText?.trim() && question.reasonText?.trim()) &&
     !(inStem(question.assertionText) && inStem(question.reasonText));
+  const hasStatementsFinal = isPdf && hasStatements;
 
   return (
     <>
@@ -236,7 +244,7 @@ function QuestionExtras({
         </div>
       )}
 
-      {hasStatements && (
+      {hasStatementsFinal && (
         <div
           style={isPdf ? { paddingLeft: "12px", marginBottom: "8px" } : undefined}
           className={isPdf ? undefined : "mb-3 space-y-1 pl-3"}
@@ -735,14 +743,14 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
             : "modeSelect"
   );
   const [subject, setSubject] = useState<QuizSubject>("Biology");
-  const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>("english");
+  const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>(() => readStoredPracticeLanguage());
   const [subjectLevel, setSubjectLevel] = useState<QuizLevel>("Medium");
   const [subjectFormat, setSubjectFormat] = useState<QuestionType | "">("");
   const [topicSubject, setTopicSubject] =
     useState<Exclude<QuizSubject, "Full NEET">>("Biology");
   const [topicText, setTopicText] = useState("");
   const [customTopicText, setCustomTopicText] = useState("");
-  const [topicLanguage, setTopicLanguage] = useState<QuizLanguage>("english");
+  const [topicLanguage, setTopicLanguage] = useState<QuizLanguage>(() => readStoredPracticeLanguage());
   const [topicLevel, setTopicLevel] = useState<QuizLevel>("Medium");
   const [topicFormat, setTopicFormat] = useState<QuestionType | "">("");
   const [topicQuestionCount, setTopicQuestionCount] = useState(10);
@@ -751,12 +759,13 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
   const [pyqQuestionCount, setPyqQuestionCount] = useState(10);
   const [ncertSubject, setNcertSubject] = useState<"Biology" | "Physics" | "Chemistry">("Biology");
   const [ncertChapter, setNcertChapter] = useState<string>("");
-  const [ncertLanguage, setNcertLanguage] = useState<QuizLanguage>("english");
+  const [ncertLanguage, setNcertLanguage] = useState<QuizLanguage>(() => readStoredPracticeLanguage());
   const [ncertLevel, setNcertLevel] = useState<QuizLevel>("Medium");
   const [ncertFormat, setNcertFormat] = useState<QuestionType | "">("");
   const [ncertQuestionCount, setNcertQuestionCount] = useState(15);
   const [ncertSearchQuery, setNcertSearchQuery] = useState("");
-  const [activeLanguage, setActiveLanguage] = useState<QuizLanguage>("english");
+  const [activeLanguage, setActiveLanguage] = useState<QuizLanguage>(() => readStoredPracticeLanguage());
+  const [isSwitchingLanguage, setIsSwitchingLanguage] = useState(false);
   const [activeLevel, setActiveLevel] = useState<QuizLevel>("Medium");
   const [activeChapter, setActiveChapter] = useState<string | undefined>(undefined);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -867,6 +876,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
           body: JSON.stringify(body),
         });
         const data = (await response.json()) as {
+          language?: string;
           questions?: QuizQuestion[];
           entries?: QuizConfigEntry[];
           quizId?: string;
@@ -878,8 +888,10 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
           setStage(originStage);
           return;
         }
-        if (typeof body.language === "string" && (body.language === "english" || body.language === "hindi" || body.language === "hinglish")) {
-          setActiveLanguage(body.language);
+        const respLang = normalizePracticeLanguage(data.language ?? body.language);
+        if (respLang) {
+          setActiveLanguage(respLang);
+          writeStoredPracticeLanguage(respLang);
         }
         setQuestions(data.questions);
         setEntries(data.entries);
@@ -930,6 +942,42 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
     },
     []
   );
+  const switchQuizLanguage = useCallback(
+    async (targetLang: QuizLanguage) => {
+      if (targetLang === activeLanguage || isSwitchingLanguage) return;
+      const canonicalIds = questions.map(
+        (q) => (q as RichBilingualQuestion).canonicalId || q.id
+      );
+      if (canonicalIds.length === 0) return;
+      setIsSwitchingLanguage(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/ai-chat/quiz/language", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ canonicalIds, language: targetLang }),
+        });
+        const data = (await res.json()) as {
+          questions?: QuizQuestion[];
+          error?: string;
+        };
+        if (!res.ok || !data.questions?.length) {
+          setError(data.error ?? "Could not switch language for these questions.");
+          return;
+        }
+        setQuestions(data.questions);
+        setActiveLanguage(targetLang);
+        setTopicLanguage(targetLang);
+        writeStoredPracticeLanguage(targetLang);
+      } catch {
+        setError("Network error while switching language.");
+      } finally {
+        setIsSwitchingLanguage(false);
+      }
+    },
+    [activeLanguage, isSwitchingLanguage, questions]
+  );
+
   const startSubjectQuiz = useCallback(() => {
     resultSubmittedRef.current = false;
     setTestName(subject);
@@ -1786,7 +1834,11 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
               <span className="mb-1 block text-xs font-medium text-slate-500">Language</span>
               <CustomSelect
                 value={quizLanguage}
-                onChange={(val) => setQuizLanguage(val as QuizLanguage)}
+                onChange={(val) => {
+                  const next = (normalizePracticeLanguage(val) ?? "en") as QuizLanguage;
+                  setQuizLanguage(next);
+                  writeStoredPracticeLanguage(next);
+                }}
                 options={LANGUAGE_OPTIONS}
                 label="Language"
               />
@@ -1857,7 +1909,11 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                 <span className="mb-1 block text-xs font-medium text-slate-500">Language</span>
                 <CustomSelect
                   value={topicLanguage}
-                  onChange={(val) => setTopicLanguage(val as QuizLanguage)}
+                  onChange={(val) => {
+                  const next = (normalizePracticeLanguage(val) ?? "en") as QuizLanguage;
+                  setTopicLanguage(next);
+                  writeStoredPracticeLanguage(next);
+                }}
                   options={LANGUAGE_OPTIONS}
                   label="Language"
                 />
@@ -2140,7 +2196,11 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                   <span className="mb-1 block font-medium text-slate-500">Language</span>
                   <CustomSelect
                     value={ncertLanguage}
-                    onChange={(val) => setNcertLanguage(val as QuizLanguage)}
+                    onChange={(val) => {
+                  const next = (normalizePracticeLanguage(val) ?? "en") as QuizLanguage;
+                  setNcertLanguage(next);
+                  writeStoredPracticeLanguage(next);
+                }}
                     options={LANGUAGE_OPTIONS}
                     label="Language"
                   />
@@ -2211,20 +2271,48 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
         )}
         {stage === "active" && currentQuestion && (
           <div className="mx-auto w-full max-w-xl">
-            <div className="mb-4 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <div className="mb-4 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>
                 {currentQuestion.subject} · Question {currentIndex + 1} / {questions.length}
               </span>
-              <span
-                className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
-                  totalRemaining <= 60
-                    ? "bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-300"
-                    : "bg-blue-50 text-atomic-blue dark:bg-blue-900/20"
-                }`}
-              >
-                <Clock3 className="h-3.5 w-3.5" />
-                {formatTime(totalRemaining)}
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    disabled={isSwitchingLanguage}
+                    onClick={() => void switchQuizLanguage("en")}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                      activeLanguage === "en"
+                        ? "bg-atomic-orange text-white"
+                        : "text-slate-500 hover:text-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSwitchingLanguage}
+                    onClick={() => void switchQuizLanguage("hi")}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                      activeLanguage === "hi"
+                        ? "bg-atomic-orange text-white"
+                        : "text-slate-500 hover:text-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    हिंदी
+                  </button>
+                </div>
+                <span
+                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
+                    totalRemaining <= 60
+                      ? "bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-300"
+                      : "bg-blue-50 text-atomic-blue dark:bg-blue-900/20"
+                  }`}
+                >
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {formatTime(totalRemaining)}
+                </span>
+              </div>
             </div>
 
             <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -2296,7 +2384,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                         <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
                         <MathText text={(currentQuestion as RichBilingualQuestion).optionsEn?.[index] || option} />
                       </span>
-                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && activeLanguage !== "english" && (
+                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && isHindiMode(activeLanguage) && (
                         <span className="block pl-6 text-xs text-slate-500 dark:text-slate-400">
                           <MathText text={(currentQuestion as RichBilingualQuestion).optionsHi![index]!} />
                         </span>
@@ -2457,7 +2545,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                               <strong>{String.fromCharCode(65 + optIndex)}.</strong>{" "}
                               <MathText text={rq.optionsEn?.[optIndex] || option} />
                             </p>
-                            {rq.optionsHi?.[optIndex] && activeLanguage !== "english" && (
+                            {rq.optionsHi?.[optIndex] && isHindiMode(activeLanguage) && (
                               <p className="pl-4 text-[11px] opacity-80">
                                 <MathText text={rq.optionsHi[optIndex]!} />
                               </p>

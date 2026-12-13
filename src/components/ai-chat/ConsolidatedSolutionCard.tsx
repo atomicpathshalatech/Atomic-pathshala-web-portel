@@ -4,6 +4,7 @@ import React from "react";
 import { Sparkles, BookOpen } from "lucide-react";
 import { MathText } from "@/components/ai-chat/MathText";
 import { formatStructuredSolution } from "@/lib/ai-chat/quiz";
+import { isHindiMode } from "@/lib/ai-chat/language";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 
@@ -11,20 +12,20 @@ interface ConsolidatedSolutionCardProps {
   question: RichBilingualQuestion;
   selectedIndex: number | null;
   showScoreBadge?: boolean;
-  practiceLanguage?: "english" | "hindi" | "hinglish";
+  practiceLanguage?: string;
 }
 
 /**
  * Unified Solution & Explanation parent component with separate language boxes:
  * - English Solution Box (English-only)
- * - Hindi Solution Box (Hindi-only, shown when practiceLanguage !== "english")
+ * - Hindi Solution Box (Hindi-only, shown when practiceLanguage === "hi")
  * Desktop: side-by-side when bilingual; Mobile: vertically stacked.
  */
 export function ConsolidatedSolutionCard({
   question,
   selectedIndex,
   showScoreBadge = true,
-  practiceLanguage = "hindi",
+  practiceLanguage = "hi",
 }: ConsolidatedSolutionCardProps) {
   const structured = formatStructuredSolution(question);
   const isCorrect = selectedIndex !== null && selectedIndex === question.correctIndex;
@@ -35,7 +36,7 @@ export function ConsolidatedSolutionCard({
   const solutionEn = question.solutionEn || structured.solution;
   const solutionHi = question.solutionHi || "";
   const distractors = question.distractorAnalysis ?? [];
-  const showHindiBox = practiceLanguage !== "english" && Boolean(solutionHi || conceptHi || question.optionsHi?.length);
+  const showHindiBox = isHindiMode(practiceLanguage) && Boolean(solutionHi || conceptHi || question.optionsHi?.length);
   const hindiCorrectOption = question.optionsHi?.[question.correctIndex] ?? "";
   const hindiFinalAnswer = hindiCorrectOption
     ? `(${correctLetter}) ${hindiCorrectOption}`
