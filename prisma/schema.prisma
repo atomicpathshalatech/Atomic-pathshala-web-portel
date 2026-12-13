@@ -7016,6 +7016,7 @@ model NcertDocument {
   pages              NcertPage[]
   chapterProgress    NcertStudentChapterProgress[]
   pageProgress       NcertStudentPageProgress[]
+  highlightJobs      NcertHighlightJob[]
 
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -7037,6 +7038,7 @@ model NcertPage {
   document           NcertDocument       @relation(fields: [documentId], references: [id], onDelete: Cascade)
   questions          NcertPageQuestion[]
   studentProgress    NcertStudentPageProgress[]
+  highlights         NcertHighlight[]
 
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -7151,6 +7153,92 @@ model NcertStudentAttempt {
   @@index([pageProgressId])
   @@index([studentId, pageId])
   @@map("ncert_student_attempts")
+}
+
+// ============================================================================
+// NCERT SMART READER — TWO-COLOUR HIGHLIGHT SYSTEM (Feature 3)
+// ----------------------------------------------------------------------------
+// AI-authored highlights over an NCERT page's extractedText. Two kinds:
+//   PYQ_ASKED        — the span maps to something already asked in a past
+//                      year question (PYQ), with cited evidence.
+//   PREDICTION_2027  — the span is predicted high-yield for NEET 2027, argued
+//                      from the retrieved PYQ trend.
+// Every highlight is AI-generated -> teacher-reviewed. Students only ever see
+// APPROVED highlights (see the student reader overlay); never PENDING /
+// REJECTED, and never any provider / budget / cost internals.
+// ============================================================================
+
+enum NcertHighlightCategory {
+  PYQ_ASKED
+  PREDICTION_2027
+}
+
+enum NcertHighlightReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model NcertHighlight {
+  id           String                     @id @default(cuid())
+  pageId       String
+  documentId   String
+  category     NcertHighlightCategory
+
+  // The exact verbatim span copied from NcertPage.extractedText. Doubles as
+  // the stable anchor quote: if startOffset/endOffset drift (page re-extracted
+  // and text shifted), the reader re-locates the span by searching for `quote`.
+  quote        String                     @db.Text
+  startOffset  Int
+  endOffset    Int
+
+  // { sourceIds: string[] (RagChunk / ExtractedQuestion ids), pyqYears:
+  //   number[], why: string } — the citation + short justification. Rendered
+  //   in the student evidence popover (sanitised: no provider/cost data).
+  evidenceJson Json
+  confidence   Float                      @default(0)
+
+  reviewStatus NcertHighlightReviewStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  // Provenance — team-only audit, never sent to the student reader.
+  provider     String?
+  model        String?
+  createdById  String
+
+  page         NcertPage                  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+
+  @@index([pageId, reviewStatus])
+  @@index([documentId, category])
+  @@map("ncert_highlights")
+}
+
+// Batch authoring run — mirrors the ProcessingJob/GenerationJob progress
+// pattern. One router call per page; progress is persisted here (source of
+// truth) and mirrored over Pusher as a "something changed, go re-check" signal
+// on a document-scoped channel carrying only non-sensitive counters.
+model NcertHighlightJob {
+  id                String        @id @default(cuid())
+  documentId        String
+  scope             String        @default("DOCUMENT") // DOCUMENT | CHAPTER
+  status            String        @default("QUEUED")   // QUEUED | PROCESSING | COMPLETED | PARTIAL | FAILED
+  totalPages        Int           @default(0)
+  processedPages    Int           @default(0)
+  failedPages       Int           @default(0)
+  highlightsCreated Int           @default(0)
+  errorMessage      String?
+  createdById       String
+  startedAt         DateTime      @default(now())
+  finishedAt        DateTime?
+
+  document          NcertDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, status])
+  @@map("ncert_highlight_jobs")
 }
 
 model PageActivityLog {
