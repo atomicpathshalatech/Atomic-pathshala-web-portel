@@ -38,6 +38,7 @@ const SIDEBAR_ITEMS: StudentNavItem[] = [
   { href: "/guru", label: "AI Doubt Solver", icon: "psychology_alt" },
   { href: "/book-session", label: "Book a Session", icon: "event_available" },
   { href: "/predictor", label: "Rank Predictor", icon: "insights" },
+  { href: "/downloads", label: "Downloads", icon: "download_for_offline" },
 ];
 
 // Bottom dock — 5 tap targets total (4 links + the Menu trigger). Kept
@@ -49,6 +50,7 @@ const DOCK_ITEMS: StudentNavItem[] = [
   { href: "/schedule", label: "My Schedule", icon: "calendar_month" },
   { href: "/tests", label: "Tests", icon: "assignment_turned_in" },
   { href: "/store", label: "Store", icon: "storefront" },
+  { href: "/downloads", label: "Downloads", icon: "download_for_offline" },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -247,7 +249,12 @@ export function StudentShell({
   // No Store in the Android app (Google Play billing policy).
   const nativeApp = useIsNativeApp();
   const sidebarItems = nativeApp ? SIDEBAR_ITEMS.filter((i) => i.href !== "/store") : SIDEBAR_ITEMS;
-  const dockItems = nativeApp ? DOCK_ITEMS.filter((i) => i.href !== "/store") : DOCK_ITEMS;
+  // Native app: Store is hidden (app-store policy), so Downloads takes its dock
+  // slot — offline saving matters most on the phone app. Web: keep Store in the
+  // dock and surface Downloads from the side menu, so neither bar overflows.
+  const dockItems = nativeApp
+    ? DOCK_ITEMS.filter((i) => i.href !== "/store")
+    : DOCK_ITEMS.filter((i) => i.href !== "/downloads");
 
   useEffect(() => {
     if (targetExam) setActiveGoal(targetExam);

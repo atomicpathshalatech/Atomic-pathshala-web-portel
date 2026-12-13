@@ -26,7 +26,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     });
     if (!material || !material.isPublished) return apiError("Study material not found.", 404);
 
-    const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
+    const wantsOffline = request.nextUrl.searchParams.get("offline") === "1";
+    const wantsDownload = request.nextUrl.searchParams.get("download") === "1" || wantsOffline;
     if (wantsDownload && !material.allowDownload) {
       return apiError("This resource is view-only — downloading has been disabled.", 403);
     }
@@ -59,6 +60,23 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       expiresInSeconds: 600,
       contentDisposition: disposition,
     });
+
+    if (wantsOffline) {
+      // Same-origin streaming copy for offline caching: a browser fetch of the
+      // 302 redirect would hit R2's CORS wall, so we proxy the bytes here. All
+      // the access / allowDownload checks above have already run, so this only
+      // ever streams a file the signed-in student is entitled to.
+      const upstream = await fetch(url);
+      if (!upstream.ok || !upstream.body) return apiError("File is unavailable.", 502);
+      return new NextResponse(upstream.body, {
+        status: 200,
+        headers: {
+          "Content-Type": upstream.headers.get("content-type") || "application/pdf",
+          "Content-Disposition": disposition,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
 
     return NextResponse.redirect(url, 302);
   } catch (error) {
