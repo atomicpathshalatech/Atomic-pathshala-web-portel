@@ -18,7 +18,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/ai-chat/MathText";
+import { BilingualQuestionView } from "@/components/ai-chat/BilingualQuestionView";
+import { ConsolidatedSolutionCard } from "@/components/ai-chat/ConsolidatedSolutionCard";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
+import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 import {
   formatStructuredSolution,
   QUESTION_TYPE_LABELS,
@@ -2216,9 +2219,9 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
               />
             </div>
 
-            <p className="mb-2 mt-4 text-base font-medium leading-relaxed text-slate-900 dark:text-white">
-              <MathText text={currentQuestion.text} />
-            </p>
+            <div className="mb-2 mt-4">
+              <BilingualQuestionView question={currentQuestion as RichBilingualQuestion} />
+            </div>
             <QuestionExtras question={currentQuestion} variant="screen" />
 
             <div className="space-y-2.5">
@@ -2270,9 +2273,16 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                     onClick={() => selectOption(index)}
                     className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${optionStyle}`}
                   >
-                    <span className="flex-1">
-                      <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
-                      <MathText text={option} />
+                    <span className="flex-1 space-y-0.5">
+                      <span className="block">
+                        <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
+                        <MathText text={(currentQuestion as RichBilingualQuestion).optionsEn?.[index] || option} />
+                      </span>
+                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && (
+                        <span className="block pl-6 text-xs text-slate-500 dark:text-slate-400">
+                          <MathText text={(currentQuestion as RichBilingualQuestion).optionsHi![index]!} />
+                        </span>
+                      )}
                     </span>
                     {badge}
                   </button>
@@ -2280,97 +2290,14 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
               })}
             </div>
 
-            {/* Instant Feedback 4-Part Solution Box */}
-            {selectedIndexForCurrent !== null && showInstantFeedback && (() => {
-              const structured = formatStructuredSolution(currentQuestion);
-              const isCurrentCorrect = selectedIndexForCurrent === currentQuestion.correctIndex;
-
-              return (
-                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60 animate-fadeIn">
-                  <div className="mb-3 flex items-center justify-between border-b border-slate-200/80 pb-2.5 dark:border-slate-700/80">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      <Sparkles className="h-4 w-4 text-atomic-orange" />
-                      Instant Solution & Concept
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        isCurrentCorrect
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                      }`}
-                    >
-                      {isCurrentCorrect ? "✓ +4 Marks (Correct)" : "✕ -1 Mark (Incorrect)"}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                    {/* Part 1: Explain Question */}
-                    {structured.explainQuestion && (
-                      <div className="rounded-xl border border-blue-100 bg-white p-3 dark:border-blue-900/40 dark:bg-slate-800/90">
-                        <p className="mb-1 flex items-center gap-1.5 font-bold text-blue-600 dark:text-blue-400">
-                          🔍 EXPLAIN QUESTION:
-                        </p>
-                        <div className="text-slate-700 dark:text-slate-200">
-                          <MathText text={structured.explainQuestion} />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Part 2: Concept */}
-                    {structured.concept && (
-                      <div className="rounded-xl border border-blue-100 bg-white p-3 dark:border-blue-900/40 dark:bg-slate-800/90">
-                        <p className="mb-1 flex items-center gap-1.5 font-bold text-blue-600 dark:text-blue-400">
-                          💡 CONCEPT:
-                        </p>
-                        <div className="text-slate-700 dark:text-slate-200">
-                          <MathText text={structured.concept} />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Part 3: Step-by-Step Solution */}
-                    <div className="rounded-xl border border-amber-100 bg-white p-3 dark:border-amber-900/40 dark:bg-slate-800/90">
-                      <p className="mb-1 flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400">
-                        📝 STEP-BY-STEP SOLUTION:
-                      </p>
-                      <div className="whitespace-pre-line text-slate-700 dark:text-slate-200">
-                        <MathText text={structured.solution} />
-                      </div>
-                    </div>
-
-                    {/* Part 4: Final Answer */}
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-900/40 dark:bg-emerald-950/40">
-                      <p className="mb-0.5 font-bold text-emerald-800 dark:text-emerald-300">
-                        🎯 FINAL ANSWER:
-                      </p>
-                      <div className="font-semibold text-emerald-950 dark:text-emerald-100">
-                        <MathText text={structured.finalAnswer} />
-                      </div>
-                    </div>
-
-                    {/* Report Question Button */}
-                    <div className="flex justify-end pt-1">
-                      <ReportQuestionButton
-                        questionId={currentQuestion.id}
-                        variant="text"
-                        questionMeta={{
-                          statement: currentQuestion.text,
-                          options: currentQuestion.options,
-                          correctAnswer:
-                            currentQuestion.options[currentQuestion.correctIndex] ??
-                            String(currentQuestion.correctIndex),
-                          solution: currentQuestion.explanation,
-                          subject: currentQuestion.subject,
-                          chapter: currentQuestion.chapter,
-                          topic: currentQuestion.topic,
-                          source: "ATOMIC_GURU_QUIZ",
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
+            {/* Consolidated Solution Card */}
+            {selectedIndexForCurrent !== null && showInstantFeedback && (
+              <ConsolidatedSolutionCard
+                question={currentQuestion as RichBilingualQuestion}
+                selectedIndex={selectedIndexForCurrent}
+                showScoreBadge={true}
+              />
+            )}
 
             <div className="mt-4 flex items-center gap-2">
               <button
@@ -2484,16 +2411,17 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                     <p className="mb-2 text-xs font-semibold text-slate-500">
                       Q{index + 1} · {question.subject} {question.topic ? `· ${question.topic}` : ""}
                     </p>
-                    <p className="mb-2 text-sm font-medium leading-relaxed text-slate-900 dark:text-white">
-                      <MathText text={question.text} />
-                    </p>
+                    <div className="mb-2">
+                      <BilingualQuestionView question={question as RichBilingualQuestion} />
+                    </div>
                     <QuestionExtras question={question} variant="screen" />
                     <div className="mb-3 space-y-1.5">
                       {question.options.map((option, optIndex) => {
                         const isCorrect = optIndex === question.correctIndex;
                         const wasSelected = answer?.selectedIndex === optIndex;
+                        const rq = question as RichBilingualQuestion;
                         return (
-                          <p
+                          <div
                             key={optIndex}
                             className={`rounded-lg px-3 py-1.5 text-xs ${
                               isCorrect
@@ -2503,43 +2431,24 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                                   : "text-slate-500"
                             }`}
                           >
-                            {String.fromCharCode(65 + optIndex)}. <MathText text={option} />
-                          </p>
+                            <p>
+                              <strong>{String.fromCharCode(65 + optIndex)}.</strong>{" "}
+                              <MathText text={rq.optionsEn?.[optIndex] || option} />
+                            </p>
+                            {rq.optionsHi?.[optIndex] && (
+                              <p className="pl-4 text-[11px] opacity-80">
+                                <MathText text={rq.optionsHi[optIndex]!} />
+                              </p>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
-                                        {question.explanationSteps?.length ? (
-                      <ol className="list-decimal space-y-1 pl-4 text-xs text-slate-600 dark:text-slate-300">
-                        {question.explanationSteps.map((step, i) => (
-                          <li key={i}>
-                            <MathText text={step} />
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        <MathText text={question.explanation} />
-                      </p>
-                    )}
-
-                    <div className="mt-3 flex justify-end border-t border-slate-100 pt-2 dark:border-slate-800">
-                      <ReportQuestionButton
-                        questionId={question.id}
-                        variant="pill"
-                        questionMeta={{
-                          statement: question.text,
-                          options: question.options,
-                          correctAnswer:
-                            question.options[question.correctIndex] ??
-                            String(question.correctIndex),
-                          solution: question.explanation,
-                          subject: question.subject,
-                          chapter: question.chapter,
-                          topic: question.topic,
-                          source: "ATOMIC_GURU_QUIZ",
-                        }}
-                      />
-                    </div>
+                    <ConsolidatedSolutionCard
+                      question={question as RichBilingualQuestion}
+                      selectedIndex={answer?.selectedIndex ?? null}
+                      showScoreBadge={false}
+                    />
                   </div>
                 );
               })}

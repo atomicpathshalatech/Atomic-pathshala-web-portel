@@ -426,6 +426,52 @@ export async function recordQuizAnswer({
     },
   });
 
+  // Update StudentQuestionHistory & StudentTopicProgress when user is known
+  try {
+    const attempt = await prisma.quizAttempt.findUnique({
+      where: { id: attemptId },
+      select: { userId: true, subject: true, topic: true },
+    });
+    if (attempt?.userId) {
+      const topicKey = `${attempt.subject.trim().toLowerCase().replace(/\s+/g, "_")}::${(attempt.topic || "general").trim().toLowerCase().replace(/\s+/g, "_")}`;
+      await prisma.studentQuestionHistory.upsert({
+        where: { userId_questionBankId: { userId: attempt.userId, questionBankId: questionId } },
+        update: {
+          attemptCount: { increment: 1 },
+          lastAttemptedAt: new Date(),
+          selectedIndex,
+          isCorrect,
+          timeTakenSec,
+          quizAttemptId: attemptId,
+        },
+        create: {
+          userId: attempt.userId,
+          questionBankId: questionId,
+          topicKey,
+          quizAttemptId: attemptId,
+          selectedIndex,
+          isCorrect,
+          timeTakenSec,
+        },
+      });
+      await prisma.studentTopicProgress.upsert({
+        where: { userId_topicKey: { userId: attempt.userId, topicKey } },
+        update: {
+          totalAnswered: { increment: 1 },
+          ...(isCorrect ? { totalCorrect: { increment: 1 } } : {}),
+        },
+        create: {
+          userId: attempt.userId,
+          topicKey,
+          subject: attempt.subject,
+          topic: attempt.topic || "General",
+          totalAnswered: 1,
+          totalCorrect: isCorrect ? 1 : 0,
+        },
+      });
+    }
+  } catch {}
+
   return {
     answerRecord,
     isCorrect,

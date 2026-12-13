@@ -27,6 +27,17 @@ import {
   persistPracticeQuiz,
   streamToQuestionBankDraft,
 } from "@/lib/ai-chat/atomicGuruPipeline";
+import { retrieveTopicContext } from "@/lib/ai-chat/practice-engine/context-retriever";
+import { validateRichQuestion } from "@/lib/ai-chat/practice-engine/validator";
+import { isSemanticDuplicate, recordStudentExposure } from "@/lib/ai-chat/practice-engine/deduplicator";
+import {
+  getStudentProgression,
+  selectDbFirstQuestions,
+  persistValidatedQuestionsToBank,
+  recordQuizProgression,
+} from "@/lib/ai-chat/practice-engine/progression";
+import { buildAdvancedPracticePrompt, PROMPT_VERSION } from "@/lib/ai-chat/practice-engine/prompt-builder";
+import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 import { prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -235,55 +246,154 @@ export async function POST(request: NextRequest) {
       console.warn("[AtomicGuru] GenerationJob init warning:", jobErr);
     }
 
-    // 1. The AI batches, side by side, within one time budget.
-    const batches = planBatches(entries);
-    const results = await Promise.all(
-      batches.map(({ entry, part, parts }) => {
-        const spread =
-          parts > 1
-            ? `\nThis is part ${part + 1} of ${parts} of the same quiz, generated separately: choose different sub-topics and concepts from the other parts (part ${part + 1} covers the ${part + 1}${["st", "nd", "rd"][part] ?? "th"} slice of the syllabus/topic).`
-            : "";
-        const prompt = buildQuizRequestPrompt([entry], language, topic, level, format) + spread;
-        return withBudget(runBatch(prompt), GENERATION_BUDGET_MS);
-      })
-    );
-
-    // 2. Merge per subject, drop duplicates across batches, renumber ids.
-    const seen = new Set<string>();
-    const aiQuestions: QuizQuestion[] = [];
-    const bySubject = new Map<string, QuizQuestion[]>();
-    batches.forEach(({ entry }, i) => {
-      const list = bySubject.get(entry.subject) ?? [];
-      for (const q of results[i] ?? []) {
-        const key = normText(q.text || q.assertionText || (q.statements ?? []).join(" "));
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        list.push(q);
-      }
-      bySubject.set(entry.subject, list);
-    });
-
-    // 3. Short of the requested count (AI slow or failing): fill from the
-    // bank so the quiz still starts.
-    const questions: QuizQuestion[] = [];
+    // 1. DB-first + Progressive Difficulty + Per-Student Deduplication
+    const questions: RichBilingualQuestion[] = [];
     const finalEntries: QuizConfigEntry[] = [];
-    let filledFromBank = 0;
+    const aiQuestions: RichBilingualQuestion[] = [];
+    let poolExhausted = false;
+    let activeTier = 1;
+
     for (const entry of entries) {
-      const ai = (bySubject.get(entry.subject) ?? []).slice(0, entry.questionCount);
-      aiQuestions.push(...ai);
-      let fill: QuizQuestion[] = [];
-      if (ai.length < entry.questionCount) {
-        fill = await bankQuestions({
-          subject: entry.subject,
-          language,
-          topic,
-          need: entry.questionCount - ai.length,
-          exclude: seen,
-        }).catch(() => []);
-        filledFromBank += fill.length;
+      const prog = await getStudentProgression(user?.id, entry.subject, topic);
+      activeTier = prog.currentTier;
+      const excludeIds = new Set<string>(prog.seenQuestionIds);
+
+      // Step A: Select validated, unseen questions from QuestionBank first
+      const dbSelected = await selectDbFirstQuestions({
+        subject: entry.subject,
+        topic,
+        language,
+        targetTier: prog.currentTier,
+        need: entry.questionCount,
+        excludeIds,
+        format,
+      }).catch(() => []);
+
+      for (const q of dbSelected) {
+        if (q.canonicalId) excludeIds.add(q.canonicalId);
       }
+
+      const needFromAi = Math.max(0, entry.questionCount - dbSelected.length);
+      let validatedFromAi: RichBilingualQuestion[] = [];
+
+      // Step B: Generate remaining unseen questions via DB-grounded AI prompt
+      if (needFromAi > 0) {
+        const genStart = Date.now();
+        const topicContext = await retrieveTopicContext({ subject: entry.subject, topic });
+        const aiBatches = planBatches([{ ...entry, questionCount: needFromAi }]);
+        const aiResults = await Promise.all(
+          aiBatches.map(({ entry: subEntry, part, parts }) => {
+            const spread =
+              parts > 1
+                ? `\nPart ${part + 1} of ${parts}: test distinct sub-concepts not covered in other parts.`
+                : "";
+            const prompt =
+              buildAdvancedPracticePrompt({
+                subject: subEntry.subject,
+                count: subEntry.questionCount,
+                topic,
+                level,
+                targetTier: prog.currentTier,
+                format,
+                context: topicContext,
+                seenConcepts: prog.seenConcepts,
+              }) + spread;
+            return withBudget(runBatch(prompt), GENERATION_BUDGET_MS);
+          })
+        );
+
+        const rawGenerated = aiResults.flatMap((r) => (r ?? []) as RichBilingualQuestion[]);
+        const existingForDedup = dbSelected.map((d) => ({
+          text: d.textEn || d.text,
+          options: d.options,
+          semanticFingerprint: d.semanticFingerprint,
+        }));
+
+        let rejectedIncomplete = 0;
+        let rejectedDuplicate = 0;
+        let rejectedBilingual = 0;
+        const rejectionReasons: string[] = [];
+        const accepted: RichBilingualQuestion[] = [];
+
+        for (const candidate of rawGenerated) {
+          const outcome = validateRichQuestion(candidate, { requireBilingual: false });
+          if (!outcome.bilingualComplete) rejectedBilingual++;
+          if (!outcome.valid) {
+            if (outcome.incomplete) rejectedIncomplete++;
+            rejectionReasons.push(...outcome.reasons.slice(0, 2));
+            continue;
+          }
+          const dup = isSemanticDuplicate(outcome.question, [
+            ...existingForDedup,
+            ...accepted.map((a) => ({
+              text: a.textEn || a.text,
+              options: a.options,
+              semanticFingerprint: a.semanticFingerprint,
+            })),
+          ]);
+          if (dup.duplicate) {
+            rejectedDuplicate++;
+            if (dup.reason) rejectionReasons.push(dup.reason);
+            continue;
+          }
+          accepted.push(outcome.question);
+        }
+
+        // Persist validated AI questions synchronously so each gets its canonical QuestionBank.id
+        validatedFromAi = await persistValidatedQuestionsToBank(
+          accepted.slice(0, needFromAi),
+          language
+        );
+        aiQuestions.push(...validatedFromAi);
+
+        // Log quality metrics asynchronously
+        const avgTier =
+          validatedFromAi.length > 0
+            ? validatedFromAi.reduce((s, q) => s + (q.difficultyTier ?? 1), 0) / validatedFromAi.length
+            : prog.currentTier;
+        waitUntil(
+          prisma.questionQualityMetric
+            .create({
+              data: {
+                subject: entry.subject,
+                topic: topic || null,
+                promptVersion: PROMPT_VERSION,
+                totalGenerated: rawGenerated.length,
+                passedValidation: validatedFromAi.length,
+                rejectedIncomplete,
+                rejectedDuplicate,
+                rejectedBilingual,
+                avgDifficultyTier: avgTier,
+                latencyMs: Date.now() - genStart,
+                rejectionReasons: rejectionReasons.slice(0, 10),
+              },
+            })
+            .catch(() => undefined)
+        );
+      }
+
+      const combined = [...dbSelected, ...validatedFromAi].slice(0, entry.questionCount);
+      if (combined.length < entry.questionCount) {
+        poolExhausted = true;
+      }
+
+      // Record exposure atomically so same student never gets these questions again
+      if (user?.id && combined.length > 0) {
+        await recordStudentExposure({
+          userId: user.id,
+          topicKey: prog.topicKey,
+          questions: combined.map((q) => ({
+            id: q.canonicalId || q.id,
+            difficultyTier: q.difficultyTier,
+          })),
+        }).catch(() => undefined);
+      }
+
       const prefix = entry.subject.charAt(0).toLowerCase();
-      const set = [...ai, ...fill].map((q, i) => ({ ...q, id: `${prefix}${i + 1}` }));
+      const set = combined.map((q, i) => ({
+        ...q,
+        id: q.canonicalId || q.id || `${prefix}${i + 1}`,
+      }));
       questions.push(...set);
       if (set.length > 0) finalEntries.push({ ...entry, questionCount: set.length });
     }
@@ -293,16 +403,27 @@ export async function POST(request: NextRequest) {
         await updateGenerationJob({
           jobId: generationJobId,
           status: "FAILED",
-          errorDetails: "AI generation failed or timed out and no saved questions matched.",
+          errorDetails: "No unseen validated questions available and AI generation failed.",
         }).catch(() => undefined);
       }
       return NextResponse.json(
-        { error: "Could not generate the quiz right now. Please try again in a minute." },
+        {
+          error:
+            "Could not generate new unseen questions for this topic right now. Try Revision Mode or another topic.",
+          poolExhausted: true,
+          revisionAvailable: true,
+        },
         { status: 502 }
       );
     }
-    if (filledFromBank > 0) {
-      console.warn(`[quiz] ${filledFromBank}/${questions.length} questions filled from the bank (AI short)`);
+
+    if (user) {
+      await recordQuizProgression({
+        userId: user.id,
+        subject,
+        topic,
+        targetTier: activeTier as 1 | 2 | 3 | 4,
+      }).catch(() => undefined);
     }
 
     if (user && !isNcertPractice) {
@@ -368,6 +489,9 @@ export async function POST(request: NextRequest) {
       entries: finalEntries,
       quizId: dbQuizId,
       generationJobId,
+      difficultyTier: activeTier,
+      poolExhausted,
+      revisionAvailable: poolExhausted,
     });
   } catch (error) {
     console.error("[Quiz API]", error);

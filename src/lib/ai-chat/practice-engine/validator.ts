@@ -1,0 +1,245 @@
+import { answerIndexFromText } from "@/lib/ai-chat/quiz";
+import type {
+  DifficultyProfile,
+  DifficultyTier,
+  RichBilingualQuestion,
+  ValidationOutcome,
+} from "./types";
+
+const PLACEHOLDER_RE = /\b(tbd|todo|placeholder|insert\s+here|lorem\s+ipsum|xxx|option\s+[a-d]\s+text)\b/i;
+const STATEMENT_REF_RE =
+  /(consider\s+the\s+following\s+statements?|given\s+below\s+are\s+.*statements?|read\s+the\s+following\s+statements?|निम्नलिखित\s+कथनों\s+पर\s+विचार)/i;
+const DIAGRAM_REF_RE = /\b(refer\s+to\s+the\s+(?:figure|diagram|graph)\s+above|in\s+the\s+given\s+(?:figure|diagram|graph)|चित्र\s+में)\b/i;
+
+function normOpt(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export function calibrateDifficulty(q: RichBilingualQuestion): DifficultyProfile {
+  const qt = q.questionType || "single_correct";
+  const stmtCount = q.statements?.length ?? 0;
+  const hasMultiConcept =
+    qt === "multi_statement_combination" ||
+    qt === "match_3_column" ||
+    qt === "flowchart" ||
+    qt === "case_based" ||
+    qt === "figure_table";
+  const isReasoning =
+    qt === "assertion_reason" ||
+    qt === "statement_based" ||
+    qt === "two_statement" ||
+    qt === "numerical" ||
+    qt === "sequence" ||
+    qt === "except" ||
+    qt === "match_conceptual";
+
+  let conceptualDepth = 2;
+  let reasoningSteps = 2;
+  let timeIntensity = 2;
+  let factualPrecision = 3;
+
+  if (hasMultiConcept) {
+    conceptualDepth = 4;
+    reasoningSteps = Math.min(5, 3 + (stmtCount >= 4 ? 1 : 0));
+    timeIntensity = 4;
+    factualPrecision = 4;
+  } else if (isReasoning) {
+    conceptualDepth = 3;
+    reasoningSteps = 3;
+    timeIntensity = 3;
+    factualPrecision = 4;
+  }
+
+  if (q.difficulty === "Hard") {
+    conceptualDepth = Math.max(conceptualDepth, 4);
+    reasoningSteps = Math.max(reasoningSteps, 4);
+  } else if (q.difficulty === "Easy") {
+    conceptualDepth = Math.min(conceptualDepth, 2);
+    reasoningSteps = Math.min(reasoningSteps, 2);
+  }
+
+  const avg = (conceptualDepth + reasoningSteps + timeIntensity + factualPrecision) / 4;
+  const tier: DifficultyTier =
+    avg >= 3.8 ? 4 : avg >= 3.0 ? 3 : avg >= 2.2 ? 2 : 1;
+
+  const expectedTimeSec =
+    q.expectedTimeSec && q.expectedTimeSec >= 20
+      ? q.expectedTimeSec
+      : tier === 4
+        ? 105
+        : tier === 3
+          ? 85
+          : tier === 2
+            ? 65
+            : 45;
+
+  return {
+    tier,
+    conceptualDepth,
+    reasoningSteps,
+    timeIntensity,
+    factualPrecision,
+    expectedTimeSec,
+  };
+}
+
+/**
+ * Strict 4-gate validation layer before any AI-generated or DB question
+ * is persisted or shown to students.
+ */
+export function validateRichQuestion(
+  raw: RichBilingualQuestion,
+  opts: { requireBilingual?: boolean } = {}
+): ValidationOutcome {
+  const reasons: string[] = [];
+  let incomplete = false;
+
+  const q: RichBilingualQuestion = { ...raw };
+  const qt = q.questionType || "single_correct";
+
+  // Gate 1: Completeness (stem, options, type-specific fields, placeholders)
+  const stemEn = (q.textEn || q.text || "").trim();
+  const stemHi = (q.textHi || "").trim();
+  const hasAssertion = Boolean((q.assertionEn || q.assertionText)?.trim() && (q.reasonEn || q.reasonText)?.trim());
+  const hasStatements = Array.isArray(q.statements) && q.statements.length > 0;
+  const hasBilingualStatements = Array.isArray(q.statementsBilingual) && q.statementsBilingual.length > 0;
+
+  if (qt === "assertion_reason") {
+    if (!hasAssertion) {
+      reasons.push("Missing assertionText or reasonText for assertion_reason question");
+      incomplete = true;
+    }
+  } else if (!stemEn && !hasStatements && !hasBilingualStatements) {
+    reasons.push("Missing question stem");
+    incomplete = true;
+  }
+
+  // Reject dangling statement references when statements are missing
+  if (STATEMENT_REF_RE.test(stemEn) && !hasStatements && !hasBilingualStatements) {
+    reasons.push("Stem references statements that are missing");
+    incomplete = true;
+  }
+
+  // Type-specific structural checks
+  if (qt === "statement_based" || qt === "two_statement" || qt === "multi_statement_combination") {
+    const count = Math.max(q.statements?.length ?? 0, q.statementsBilingual?.length ?? 0);
+    if (count < 2) {
+      reasons.push(`${qt} requires at least 2 statements`);
+      incomplete = true;
+    }
+  }
+  if (qt === "match_2_column" || qt === "match_3_column" || qt === "match_conceptual") {
+    if (!q.columnI?.length || !q.columnII?.length) {
+      reasons.push(`${qt} requires populated columnI and columnII`);
+      incomplete = true;
+    }
+    if (qt === "match_3_column" && !q.columnIII?.length) {
+      reasons.push("match_3_column requires populated columnIII");
+      incomplete = true;
+    }
+  }
+  if (qt === "sequence" && (!q.sequenceItems || q.sequenceItems.length < 3)) {
+    reasons.push("sequence requires at least 3 sequenceItems");
+    incomplete = true;
+  }
+  if (qt === "table_based" || qt === "figure_table" || qt === "concept_table") {
+    if (!q.tableHeaders?.length || !q.tableRows || q.tableRows.length !== 4) {
+      reasons.push(`${qt} requires tableHeaders and exactly 4 tableRows`);
+      incomplete = true;
+    }
+  }
+  if (qt === "flowchart" && (!q.flowchartSteps || q.flowchartSteps.length < 2)) {
+    reasons.push("flowchart requires at least 2 flowchartSteps");
+    incomplete = true;
+  }
+  if (qt === "case_based" && !q.passage?.trim()) {
+    reasons.push("case_based requires a non-empty passage");
+    incomplete = true;
+  }
+
+  // Diagram / image integrity check
+  if (q.imageRequired || DIAGRAM_REF_RE.test(stemEn)) {
+    if (!q.imageUrl?.trim() && (!q.imageDescription?.trim() || q.imageDescription.trim().length < 20)) {
+      reasons.push("Question references a diagram/figure without an imageUrl or detailed imageDescription");
+      incomplete = true;
+    }
+  }
+
+  // Options check
+  if (!Array.isArray(q.options) || q.options.length !== 4) {
+    reasons.push("Must have exactly 4 options");
+    incomplete = true;
+  } else {
+    if (q.options.some((o) => typeof o !== "string" || !o.trim())) {
+      reasons.push("One or more options are empty");
+      incomplete = true;
+    }
+    const distinct = new Set(q.options.map((o) => normOpt(String(o))));
+    if (distinct.size < 4) {
+      reasons.push("Duplicate options detected");
+    }
+  }
+
+  // Placeholder check
+  const allText = [
+    stemEn,
+    stemHi,
+    ...(q.options || []),
+    q.explanation || "",
+    q.solutionEn || "",
+  ].join(" ");
+  if (PLACEHOLDER_RE.test(allText)) {
+    reasons.push("Contains placeholder text");
+    incomplete = true;
+  }
+
+  // Gate 2: Answer key & explanation consistency
+  if (
+    typeof q.correctIndex !== "number" ||
+    !Number.isInteger(q.correctIndex) ||
+    q.correctIndex < 0 ||
+    q.correctIndex > 3
+  ) {
+    reasons.push("Invalid correctIndex (must be 0..3)");
+  } else if (q.finalAnswer && Array.isArray(q.options) && q.options.length === 4) {
+    const inferred = answerIndexFromText(q.finalAnswer, q.options);
+    if (inferred !== null && inferred !== q.correctIndex) {
+      q.correctIndex = inferred;
+    }
+  }
+
+  const expl = (q.solutionEn || q.solution || q.explanation || "").trim();
+  if (!expl || expl.length < 15) {
+    reasons.push("Explanation/solution is missing or too short");
+    incomplete = true;
+  }
+
+  // Gate 3: Bilingual completeness
+  const hasHiStem = Boolean(stemHi || q.assertionHi?.trim() || q.statementsBilingual?.some((s) => s.hi?.trim()));
+  const hasHiOpts = Array.isArray(q.optionsHi) && q.optionsHi.length === 4 && q.optionsHi.every((o) => o?.trim());
+  const hasHiExpl = Boolean((q.solutionHi || q.explanationHi)?.trim());
+  const bilingualComplete = hasHiStem && hasHiOpts && hasHiExpl;
+  if (opts.requireBilingual && !bilingualComplete) {
+    reasons.push("Incomplete Hindi bilingual translation (stem, 4 options, or explanation missing)");
+  }
+
+  // Gate 4: Multi-dimensional difficulty calibration
+  const difficultyProfile = calibrateDifficulty(q);
+  q.difficultyTier = difficultyProfile.tier;
+  q.difficultyProfile = difficultyProfile;
+  q.expectedTimeSec = difficultyProfile.expectedTimeSec;
+
+  // Ensure text / options / explanation are populated canonically
+  if (!q.text && stemEn) q.text = stemEn;
+  if (!q.textEn && stemEn) q.textEn = stemEn;
+  if (!q.optionsEn && Array.isArray(q.options)) q.optionsEn = q.options;
+
+  return {
+    valid: reasons.length === 0,
+    reasons,
+    incomplete,
+    bilingualComplete,
+    difficultyProfile,
+    question: q,
+  };
+}

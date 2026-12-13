@@ -5716,27 +5716,99 @@ model AnswerReport {
 }
 
 model QuestionBank {
-  id            String         @id @default(cuid())
-  subject       String
-  chapter       String?
-  topic         String?
-  text          String         @db.Text
-  options       Json
-  correctIndex  Int
-  explanation   String         @db.Text
-  difficulty    String?
-  language      String         @default("english")
-  source        QuestionSource @default(AI_GENERATED)
-  contentHash   String         @unique
-  externalRefId String?        @unique
-  timesUsed     Int            @default(1)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  reports       AnswerReport[]
+  id                  String         @id @default(cuid())
+  subject             String
+  chapter             String?
+  topic               String?
+  text                String         @db.Text
+  options             Json
+  correctIndex        Int
+  explanation         String         @db.Text
+  difficulty          String?
+  language            String         @default("english")
+  source              QuestionSource @default(AI_GENERATED)
+  contentHash         String         @unique
+  externalRefId       String?        @unique
+  timesUsed           Int            @default(1)
+  questionType        String         @default("single_correct")
+  structuredData      Json?
+  validationStatus    String         @default("VALIDATED") // VALIDATED | FLAGGED | REJECTED
+  validationIssues    Json?
+  difficultyTier      Int            @default(1) // 1..4 progressive difficulty
+  semanticFingerprint String?
+  ncertReference      String?
+  pyqConceptRef       String?
+  imageUrl            String?
+  version             Int            @default(1)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  reports             AnswerReport[]
 
   @@index([subject, chapter, topic])
+  @@index([subject, difficultyTier, validationStatus])
+  @@index([semanticFingerprint])
   @@index([source])
   @@map("ai_chat_question_bank")
+}
+
+model StudentQuestionHistory {
+  id              String   @id @default(cuid())
+  userId          String
+  questionBankId  String
+  topicKey        String
+  quizAttemptId   String?
+  firstSeenAt     DateTime @default(now())
+  lastAttemptedAt DateTime @default(now())
+  attemptCount    Int      @default(1)
+  selectedIndex   Int?
+  isCorrect       Boolean?
+  timeTakenSec    Int      @default(0)
+  difficultyTier  Int      @default(1)
+
+  @@unique([userId, questionBankId])
+  @@index([userId, topicKey])
+  @@index([questionBankId])
+  @@map("student_question_history")
+}
+
+model StudentTopicProgress {
+  id            String   @id @default(cuid())
+  userId        String
+  topicKey      String
+  subject       String
+  topic         String
+  attemptsCount Int      @default(0)
+  currentTier   Int      @default(1)
+  totalAnswered Int      @default(0)
+  totalCorrect  Int      @default(0)
+  avgTimeSec    Int      @default(0)
+  weakConcepts  Json?
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, topicKey])
+  @@index([userId, subject])
+  @@map("student_topic_progress")
+}
+
+model QuestionQualityMetric {
+  id                 String   @id @default(cuid())
+  subject            String
+  topic              String?
+  promptVersion      String
+  provider           String?
+  totalGenerated     Int      @default(0)
+  passedValidation   Int      @default(0)
+  rejectedIncomplete Int      @default(0)
+  rejectedDuplicate  Int      @default(0)
+  rejectedBilingual  Int      @default(0)
+  avgDifficultyTier  Float    @default(1)
+  latencyMs          Int      @default(0)
+  rejectionReasons   Json?
+  createdAt          DateTime @default(now())
+
+  @@index([subject, createdAt])
+  @@map("question_quality_metrics")
 }
 
 // ============================================================
