@@ -156,6 +156,14 @@ export const PERMISSIONS = {
   // with a lecture they teach). Super Admin has it; grant to others per user.
   CHAPTER_MANAGE_ALL: "chapter.manage_all",
 
+  // NCERT Smart Reader — two-colour AI highlight system (Feature 3).
+  // GENERATE: trigger batch AI authoring of PYQ_ASKED / PREDICTION_2027
+  //   highlights across an NCERT document (budget-gated, costs AI spend).
+  // REVIEW: approve/reject the PENDING highlights a run produced; only
+  //   APPROVED highlights are ever shown to students.
+  NCERT_HIGHLIGHT_GENERATE: "ncert.highlight.generate",
+  NCERT_HIGHLIGHT_REVIEW: "ncert.highlight.review",
+
   // Upload / manage the per-chapter Study Material library (modules, short
   // notes, mind maps, formula sheets, highlighted NCERT, NCERT exemplar).
   // Granted to every content-managing role below; Super Admin controls who
@@ -435,6 +443,8 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
     PERMISSIONS.AICHAT_SCHEDULE_MANAGE,
     PERMISSIONS.AICHAT_QUESTION_BANK_VIEW,
     PERMISSIONS.DPP_READ,
@@ -468,6 +478,7 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
   ],
   SME: [
     PERMISSIONS.TEAM_PORTAL_ACCESS,
@@ -485,6 +496,7 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.DOUBT_READ,
     PERMISSIONS.DOUBT_REVIEW,
     PERMISSIONS.CHAPTER_READ,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
   ],
   SALES: [
     PERMISSIONS.TEAM_PORTAL_ACCESS,
@@ -674,6 +686,8 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
     PERMISSIONS.DPP_READ,
     PERMISSIONS.DPP_CREATE,
     PERMISSIONS.DPP_UPDATE,
@@ -701,6 +715,8 @@ export const ROLE_PERMISSION_DEFAULTS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CHAPTER_CREATE,
     PERMISSIONS.CHAPTER_UPDATE,
     PERMISSIONS.STUDY_MATERIAL_MANAGE,
+    PERMISSIONS.NCERT_HIGHLIGHT_GENERATE,
+    PERMISSIONS.NCERT_HIGHLIGHT_REVIEW,
     PERMISSIONS.CHAPTER_PUBLISH,
     PERMISSIONS.HOME_VIEW,
     PERMISSIONS.MEDIA_MANAGE,
