@@ -25,10 +25,20 @@ export async function GET(request: Request) {
     const topic = params.get("topic")?.trim();
     const difficulty = params.get("difficulty")?.trim();
     const questionType = params.get("questionType")?.trim();
+    const language = params.get("language")?.trim();
     const page = Math.max(1, Number(params.get("page")) || 1);
     const pageSize = 25;
 
     const prisma = getPrisma();
+
+    const languageFilter =
+      language === "en" || language === "english"
+        ? { in: ["en", "english"] }
+        : language === "hi" || language === "hindi"
+          ? { in: ["hi", "hindi"] }
+          : language
+            ? language
+            : undefined;
 
     const where = {
       ...(subject ? { subject } : {}),
@@ -36,6 +46,7 @@ export async function GET(request: Request) {
       ...(topic ? { topic } : {}),
       ...(difficulty ? { difficulty } : {}),
       ...(questionType ? { questionType } : {}),
+      ...(languageFilter ? { language: languageFilter } : {}),
       ...(search
         ? {
             OR: [
@@ -68,8 +79,20 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    // Group by canonicalQuestionId when viewing both languages
+    const canonicalGroups: Record<string, typeof questions> = {};
+    for (const q of questions) {
+      const key = q.canonicalQuestionId || q.id;
+      if (!canonicalGroups[key]) canonicalGroups[key] = [];
+      canonicalGroups[key]!.push(q);
+    }
+
     return NextResponse.json({
       questions,
+      canonicalGroups: Object.entries(canonicalGroups).map(([canonicalQuestionId, versions]) => ({
+        canonicalQuestionId,
+        versions,
+      })),
       total,
       page,
       pageSize,

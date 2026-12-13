@@ -8,7 +8,12 @@ import {
   isSemanticDuplicate,
   jaccardSimilarity,
 } from "@/lib/ai-chat/practice-engine/deduplicator";
-import { computeNextTier, normalizeTopicKey } from "@/lib/ai-chat/practice-engine/progression";
+import {
+  computeNextTier,
+  normalizeTopicKey,
+  projectQuestionForLanguage,
+  isEnglishOnlyMode,
+} from "@/lib/ai-chat/practice-engine/progression";
 import { buildAdvancedPracticePrompt } from "@/lib/ai-chat/practice-engine/prompt-builder";
 import { retrieveTopicContext } from "@/lib/ai-chat/practice-engine/context-retriever";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
@@ -149,8 +154,9 @@ test("8 & 9. Student progression & deduplication architecture supports per-stude
     "utf8"
   );
   assert.match(dedupSrc, /skipDuplicates:\s*true/);
-  assert.match(progSrc, /id:\s*\{\s*notIn:\s*Array\.from\(opts\.excludeIds\)\s*\}/);
-  assert.match(progSrc, /canonicalId:\s*r\.id/);
+  assert.match(progSrc, /id:\s*\{\s*notIn:\s*excludeList\s*\}/);
+  assert.match(progSrc, /canonicalQuestionId:\s*\{\s*notIn:\s*excludeList\s*\}/);
+  assert.match(progSrc, /canonicalId:\s*canonId/);
 });
 
 test("10. Progressive difficulty advances Tier 1 -> 2 -> 3 -> 4 based on attempts & accuracy", () => {
@@ -208,4 +214,60 @@ test("16. Real DB context retriever handles both existing NCERT/PYQ topics and e
   const emptyCtx = await retrieveTopicContext({ subject: "Biology", topic: "NonExistentTopicXYZ_999" });
   assert.equal(emptyCtx.ncertExcerpts.length, 0);
   assert.equal(emptyCtx.hasVerifiedPyq, false);
+});
+
+test("17. Language projection: English mode strips Hindi, Hindi mode keeps EN+HI with same canonicalId", () => {
+  const q = baseQuestion({ canonicalId: "canon-123" });
+  assert.equal(isEnglishOnlyMode("english"), true);
+  assert.equal(isEnglishOnlyMode("hindi"), false);
+
+  const enOnly = projectQuestionForLanguage(q, "english");
+  assert.equal(enOnly.id, "canon-123");
+  assert.equal(enOnly.textHi, undefined);
+  assert.equal(enOnly.optionsHi, undefined);
+  assert.equal(enOnly.solutionHi, undefined);
+
+  const hiBilingual = projectQuestionForLanguage(q, "hindi");
+  assert.equal(hiBilingual.id, "canon-123");
+  assert.ok(hiBilingual.textEn && hiBilingual.textHi);
+  assert.equal(hiBilingual.optionsHi?.length, 4);
+  assert.ok(hiBilingual.solutionHi);
+});
+
+test("18. QuestionBank schema enforces unique (canonicalQuestionId, language) & transactional EN/HI save", () => {
+  const schema = fs.readFileSync(path.join(process.cwd(), "prisma/schema.prisma"), "utf8");
+  assert.match(schema, /@@unique\(\[canonicalQuestionId, language\]\)/);
+
+  const progSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/lib/ai-chat/practice-engine/progression.ts"),
+    "utf8"
+  );
+  assert.match(progSrc, /prisma\.\$transaction/);
+  assert.match(progSrc, /language:\s*"en"/);
+  assert.match(progSrc, /language:\s*"hi"/);
+});
+
+test("19. ConsolidatedSolutionCard renders separate English & Hindi solution boxes", () => {
+  const cardSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/ai-chat/ConsolidatedSolutionCard.tsx"),
+    "utf8"
+  );
+  assert.match(cardSrc, /data-testid="english-solution-box"/);
+  assert.match(cardSrc, /data-testid="hindi-solution-box"/);
+  assert.match(cardSrc, /md:grid-cols-2/);
+});
+
+test("20. Topic-wise Practice navigation goes directly to ?mode=topic without Board Hub flash", () => {
+  const dashSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(student)/dashboard/page.tsx"),
+    "utf8"
+  );
+  assert.match(dashSrc, /href:\s*"\/practice\?mode=topic"/);
+
+  const practicePageSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(student)/practice/page.tsx"),
+    "utf8"
+  );
+  assert.match(practicePageSrc, /!isTopicDirect/);
+  assert.match(practicePageSrc, /initialMode=\{isTopicDirect \? "topic" : undefined\}/);
 });

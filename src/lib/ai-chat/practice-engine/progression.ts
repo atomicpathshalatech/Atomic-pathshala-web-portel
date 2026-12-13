@@ -2,12 +2,71 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { formatFullQuestionStatement, type QuestionType } from "@/lib/ai-chat/quiz";
 import { computeSemanticFingerprint, getSeenQuestionIds } from "./deduplicator";
-import type { DifficultyTier, ProgressionState, RichBilingualQuestion } from "./types";
+import { validateRichQuestion } from "./validator";
+import type {
+  BilingualStatement,
+  DifficultyTier,
+  ProgressionState,
+  RichBilingualQuestion,
+} from "./types";
 
 export function normalizeTopicKey(subject: string, topic?: string): string {
   const s = subject.trim().toLowerCase().replace(/\s+/g, "_");
   const t = (topic || "general").trim().toLowerCase().replace(/\s+/g, "_");
   return `${s}::${t}`;
+}
+
+export function isEnglishOnlyMode(language: string): boolean {
+  const l = language.trim().toLowerCase();
+  return l === "english" || l === "en";
+}
+
+export function projectQuestionForLanguage(
+  q: RichBilingualQuestion,
+  language: string
+): RichBilingualQuestion {
+  const canonicalId = q.canonicalId || q.id;
+  if (isEnglishOnlyMode(language)) {
+    const enStatements =
+      q.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.en}` : s.en)) ??
+      q.statements;
+    return {
+      ...q,
+      id: canonicalId,
+      canonicalId,
+      text: q.textEn || q.text,
+      textEn: q.textEn || q.text,
+      textHi: undefined,
+      options: q.optionsEn || q.options,
+      optionsEn: q.optionsEn || q.options,
+      optionsHi: undefined,
+      statements: enStatements,
+      statementsBilingual: q.statementsBilingual?.map((s) => ({
+        label: s.label,
+        en: s.en,
+        hi: "",
+      })),
+      assertionText: q.assertionEn || q.assertionText,
+      assertionHi: undefined,
+      reasonText: q.reasonEn || q.reasonText,
+      reasonHi: undefined,
+      explainQuestionHi: undefined,
+      conceptHi: undefined,
+      solutionHi: undefined,
+      explanationHi: undefined,
+      distractorAnalysis: q.distractorAnalysis?.map((d) => ({
+        optionIndex: d.optionIndex,
+        label: d.label,
+        reasonEn: d.reasonEn,
+      })),
+    };
+  }
+  // Hindi / Bilingual mode: both EN and HI linked to the same canonical question
+  return {
+    ...q,
+    id: canonicalId,
+    canonicalId,
+  };
 }
 
 export function computeNextTier(opts: {
@@ -74,8 +133,11 @@ export async function getStudentProgression(
 
   const seenConcepts: string[] = [];
   if (recentHistory.length > 0) {
+    const ids = recentHistory.map((h) => h.questionBankId);
     const bankRows = await prisma.questionBank.findMany({
-      where: { id: { in: recentHistory.map((h) => h.questionBankId) } },
+      where: {
+        OR: [{ id: { in: ids } }, { canonicalQuestionId: { in: ids } }],
+      },
       select: { topic: true, text: true },
       take: 15,
     });
@@ -96,9 +158,10 @@ export async function getStudentProgression(
 }
 
 /**
- * DB-first question selection: selects validated, unseen questions for the
- * student's current progressive difficulty tier. Different students share
- * the same canonical QuestionBank IDs.
+ * DB-first question selection with strict language-separated records:
+ * - English mode: returns English-only records (language in ["en", "english"]).
+ * - Hindi mode: merges paired `en` + `hi` records sharing `canonicalQuestionId`
+ *   into ONE bilingual quiz question.
  */
 export async function selectDbFirstQuestions(opts: {
   subject: string;
@@ -111,69 +174,173 @@ export async function selectDbFirstQuestions(opts: {
 }): Promise<RichBilingualQuestion[]> {
   if (opts.need <= 0) return [];
   const topicWords = opts.topic?.split(/\s*-\s*/)[0]?.trim();
+  const englishOnly = isEnglishOnlyMode(opts.language);
+  const excludeList = Array.from(opts.excludeIds);
 
   const rows = await prisma.questionBank.findMany({
     where: {
       subject: opts.subject,
       validationStatus: "VALIDATED",
-      id: { notIn: Array.from(opts.excludeIds) },
+      id: { notIn: excludeList },
+      OR: [
+        { canonicalQuestionId: null },
+        { canonicalQuestionId: { notIn: excludeList } },
+      ],
       reports: { none: {} },
+      ...(englishOnly
+        ? { language: { in: ["en", "english"] } }
+        : { language: { in: ["en", "hi", "english", "hindi", "bilingual"] } }),
       ...(opts.format ? { questionType: opts.format } : {}),
       ...(topicWords
         ? {
-            OR: [
-              { chapter: { contains: topicWords, mode: "insensitive" } },
-              { topic: { contains: topicWords, mode: "insensitive" } },
+            AND: [
+              {
+                OR: [
+                  { chapter: { contains: topicWords, mode: "insensitive" } },
+                  { topic: { contains: topicWords, mode: "insensitive" } },
+                ],
+              },
             ],
           }
         : {}),
     },
     orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
-    take: Math.min(120, opts.need * 6),
+    take: Math.min(200, opts.need * 10),
   });
 
-  // Prefer rows matching or closest to targetTier, and bilingual rows first
-  const scored = rows
-    .map((r) => {
-      const tierDist = Math.abs((r.difficultyTier ?? 1) - opts.targetTier);
-      const hasStructured = r.structuredData && typeof r.structuredData === "object" ? 0 : 1;
-      const langMatch = r.language === "bilingual" || r.language === opts.language ? 0 : 1;
-      return { r, score: tierDist * 10 + hasStructured * 3 + langMatch };
+  if (englishOnly) {
+    const scored = rows
+      .map((r) => {
+        const tierDist = Math.abs((r.difficultyTier ?? 1) - opts.targetTier);
+        const isNewSep = r.language === "en" && r.canonicalQuestionId ? 0 : 2;
+        return { r, score: tierDist * 10 + isNewSep };
+      })
+      .sort((a, b) => a.score - b.score);
+
+    const out: RichBilingualQuestion[] = [];
+    const seenCanon = new Set<string>();
+    for (const { r } of scored) {
+      if (out.length >= opts.need) break;
+      const canonId = r.canonicalQuestionId || r.id;
+      if (seenCanon.has(canonId)) continue;
+      seenCanon.add(canonId);
+
+      const options = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
+      if (options.length !== 4 || options.some((o) => !o.trim())) continue;
+      const sd = (r.structuredData && typeof r.structuredData === "object"
+        ? r.structuredData
+        : {}) as Partial<RichBilingualQuestion>;
+
+      out.push(
+        projectQuestionForLanguage(
+          {
+            ...sd,
+            id: canonId,
+            canonicalId: canonId,
+            subject: r.subject,
+            chapter: r.chapter ?? sd.chapter ?? undefined,
+            topic: r.topic ?? sd.topic ?? undefined,
+            text: sd.textEn || r.text,
+            textEn: sd.textEn || r.text,
+            options,
+            optionsEn: sd.optionsEn || options,
+            correctIndex: r.correctIndex,
+            explanation: r.explanation,
+            solutionEn: sd.solutionEn || r.explanation,
+            difficulty: r.difficulty ?? undefined,
+            difficultyTier: (r.difficultyTier as DifficultyTier) || 1,
+            questionType: (r.questionType as QuestionType) || sd.questionType || "single_correct",
+            ncertReference: r.ncertReference ?? sd.ncertReference ?? undefined,
+            pyqConceptRef: r.pyqConceptRef ?? sd.pyqConceptRef ?? undefined,
+            imageUrl: r.imageUrl ?? sd.imageUrl ?? undefined,
+            semanticFingerprint: r.semanticFingerprint ?? undefined,
+          },
+          "english"
+        )
+      );
+    }
+    return out;
+  }
+
+  // Hindi / Bilingual mode: group by canonicalQuestionId and pair EN + HI records
+  const byCanon = new Map<string, { en?: (typeof rows)[number]; hi?: (typeof rows)[number]; legacy?: (typeof rows)[number] }>();
+  for (const r of rows) {
+    const canonId = r.canonicalQuestionId || r.id;
+    const bucket = byCanon.get(canonId) || {};
+    if (r.language === "en") bucket.en = r;
+    else if (r.language === "hi") bucket.hi = r;
+    else bucket.legacy = r;
+    byCanon.set(canonId, bucket);
+  }
+
+  const candidates = Array.from(byCanon.entries())
+    .map(([canonId, pair]) => {
+      const hasBoth = pair.en && pair.hi ? 0 : 1;
+      const primary = pair.en || pair.hi || pair.legacy!;
+      const tierDist = Math.abs((primary.difficultyTier ?? 1) - opts.targetTier);
+      return { canonId, pair, primary, score: hasBoth * 20 + tierDist * 10 };
     })
     .sort((a, b) => a.score - b.score);
 
   const out: RichBilingualQuestion[] = [];
-  for (const { r } of scored) {
+  for (const { canonId, pair, primary } of candidates) {
     if (out.length >= opts.need) break;
-    const options = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
-    if (options.length !== 4 || options.some((o) => !o.trim())) continue;
+    const enRow = pair.en || pair.legacy;
+    const hiRow = pair.hi;
+    const baseRow = enRow || hiRow || primary;
+    const enOpts = Array.isArray(baseRow.options) ? (baseRow.options as unknown[]).map(String) : [];
+    const hiOpts = hiRow && Array.isArray(hiRow.options) ? (hiRow.options as unknown[]).map(String) : undefined;
+    if (enOpts.length !== 4 || enOpts.some((o) => !o.trim())) continue;
 
-    const sd = (r.structuredData && typeof r.structuredData === "object"
-      ? r.structuredData
-      : {}) as Partial<RichBilingualQuestion>;
+    const enSd = (enRow?.structuredData && typeof enRow.structuredData === "object"
+      ? enRow.structuredData
+      : {}) as Partial<RichBilingualQuestion> & { statementsEn?: string[] };
+    const hiSd = (hiRow?.structuredData && typeof hiRow.structuredData === "object"
+      ? hiRow.structuredData
+      : {}) as Partial<RichBilingualQuestion> & { statementsHi?: string[] };
+
+    let statementsBilingual: BilingualStatement[] | undefined = enSd.statementsBilingual;
+    if (!statementsBilingual && enSd.statementsEn?.length) {
+      statementsBilingual = enSd.statementsEn.map((enText, idx) => ({
+        label: ["I", "II", "III", "IV", "V"][idx] || String(idx + 1),
+        en: enText,
+        hi: hiSd.statementsHi?.[idx] || "",
+      }));
+    }
 
     out.push({
-      ...sd,
-      id: r.id,
-      canonicalId: r.id,
-      subject: r.subject,
-      chapter: r.chapter ?? sd.chapter ?? undefined,
-      topic: r.topic ?? sd.topic ?? undefined,
-      text: sd.textEn || r.text,
-      textEn: sd.textEn || r.text,
-      textHi: sd.textHi,
-      options,
-      optionsEn: sd.optionsEn || options,
-      optionsHi: sd.optionsHi,
-      correctIndex: r.correctIndex,
-      explanation: r.explanation,
-      difficulty: r.difficulty ?? undefined,
-      difficultyTier: (r.difficultyTier as DifficultyTier) || 1,
-      questionType: (r.questionType as QuestionType) || sd.questionType || "single_correct",
-      ncertReference: r.ncertReference ?? sd.ncertReference ?? undefined,
-      pyqConceptRef: r.pyqConceptRef ?? sd.pyqConceptRef ?? undefined,
-      imageUrl: r.imageUrl ?? sd.imageUrl ?? undefined,
-      semanticFingerprint: r.semanticFingerprint ?? undefined,
+      ...enSd,
+      id: canonId,
+      canonicalId: canonId,
+      subject: baseRow.subject,
+      chapter: baseRow.chapter ?? enSd.chapter ?? undefined,
+      topic: baseRow.topic ?? enSd.topic ?? undefined,
+      text: enSd.textEn || baseRow.text,
+      textEn: enSd.textEn || baseRow.text,
+      textHi: hiSd.textHi || hiRow?.text || enSd.textHi,
+      options: enOpts,
+      optionsEn: enSd.optionsEn || enOpts,
+      optionsHi: hiOpts || hiSd.optionsHi || enSd.optionsHi,
+      statementsBilingual,
+      assertionEn: enSd.assertionEn || enSd.assertionText,
+      assertionHi: hiSd.assertionHi || enSd.assertionHi,
+      reasonEn: enSd.reasonEn || enSd.reasonText,
+      reasonHi: hiSd.reasonHi || enSd.reasonHi,
+      correctIndex: baseRow.correctIndex,
+      explanation: baseRow.explanation,
+      explainQuestionEn: enSd.explainQuestionEn,
+      explainQuestionHi: hiSd.explainQuestionHi || enSd.explainQuestionHi,
+      conceptEn: enSd.conceptEn,
+      conceptHi: hiSd.conceptHi || enSd.conceptHi,
+      solutionEn: enSd.solutionEn || enRow?.explanation || baseRow.explanation,
+      solutionHi: hiSd.solutionHi || hiRow?.explanation || enSd.solutionHi,
+      difficulty: baseRow.difficulty ?? undefined,
+      difficultyTier: (baseRow.difficultyTier as DifficultyTier) || 1,
+      questionType: (baseRow.questionType as QuestionType) || enSd.questionType || "single_correct",
+      ncertReference: baseRow.ncertReference ?? enSd.ncertReference ?? undefined,
+      pyqConceptRef: baseRow.pyqConceptRef ?? enSd.pyqConceptRef ?? undefined,
+      imageUrl: baseRow.imageUrl ?? enSd.imageUrl ?? undefined,
+      semanticFingerprint: baseRow.semanticFingerprint ?? undefined,
     });
   }
 
@@ -181,64 +348,186 @@ export async function selectDbFirstQuestions(opts: {
 }
 
 /**
- * Synchronously persists validated AI-generated questions into QuestionBank
- * so every returned question carries its canonical QuestionBank.id.
+ * Transactionally persists TWO separate language-specific QuestionBank records
+ * (`language = "en"` and `language = "hi"`) linked by one `canonicalQuestionId`.
+ * Rolls back if either record fails validation or database insertion.
  */
 export async function persistValidatedQuestionsToBank(
   questions: RichBilingualQuestion[],
-  language: string
+  requestedLanguage: string
 ): Promise<RichBilingualQuestion[]> {
   if (questions.length === 0) return [];
   const out: RichBilingualQuestion[] = [];
 
-  for (const q of questions) {
-    const fullText = formatFullQuestionStatement(q) || q.textEn || q.text;
-    const normBase = [
-      q.subject.trim().toLowerCase(),
-      (q.chapter ?? "").trim().toLowerCase(),
-      (q.topic ?? "").trim().toLowerCase(),
-      fullText.trim().toLowerCase().replace(/\s+/g, " "),
-      language,
-    ].join("|");
-    const contentHash = crypto.createHash("sha256").update(normBase).digest("hex");
+  for (const rawQ of questions) {
+    // Enforce strict bilingual validation so both EN and HI records are valid
+    const check = validateRichQuestion(rawQ, { requireBilingual: true });
+    if (!check.valid || !check.bilingualComplete) {
+      console.warn("[PracticeEngine] Skipping question missing valid EN+HI pair:", check.reasons);
+      continue;
+    }
+
+    const q = check.question;
+    const canonicalQuestionId = q.canonicalId || crypto.randomUUID();
     const semanticFingerprint = q.semanticFingerprint || computeSemanticFingerprint(q);
+    const difficultyLabel =
+      q.difficulty ||
+      (q.difficultyTier && q.difficultyTier >= 3
+        ? "Hard"
+        : q.difficultyTier === 2
+          ? "Medium"
+          : "Easy");
+
+    const enStem = formatFullQuestionStatement({
+      ...q,
+      text: q.textEn || q.text,
+      statements:
+        q.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.en}` : s.en)) ??
+        q.statements,
+      assertionText: q.assertionEn || q.assertionText,
+      reasonText: q.reasonEn || q.reasonText,
+    }) || q.textEn || q.text;
+
+    const hiStem = formatFullQuestionStatement({
+      ...q,
+      text: q.textHi || q.text,
+      statements:
+        q.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.hi}` : s.hi)) ??
+        undefined,
+      assertionText: q.assertionHi || undefined,
+      reasonText: q.reasonHi || undefined,
+    }) || q.textHi || "";
+
+    const enHash = crypto
+      .createHash("sha256")
+      .update(`${q.subject}|${q.chapter ?? ""}|${q.topic ?? ""}|${enStem}|en`)
+      .digest("hex");
+    const hiHash = crypto
+      .createHash("sha256")
+      .update(`${q.subject}|${q.chapter ?? ""}|${q.topic ?? ""}|${hiStem}|hi`)
+      .digest("hex");
+
+    const enOptions = q.optionsEn || q.options;
+    const hiOptions = q.optionsHi!;
+    const enExplanation = q.solutionEn || q.explanation;
+    const hiExplanation = q.solutionHi || q.explanationHi!;
+
+    const enStructured = {
+      questionType: q.questionType || "single_correct",
+      textEn: q.textEn || q.text,
+      statementsEn: q.statementsBilingual?.map((s) => s.en) ?? q.statements,
+      optionsEn: enOptions,
+      assertionEn: q.assertionEn || q.assertionText,
+      reasonEn: q.reasonEn || q.reasonText,
+      explainQuestionEn: q.explainQuestionEn || q.explainQuestion,
+      conceptEn: q.conceptEn || q.concept,
+      solutionEn: enExplanation,
+      distractorAnalysis: q.distractorAnalysis?.map((d) => ({
+        optionIndex: d.optionIndex,
+        label: d.label,
+        reasonEn: d.reasonEn,
+      })),
+      columnI: q.columnI,
+      columnII: q.columnII,
+      columnIII: q.columnIII,
+      sequenceItems: q.sequenceItems,
+      tableHeaders: q.tableHeaders,
+      tableRows: q.tableRows,
+      flowchartSteps: q.flowchartSteps,
+      passage: q.passage,
+      ncertReference: q.ncertReference,
+      pyqConceptRef: q.pyqConceptRef,
+    };
+
+    const hiStructured = {
+      questionType: q.questionType || "single_correct",
+      textHi: q.textHi,
+      statementsHi: q.statementsBilingual?.map((s) => s.hi),
+      optionsHi: hiOptions,
+      assertionHi: q.assertionHi,
+      reasonHi: q.reasonHi,
+      explainQuestionHi: q.explainQuestionHi,
+      conceptHi: q.conceptHi,
+      solutionHi: hiExplanation,
+      distractorAnalysis: q.distractorAnalysis?.map((d) => ({
+        optionIndex: d.optionIndex,
+        label: d.label,
+        reasonHi: d.reasonHi,
+      })),
+      ncertReference: q.ncertReference,
+      pyqConceptRef: q.pyqConceptRef,
+    };
 
     try {
-      const saved = await prisma.questionBank.upsert({
-        where: { contentHash },
-        update: { timesUsed: { increment: 1 } },
-        create: {
-          subject: q.subject,
-          chapter: q.chapter,
-          topic: q.topic,
-          text: fullText,
-          options: q.options,
-          correctIndex: q.correctIndex,
-          explanation: q.solutionEn || q.explanation,
-          difficulty: q.difficulty || (q.difficultyTier && q.difficultyTier >= 3 ? "Hard" : q.difficultyTier === 2 ? "Medium" : "Easy"),
-          language: q.optionsHi?.length === 4 ? "bilingual" : language,
-          source: "AI_GENERATED",
-          contentHash,
-          questionType: q.questionType || "single_correct",
-          structuredData: q as any,
-          validationStatus: "VALIDATED",
-          difficultyTier: q.difficultyTier ?? 1,
-          semanticFingerprint,
-          ncertReference: q.ncertReference || null,
-          pyqConceptRef: q.pyqConceptRef || null,
-          imageUrl: q.imageUrl || null,
-        },
-        select: { id: true },
+      await prisma.$transaction(async (tx) => {
+        await tx.questionBank.upsert({
+          where: { contentHash: enHash },
+          update: { timesUsed: { increment: 1 } },
+          create: {
+            canonicalQuestionId,
+            language: "en",
+            subject: q.subject,
+            chapter: q.chapter,
+            topic: q.topic,
+            text: enStem,
+            options: enOptions,
+            correctIndex: q.correctIndex,
+            explanation: enExplanation,
+            difficulty: difficultyLabel,
+            source: "AI_GENERATED",
+            contentHash: enHash,
+            questionType: q.questionType || "single_correct",
+            structuredData: enStructured as any,
+            validationStatus: "VALIDATED",
+            difficultyTier: q.difficultyTier ?? 1,
+            semanticFingerprint,
+            ncertReference: q.ncertReference || null,
+            pyqConceptRef: q.pyqConceptRef || null,
+            imageUrl: q.imageUrl || null,
+          },
+        });
+
+        await tx.questionBank.upsert({
+          where: { contentHash: hiHash },
+          update: { timesUsed: { increment: 1 } },
+          create: {
+            canonicalQuestionId,
+            language: "hi",
+            subject: q.subject,
+            chapter: q.chapter,
+            topic: q.topic,
+            text: hiStem,
+            options: hiOptions,
+            correctIndex: q.correctIndex,
+            explanation: hiExplanation,
+            difficulty: difficultyLabel,
+            source: "AI_GENERATED",
+            contentHash: hiHash,
+            questionType: q.questionType || "single_correct",
+            structuredData: hiStructured as any,
+            validationStatus: "VALIDATED",
+            difficultyTier: q.difficultyTier ?? 1,
+            semanticFingerprint,
+            ncertReference: q.ncertReference || null,
+            pyqConceptRef: q.pyqConceptRef || null,
+            imageUrl: q.imageUrl || null,
+          },
+        });
       });
 
-      out.push({
-        ...q,
-        id: saved.id,
-        canonicalId: saved.id,
-        semanticFingerprint,
-      });
+      out.push(
+        projectQuestionForLanguage(
+          {
+            ...q,
+            id: canonicalQuestionId,
+            canonicalId: canonicalQuestionId,
+            semanticFingerprint,
+          },
+          requestedLanguage
+        )
+      );
     } catch (err) {
-      console.warn("[PracticeEngine] Failed to persist question to QuestionBank:", err);
+      console.warn("[PracticeEngine] Transactional EN+HI save rolled back:", err);
     }
   }
 

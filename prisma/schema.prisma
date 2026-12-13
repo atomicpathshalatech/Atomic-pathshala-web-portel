@@ -5730,6 +5730,7 @@ model QuestionBank {
   contentHash         String         @unique
   externalRefId       String?        @unique
   timesUsed           Int            @default(1)
+  canonicalQuestionId String?
   questionType        String         @default("single_correct")
   structuredData      Json?
   validationStatus    String         @default("VALIDATED") // VALIDATED | FLAGGED | REJECTED
@@ -5744,6 +5745,9 @@ model QuestionBank {
   updatedAt           DateTime       @updatedAt
   reports             AnswerReport[]
 
+  @@unique([canonicalQuestionId, language])
+  @@index([canonicalQuestionId])
+  @@index([language, subject, difficultyTier, validationStatus])
   @@index([subject, chapter, topic])
   @@index([subject, difficultyTier, validationStatus])
   @@index([semanticFingerprint])

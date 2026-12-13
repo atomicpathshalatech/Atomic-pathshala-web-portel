@@ -1,9 +1,11 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { NcertPracticeBanner } from "@/components/student/home/NcertPracticeBanner";
+import { BoardExamPracticeBanner } from "@/components/student/home/BoardExamPracticeBanner";
 
 // QuizMode is a ~2k-line client component that also pulls in the PDF
 // export stack (jspdf / html2canvas / pdfjs). Load it on demand behind a
@@ -22,19 +24,24 @@ const QuizMode = dynamic(
   }
 );
 
-import { NcertPracticeBanner } from "@/components/student/home/NcertPracticeBanner";
-import { BoardExamPracticeBanner } from "@/components/student/home/BoardExamPracticeBanner";
-
 export default function StudentQuestionPracticePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const modeParam = searchParams.get("mode");
+  const isTopicDirect = modeParam === "topic";
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto max-w-4xl px-2 pt-2 grid gap-4 md:grid-cols-2">
-        <NcertPracticeBanner />
-        <BoardExamPracticeBanner />
-      </div>
-      <QuizMode onClose={() => router.push("/dashboard")} />
+      {!isTopicDirect && (
+        <div className="mx-auto max-w-4xl px-2 pt-2 grid gap-4 md:grid-cols-2">
+          <NcertPracticeBanner />
+          <BoardExamPracticeBanner />
+        </div>
+      )}
+      <QuizMode
+        initialMode={isTopicDirect ? "topic" : undefined}
+        onClose={() => router.push("/dashboard")}
+      />
     </div>
   );
 }

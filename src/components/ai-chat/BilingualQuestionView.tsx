@@ -6,40 +6,46 @@ import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types"
 
 interface BilingualQuestionViewProps {
   question: RichBilingualQuestion;
+  practiceLanguage?: "english" | "hindi" | "hinglish";
 }
 
 /**
- * Renders structured bilingual (English + Hindi) question stems,
- * Assertion/Reason pairs, and multi-line statements with clear hierarchy.
+ * Renders question stems, Assertion/Reason pairs, and multi-line statements.
+ * - English mode: English-only (no Hindi).
+ * - Hindi mode: English first, Hindi translation immediately below each line.
  */
-export function BilingualQuestionView({ question }: BilingualQuestionViewProps) {
+export function BilingualQuestionView({
+  question,
+  practiceLanguage = "hindi",
+}: BilingualQuestionViewProps) {
+  const showHindi = practiceLanguage !== "english";
   const stemEn = question.textEn || question.text || "";
-  const stemHi = question.textHi || "";
-  const isAssertion = question.questionType === "assertion_reason" || Boolean(question.assertionText || question.assertionEn);
+  const stemHi = showHindi ? question.textHi || "" : "";
+  const isAssertion =
+    question.questionType === "assertion_reason" ||
+    Boolean(question.assertionText || question.assertionEn);
   const assertionEn = question.assertionEn || question.assertionText || "";
-  const assertionHi = question.assertionHi || "";
+  const assertionHi = showHindi ? question.assertionHi || "" : "";
   const reasonEn = question.reasonEn || question.reasonText || "";
-  const reasonHi = question.reasonHi || "";
+  const reasonHi = showHindi ? question.reasonHi || "" : "";
 
   const bilingualStatements = question.statementsBilingual ?? [];
   const fallbackStatements = bilingualStatements.length === 0 ? question.statements ?? [] : [];
 
   return (
     <div className="space-y-3">
-      {/* Passage for case-based questions */}
       {question.passage?.trim() && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
           <MathText text={question.passage} />
         </div>
       )}
 
-      {/* Stem */}
       {stemEn.trim() && (
         <div className="space-y-1.5">
           <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-white">
             <MathText text={stemEn} />
           </div>
-          {stemHi.trim() && stemHi.trim() !== stemEn.trim() && (
+          {showHindi && stemHi.trim() && stemHi.trim() !== stemEn.trim() && (
             <div className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               <MathText text={stemHi} />
             </div>
@@ -47,7 +53,6 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
         </div>
       )}
 
-      {/* Assertion & Reason */}
       {isAssertion && (assertionEn || reasonEn) && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
           {assertionEn && (
@@ -56,7 +61,7 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
                 <span className="font-bold">Assertion (A): </span>
                 <MathText text={assertionEn} />
               </p>
-              {assertionHi && (
+              {showHindi && assertionHi && (
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                   <span className="font-semibold">अभिकथन (A): </span>
                   <MathText text={assertionHi} />
@@ -70,7 +75,7 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
                 <span className="font-bold">Reason (R): </span>
                 <MathText text={reasonEn} />
               </p>
-              {reasonHi && (
+              {showHindi && reasonHi && (
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                   <span className="font-semibold">कारण (R): </span>
                   <MathText text={reasonHi} />
@@ -81,18 +86,20 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
         </div>
       )}
 
-      {/* Bilingual Statements */}
       {bilingualStatements.length > 0 && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/40">
           {bilingualStatements.map((st, idx) => {
             const label = st.label || ["I", "II", "III", "IV", "V"][idx] || String(idx + 1);
             return (
-              <div key={idx} className="space-y-0.5 border-b border-slate-200/60 pb-2 last:border-b-0 last:pb-0 dark:border-slate-700/60">
+              <div
+                key={idx}
+                className="space-y-0.5 border-b border-slate-200/60 pb-2 last:border-b-0 last:pb-0 dark:border-slate-700/60"
+              >
                 <p className="text-sm text-slate-900 dark:text-white">
                   <span className="font-semibold">Statement {label}: </span>
                   <MathText text={st.en} />
                 </p>
-                {st.hi && (
+                {showHindi && st.hi && (
                   <p className="text-xs text-slate-600 dark:text-slate-300">
                     <span className="font-semibold">कथन {label}: </span>
                     <MathText text={st.hi} />
@@ -104,7 +111,6 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
         </div>
       )}
 
-      {/* Fallback single-language statements if bilingual array is absent */}
       {fallbackStatements.length > 0 && (
         <div className="space-y-1.5 pl-2">
           {fallbackStatements.map((st, idx) => (
@@ -115,7 +121,6 @@ export function BilingualQuestionView({ question }: BilingualQuestionViewProps) 
         </div>
       )}
 
-      {/* Verified diagram/image */}
       {question.imageUrl && (
         <div className="flex justify-center rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
           <img

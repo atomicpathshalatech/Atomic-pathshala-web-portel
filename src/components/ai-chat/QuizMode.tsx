@@ -60,6 +60,7 @@ interface SubjectTally {
 interface QuizModeProps {
   onClose: () => void;
   showInstantFeedback?: boolean;
+  initialMode?: "topic" | "subject" | "pyq" | "ncert";
 }
 const SUBJECT_OPTIONS: { value: QuizSubject; label: string }[] = [
   { value: "Biology", label: "Biology Quiz (20 Q)" },
@@ -721,8 +722,18 @@ function PdfSolutionBlock({
   );
 }
 
-export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps) {
-  const [stage, setStage] = useState<QuizStage>("modeSelect");
+export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: QuizModeProps) {
+  const [stage, setStage] = useState<QuizStage>(
+    initialMode === "topic"
+      ? "topicForm"
+      : initialMode === "subject"
+        ? "subjectForm"
+        : initialMode === "pyq"
+          ? "pyqForm"
+          : initialMode === "ncert"
+            ? "ncertForm"
+            : "modeSelect"
+  );
   const [subject, setSubject] = useState<QuizSubject>("Biology");
   const [quizLanguage, setQuizLanguage] = useState<QuizLanguage>("english");
   const [subjectLevel, setSubjectLevel] = useState<QuizLevel>("Medium");
@@ -745,6 +756,7 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
   const [ncertFormat, setNcertFormat] = useState<QuestionType | "">("");
   const [ncertQuestionCount, setNcertQuestionCount] = useState(15);
   const [ncertSearchQuery, setNcertSearchQuery] = useState("");
+  const [activeLanguage, setActiveLanguage] = useState<QuizLanguage>("english");
   const [activeLevel, setActiveLevel] = useState<QuizLevel>("Medium");
   const [activeChapter, setActiveChapter] = useState<string | undefined>(undefined);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -865,6 +877,9 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
           setError(data.error ?? "Could not generate the quiz. Please try again.");
           setStage(originStage);
           return;
+        }
+        if (typeof body.language === "string" && (body.language === "english" || body.language === "hindi" || body.language === "hinglish")) {
+          setActiveLanguage(body.language);
         }
         setQuestions(data.questions);
         setEntries(data.entries);
@@ -2220,7 +2235,10 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
             </div>
 
             <div className="mb-2 mt-4">
-              <BilingualQuestionView question={currentQuestion as RichBilingualQuestion} />
+              <BilingualQuestionView
+                question={currentQuestion as RichBilingualQuestion}
+                practiceLanguage={activeLanguage}
+              />
             </div>
             <QuestionExtras question={currentQuestion} variant="screen" />
 
@@ -2278,7 +2296,7 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                         <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
                         <MathText text={(currentQuestion as RichBilingualQuestion).optionsEn?.[index] || option} />
                       </span>
-                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && (
+                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && activeLanguage !== "english" && (
                         <span className="block pl-6 text-xs text-slate-500 dark:text-slate-400">
                           <MathText text={(currentQuestion as RichBilingualQuestion).optionsHi![index]!} />
                         </span>
@@ -2296,6 +2314,7 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                 question={currentQuestion as RichBilingualQuestion}
                 selectedIndex={selectedIndexForCurrent}
                 showScoreBadge={true}
+                practiceLanguage={activeLanguage}
               />
             )}
 
@@ -2412,7 +2431,10 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                       Q{index + 1} · {question.subject} {question.topic ? `· ${question.topic}` : ""}
                     </p>
                     <div className="mb-2">
-                      <BilingualQuestionView question={question as RichBilingualQuestion} />
+                      <BilingualQuestionView
+                        question={question as RichBilingualQuestion}
+                        practiceLanguage={activeLanguage}
+                      />
                     </div>
                     <QuestionExtras question={question} variant="screen" />
                     <div className="mb-3 space-y-1.5">
@@ -2435,7 +2457,7 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                               <strong>{String.fromCharCode(65 + optIndex)}.</strong>{" "}
                               <MathText text={rq.optionsEn?.[optIndex] || option} />
                             </p>
-                            {rq.optionsHi?.[optIndex] && (
+                            {rq.optionsHi?.[optIndex] && activeLanguage !== "english" && (
                               <p className="pl-4 text-[11px] opacity-80">
                                 <MathText text={rq.optionsHi[optIndex]!} />
                               </p>
@@ -2448,6 +2470,7 @@ export function QuizMode({ onClose, showInstantFeedback = true }: QuizModeProps)
                       question={question as RichBilingualQuestion}
                       selectedIndex={answer?.selectedIndex ?? null}
                       showScoreBadge={false}
+                      practiceLanguage={activeLanguage}
                     />
                   </div>
                 );
