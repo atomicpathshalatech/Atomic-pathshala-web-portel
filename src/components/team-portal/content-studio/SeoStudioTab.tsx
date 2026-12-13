@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Sparkles,
+  Wand2,
   Copy,
   Save,
   Download,
@@ -67,6 +68,11 @@ export function SeoStudioTab({
   const [whatsappMessage, setWhatsappMessage] = useState("");
   const [shortsPack, setShortsPack] = useState<SeoShortsItem[]>([]);
 
+  // One-click package (humanize script -> full SEO)
+  const [scriptDraft, setScriptDraft] = useState(activeScriptText || "");
+  const [originalScript, setOriginalScript] = useState<string | null>(null);
+  const [refinedScript, setRefinedScript] = useState<string | null>(null);
+
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -101,6 +107,12 @@ export function SeoStudioTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
+  // Prefill the draft from the project's active script when it arrives (don't clobber edits).
+  useEffect(() => {
+    if (activeScriptText && !scriptDraft) setScriptDraft(activeScriptText);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeScriptText]);
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!topic.trim()) return;
@@ -127,6 +139,49 @@ export function SeoStudioTab({
       await loadPackages();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "SEO generation failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // One-click: humanize the draft script, then build the full SEO package from it.
+  const handleGeneratePackage = async () => {
+    if (!topic.trim() || !scriptDraft.trim()) {
+      setErr("Topic and script are both required for the complete package.");
+      return;
+    }
+    setBusy("package");
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/team/content-studio/projects/${projectId}/youtube-package`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic,
+          subject: defaultSubject || undefined,
+          chapter: defaultChapter || undefined,
+          seoLanguage: language,
+          videoType,
+          channel,
+          scriptText: scriptDraft,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Package generation failed");
+      const data = json.data;
+      setOriginalScript(scriptDraft);
+      setRefinedScript(data.refined?.refinedText ?? "");
+      if (data.partial || !data.seoPackage) {
+        setMsg(
+          `Script humanized. SEO step was skipped: ${data.seoError?.message || "provider/budget issue"}. You can generate SEO separately above.`
+        );
+      } else {
+        setMsg("Complete YouTube package ready — script humanized and SEO generated.");
+      }
+      await loadPackages();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Package generation failed");
     } finally {
       setBusy(null);
     }
@@ -241,6 +296,57 @@ export function SeoStudioTab({
           )}
         </div>
       </form>
+
+      {/* One-Click: Humanize script -> full SEO & social package */}
+      <div className="rounded-xl border border-primary/40 bg-primary-fixed/10 p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-on-surface inline-flex items-center gap-1.5">
+            <Wand2 className="h-4 w-4 text-primary" /> One-Click: Humanize + Complete Package
+          </h2>
+          <span className="text-xs text-on-surface-variant">Uses the topic, language &amp; channel above</span>
+        </div>
+        <p className="text-xs text-on-surface-variant">
+          Paste your AI/draft script. We refine it into your natural creator voice, then build the full
+          SEO &amp; social package from the refined version — in one click.
+        </p>
+        <textarea
+          rows={6}
+          value={scriptDraft}
+          onChange={(e) => setScriptDraft(e.target.value)}
+          placeholder="Paste your draft lecture / video script here..."
+          className="w-full rounded-lg border border-outline-variant bg-surface p-2.5 text-xs"
+        />
+        <button
+          type="button"
+          onClick={handleGeneratePackage}
+          disabled={Boolean(busy) || !topic.trim() || !scriptDraft.trim()}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+        >
+          <Wand2 className="h-3.5 w-3.5" />{" "}
+          {busy === "package" ? "Generating Complete Package..." : "Generate Complete YouTube Package"}
+        </button>
+
+        {refinedScript !== null && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-outline-variant/50 bg-surface-container-low p-3 text-xs space-y-1.5">
+              <div className="font-bold text-on-surface-variant">Original</div>
+              <p className="whitespace-pre-wrap text-on-surface-variant max-h-72 overflow-auto">{originalScript}</p>
+            </div>
+            <div className="rounded-lg border border-primary/40 bg-surface p-3 text-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="font-bold text-primary">Humanized</div>
+                <button
+                  onClick={() => copyText(refinedScript, "humanized script")}
+                  className="text-primary inline-flex items-center gap-1"
+                >
+                  <Copy className="h-3 w-3" /> Copy
+                </button>
+              </div>
+              <p className="whitespace-pre-wrap text-on-surface max-h-72 overflow-auto">{refinedScript}</p>
+            </div>
+          </div>
+        )}
+      </div>
 
       {packages.length > 0 && (
         <div className="space-y-6">
