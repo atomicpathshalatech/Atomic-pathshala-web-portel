@@ -30,6 +30,7 @@ import { MathText } from "@/components/ai-chat/MathText";
 import { Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
+import { NcertHighlightedText } from "@/components/ncert/NcertHighlightedText";
 
 const NcertOriginalPageViewer = dynamic(
   () =>
@@ -636,29 +637,41 @@ export default function NcertChapterReaderPage() {
 
           {/* Panel Content Body */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-            {/* ---------------- STATE 1: READING MODE ---------------- */}
+            {/* ---------------- STATE 1: READING / SMART-HIGHLIGHT MODE ---------------- */}
             {viewState === "READING" && (
-              <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-5">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 shadow-inner">
-                  <span className="material-symbols-outlined text-3xl">auto_stories</span>
-                </div>
-
-                <div className="space-y-1.5 max-w-md">
-                  <h3 className="text-lg font-bold text-slate-900">
-                    Read NCERT Page {currentPageNum}
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    First read the textbook page on the left carefully. When you are ready, click{" "}
-                    <strong>"Next / Start Practice"</strong> to solve page-locked questions.
+              <div className="flex h-full flex-col -m-4 sm:-m-6">
+                {/* Smart Reader intro */}
+                <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-lg text-emerald-600">
+                      auto_stories
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Smart Reader · Page {currentPageNum}
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                    Coloured lines are exam-critical. Tap one to see which past papers asked it or
+                    why it is predicted for NEET 2027.
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 w-full max-w-sm pt-2">
+                {/* Highlighted page text */}
+                <div className="min-h-0 flex-1 overflow-hidden px-4 py-3 sm:px-6">
+                  <NcertHighlightedText
+                    documentId={documentId}
+                    pageNumber={currentPageNum}
+                    extractedText={pageData?.extractedText || ""}
+                  />
+                </div>
+
+                {/* Footer actions */}
+                <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 flex flex-col sm:flex-row gap-3">
                   <button
                     type="button"
                     disabled={skippingPage || generatingQuestions}
                     onClick={handleSkipPage}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white py-3 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition-all"
+                    className="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition-all"
                   >
                     {skippingPage ? "Skipping..." : "Skip Page"}
                   </button>
@@ -667,7 +680,7 @@ export default function NcertChapterReaderPage() {
                     type="button"
                     disabled={generatingQuestions}
                     onClick={handleStartPractice}
-                    className="flex-1 rounded-xl bg-emerald-600 py-3 px-4 text-xs font-semibold text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5"
+                    className="flex-1 rounded-xl bg-emerald-600 py-2.5 px-4 text-xs font-semibold text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5"
                   >
                     {generatingQuestions ? (
                       <>
