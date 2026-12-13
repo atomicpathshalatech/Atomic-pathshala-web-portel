@@ -10,6 +10,7 @@ import { generateUniqueEnrollmentNumber, generateUniqueStudentIdCode } from "@/l
 import { generateTempPassword, sendCredentialsEmail } from "@/lib/email/credentials";
 import { getLoginUrl } from "@/lib/email/app-url";
 import { notifyEnrollment } from "@/lib/email/enrollment";
+import { ensureManualGrantOrder, ManualGrantInvariantError } from "@/lib/batch/manual-grant";
 
 export async function GET(req: NextRequest) {
   try {
@@ -274,14 +275,41 @@ export async function POST(req: NextRequest) {
 
       let enrollment: { id: string; batch: { name: string } } | null = null;
       if (batchId) {
+        // Point 10 — reconciled money trail for the manual grant made at
+        // student-creation time (a MANUAL order where listPrice === amountPaid
+        // + discountAmount), so the new student's access always has an order.
+        const grant = await ensureManualGrantOrder(tx, {
+          studentId: student.id,
+          batchId,
+          grantedByUserId: session.user.id,
+        });
         enrollment = await tx.batchEnrollment.create({
           data: {
             batchId,
             studentId: student.id,
             status: "ACTIVE",
             enrolledById: session.user.id,
+            orderId: grant.orderId,
           },
           select: { id: true, batch: { select: { name: true } } },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: session.user.id,
+            action: "BATCH_MANUAL_GRANT",
+            entityType: "BatchEnrollment",
+            entityId: enrollment.id,
+            metadata: {
+              batchId,
+              studentId: student.id,
+              listPrice: grant.listPrice,
+              amountPaid: grant.amountPaid,
+              discountAmount: grant.discountAmount,
+              orderId: grant.orderId,
+              mintedOrder: grant.mintedOrder,
+              context: "student_creation",
+            },
+          },
         });
       }
 
@@ -322,6 +350,7 @@ export async function POST(req: NextRequest) {
       credentialsEmailed: mail.outcome === "sent",
     });
   } catch (error) {
+    if (error instanceof ManualGrantInvariantError) return apiError(error.message, 400);
     return handleApiError(error);
   }
 }

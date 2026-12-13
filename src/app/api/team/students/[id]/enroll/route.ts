@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { notifyEnrollment } from "@/lib/email/enrollment";
+import { ensureManualGrantOrder, ManualGrantInvariantError } from "@/lib/batch/manual-grant";
 
 export async function POST(
   req: NextRequest,
@@ -43,37 +44,66 @@ export async function POST(
     // should trigger a welcome email.
     const existing = await prisma.batchEnrollment.findUnique({
       where: { batchId_studentId: { batchId, studentId: student.id } },
-      select: { status: true },
+      select: { status: true, orderId: true },
     });
     const wasAlreadyActive = existing?.status === "ACTIVE";
 
-    const enrollment = await prisma.batchEnrollment.upsert({
-      where: {
-        batchId_studentId: {
+    // Point 10 — a manual grant must leave the SAME reconciled money trail a
+    // paid enrollment does (see src/lib/batch/manual-grant.ts): finance never
+    // sees "access with no order", and actual-paid vs offer-given always
+    // balances because listPrice === amountPaid + discountAmount by construction.
+    const ipAddress = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+
+    const enrollment = await prisma.$transaction(async (tx) => {
+      const grant = await ensureManualGrantOrder(tx, {
+        studentId: student.id,
+        batchId,
+        grantedByUserId: session.user.id,
+        amountPaid: body.amountPaid,
+        reason: body.reason,
+      });
+
+      const enr = await tx.batchEnrollment.upsert({
+        where: { batchId_studentId: { batchId, studentId: student.id } },
+        update: {
+          status: "ACTIVE",
+          droppedAt: null,
+          // Link the reconciled order only when the row didn't already have one.
+          ...(existing?.orderId ? {} : { orderId: grant.orderId, enrolledById: session.user.id }),
+        },
+        create: {
           batchId,
           studentId: student.id,
+          status: "ACTIVE",
+          enrolledById: session.user.id,
+          orderId: grant.orderId,
         },
-      },
-      update: {
-        status: "ACTIVE",
-        droppedAt: null,
-      },
-      create: {
-        batchId,
-        studentId: student.id,
-        status: "ACTIVE",
-        enrolledById: session.user.id,
-      },
-      include: {
-        batch: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            targetExam: true,
+        include: {
+          batch: { select: { id: true, name: true, code: true, targetExam: true } },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "BATCH_MANUAL_GRANT",
+          entityType: "BatchEnrollment",
+          entityId: enr.id,
+          ipAddress,
+          metadata: {
+            batchId,
+            studentId: student.id,
+            listPrice: grant.listPrice,
+            amountPaid: grant.amountPaid,
+            discountAmount: grant.discountAmount,
+            reason: typeof body.reason === "string" ? body.reason : "",
+            orderId: grant.orderId,
+            mintedOrder: grant.mintedOrder,
           },
         },
-      },
+      });
+
+      return enr;
     });
 
     if (!wasAlreadyActive) {
@@ -93,6 +123,7 @@ export async function POST(
 
     return apiSuccess(enrollment);
   } catch (error) {
+    if (error instanceof ManualGrantInvariantError) return apiError(error.message, 400);
     return handleApiError(error);
   }
 }

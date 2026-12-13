@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { batchEnrollSchema } from "@/lib/validation/batch";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { notifyEnrollment } from "@/lib/email/enrollment";
+import { ensureManualGrantOrder, ManualGrantInvariantError } from "@/lib/batch/manual-grant";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -93,22 +94,40 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       }
     }
 
-    const enrollment = await prisma.batchEnrollment.create({
-      data: {
-        batchId: params.id,
+    const enrollment = await prisma.$transaction(async (tx) => {
+      // Point 10 — give this manual grant a reconciled money trail (a MANUAL
+      // order where listPrice === amountPaid + discountAmount), so a batch
+      // handed out from the backend can never end up as access with no order.
+      const grant = await ensureManualGrantOrder(tx, {
         studentId: input.studentId,
-        enrolledById: session.user.id,
-      },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        userId: session.user.id,
-        action: "BATCH_STUDENT_ENROLLED",
-        entityType: "Batch",
-        entityId: params.id,
-        metadata: { studentId: input.studentId },
-      },
+        batchId: params.id,
+        grantedByUserId: session.user.id,
+      });
+      const enr = await tx.batchEnrollment.create({
+        data: {
+          batchId: params.id,
+          studentId: input.studentId,
+          enrolledById: session.user.id,
+          orderId: grant.orderId,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "BATCH_STUDENT_ENROLLED",
+          entityType: "Batch",
+          entityId: params.id,
+          metadata: {
+            studentId: input.studentId,
+            orderId: grant.orderId,
+            listPrice: grant.listPrice,
+            amountPaid: grant.amountPaid,
+            discountAmount: grant.discountAmount,
+            mintedOrder: grant.mintedOrder,
+          },
+        },
+      });
+      return enr;
     });
 
     await notifyEnrollment({
@@ -122,6 +141,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     return apiSuccess({ enrollment }, 201);
   } catch (error) {
+    if (error instanceof ManualGrantInvariantError) return apiError(error.message, 400);
     return handleApiError(error);
   }
 }
