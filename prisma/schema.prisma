@@ -7202,9 +7202,13 @@ model NcertPage {
   documentId         String
   pageNumber         Int
   pageImageUrl       String?
-  extractedText      String              @db.Text
-  extractedElements  Json?
-  processingStatus   String              @default("READY")
+  extractedText               String              @db.Text
+  extractedElements           Json?
+  processingStatus            String              @default("READY")
+  highlightStatus             String              @default("PENDING")
+  highlightTextHash           String?
+  highlightAlgorithmVersion   String?
+  highlightStatsJson          Json?
 
   document           NcertDocument       @relation(fields: [documentId], references: [id], onDelete: Cascade)
   questions          NcertPageQuestion[]
@@ -7226,6 +7230,8 @@ model NcertPage {
 enum NcertHighlightCategory {
   PYQ_ASKED
   PREDICTION_2027
+  CORE_CONCEPT
+  FIGURE_TABLE
 }
 
 enum NcertHighlightReviewStatus {
@@ -7251,8 +7257,13 @@ model NcertHighlight {
 
   // { sourceIds: string[] (RagChunk / ExtractedQuestion ids), pyqYears: int[],
   //   why: string } — cited evidence for why this span was highlighted.
-  evidenceJson Json
-  confidence   Float                      @default(0)
+  evidenceJson          Json
+  confidence            Float                      @default(0)
+  importanceTier        Int                        @default(3)
+  importanceScore       Float                      @default(0.5)
+  textHash              String?
+  algorithmVersion      String                     @default("v2.0-hybrid")
+  expectedQuestionsJson Json?
 
   reviewStatus NcertHighlightReviewStatus @default(PENDING)
   reviewedById String?

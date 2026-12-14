@@ -6,6 +6,7 @@ import { extractNcertPagesFromPdf } from "@/lib/ncert/pdf-processor";
 import { NCERTLanguage, NCERTDocumentStatus } from "@prisma/client";
 import { getR2Client } from "@/lib/storage/r2-client";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { runHighlightBatch } from "@/lib/ai-ncert-highlights";
 
 export const maxDuration = 60;
 
@@ -84,6 +85,15 @@ export async function POST(request: NextRequest) {
 
       await prisma.ncertPage.createMany({
         data: pageRows,
+      });
+
+      // Automatically schedule/run hybrid highlight intelligence on ingestion (non-blocking)
+      void runHighlightBatch({
+        documentId: document.id,
+        userId: session.user.id,
+        autoPublish: true,
+      }).catch((err) => {
+        console.warn("[NCERT Upload Complete] Auto highlight generation warning:", err);
       });
 
       return NextResponse.json({

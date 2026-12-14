@@ -17,20 +17,44 @@ interface DocOption {
 interface ReviewHighlight {
   id: string;
   pageNumber: number;
-  category: "PYQ_ASKED" | "PREDICTION_2027";
+  category: "PYQ_ASKED" | "PREDICTION_2027" | "CORE_CONCEPT" | "FIGURE_TABLE";
   quote: string;
   confidence: number;
   reviewStatus: "PENDING" | "APPROVED" | "REJECTED";
   evidence: { why: string; pyqYears: number[]; sourceIds: string[] };
 }
 
+interface OverviewSummary {
+  algorithmVersion: string;
+  summary: {
+    totalDocs: number;
+    processedDocs: number;
+    pendingDocs: number;
+    failedDocs: number;
+    totalPages: number;
+    coveredPages: number;
+    coveragePct: number;
+    totalHighlights: number;
+    byCategory: {
+      PYQ_ASKED: number;
+      PREDICTION_2027: number;
+      CORE_CONCEPT: number;
+      FIGURE_TABLE: number;
+    };
+  };
+}
+
 const CATEGORY_LABEL: Record<string, string> = {
-  PYQ_ASKED: "Asked in PYQ",
-  PREDICTION_2027: "Predicted 2027",
+  PYQ_ASKED: "PYQ Verified",
+  PREDICTION_2027: "Most Expected",
+  CORE_CONCEPT: "NCERT Core",
+  FIGURE_TABLE: "Figure / Table",
 };
 const CATEGORY_CLASS: Record<string, string> = {
   PYQ_ASKED: "bg-amber-100 text-amber-800 border-amber-200",
   PREDICTION_2027: "bg-violet-100 text-violet-800 border-violet-200",
+  CORE_CONCEPT: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  FIGURE_TABLE: "bg-sky-100 text-sky-800 border-sky-200",
 };
 
 export default function HighlightsReviewClient({
@@ -49,6 +73,22 @@ export default function HighlightsReviewClient({
   const [highlights, setHighlights] = useState<ReviewHighlight[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [overview, setOverview] = useState<OverviewSummary | null>(null);
+  const [backfilling, setBackfilling] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/team/ncert/highlights/overview");
+      const json = await res.json();
+      if (res.ok && json.success) setOverview(json.data);
+    } catch {
+      // non-blocking
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
 
   useEffect(() => {
     let alive = true;
@@ -147,15 +187,82 @@ export default function HighlightsReviewClient({
 
   const selectedDoc = useMemo(() => docs.find((d) => d.id === docId), [docs, docId]);
 
+  const handleBackfill = async () => {
+    setBackfilling(true);
+    try {
+      const res = await fetch("/api/team/ncert/highlights/overview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ limitDocs: 10, useAi: false }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Backfill failed");
+      const d = json.data;
+      toast.success(
+        `Backfill complete: ${d.totalHighlightsCreated} highlights across ${d.documentsProcessed} chapters (${d.totalPagesProcessed} pages).`
+      );
+      await loadOverview();
+      await loadQueue();
+    } catch (e: any) {
+      toast.error(e.message || "Backfill failed");
+    } finally {
+      setBackfilling(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
-      <div className="space-y-1">
-        <h1 className="text-lg font-bold text-slate-900">NCERT Smart Reader — Highlights</h1>
-        <p className="text-xs text-slate-500">
-          AI drafts two-colour highlights (asked in PYQs · predicted for NEET 2027). Students only
-          ever see highlights you approve here.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-lg font-bold text-slate-900">NCERT Exam Intelligence & Smart Highlights</h1>
+          <p className="text-xs text-slate-500">
+            Automated hybrid engine: PYQ Verified · Most Expected · NCERT Core · Figure/Table. High-confidence highlights auto-publish to students.
+          </p>
+        </div>
+        {canGenerate && (
+          <button
+            type="button"
+            onClick={handleBackfill}
+            disabled={backfilling}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-sm">bolt</span>
+            {backfilling ? "Running Auto-Backfill…" : "Run Auto-Backfill (Pending Chapters)"}
+          </button>
+        )}
       </div>
+
+      {overview && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="text-[11px] font-semibold text-slate-500">Coverage</div>
+            <div className="mt-1 text-xl font-black text-slate-900">{overview.summary.coveragePct}%</div>
+            <div className="text-[10px] text-slate-400">
+              {overview.summary.coveredPages}/{overview.summary.totalPages} pages · {overview.summary.processedDocs}/{overview.summary.totalDocs} docs
+            </div>
+          </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+            <div className="text-[11px] font-semibold text-amber-700">PYQ Verified</div>
+            <div className="mt-1 text-xl font-black text-amber-900">{overview.summary.byCategory.PYQ_ASKED}</div>
+            <div className="text-[10px] text-amber-700">Tier 1 · DB-matched</div>
+          </div>
+          <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3">
+            <div className="text-[11px] font-semibold text-violet-700">Most Expected</div>
+            <div className="mt-1 text-xl font-black text-violet-900">{overview.summary.byCategory.PREDICTION_2027}</div>
+            <div className="text-[10px] text-violet-700">Tier 2 · Predictions</div>
+          </div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+            <div className="text-[11px] font-semibold text-emerald-700">NCERT Core</div>
+            <div className="mt-1 text-xl font-black text-emerald-900">{overview.summary.byCategory.CORE_CONCEPT}</div>
+            <div className="text-[10px] text-emerald-700">Tier 3 · Essential facts</div>
+          </div>
+          <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+            <div className="text-[11px] font-semibold text-sky-700">Figure / Table</div>
+            <div className="mt-1 text-xl font-black text-sky-900">{overview.summary.byCategory.FIGURE_TABLE}</div>
+            <div className="text-[10px] text-sky-700">{overview.algorithmVersion}</div>
+          </div>
+        </div>
+      )}
 
       {/* Document picker + generate */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">

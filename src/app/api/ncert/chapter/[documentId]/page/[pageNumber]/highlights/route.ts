@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedStudent } from "@/lib/ncert/auth-helper";
-import type { HighlightEvidence } from "@/lib/ai-ncert-highlights";
+import type { ExpectedQuestionItem, HighlightEvidence } from "@/lib/ai-ncert-highlights";
 
 /**
  * Student Smart Reader overlay data: the page's text plus ONLY its APPROVED
- * highlights. Deliberately strips every authoring internal — provider, model,
- * confidence, createdById, reviewer, cost — so a student never sees budget /
- * quota / provider details or any unapproved span.
+ * highlights across all 4 categories (PYQ_ASKED, PREDICTION_2027, CORE_CONCEPT,
+ * FIGURE_TABLE). Strips internal authoring metadata (provider/model/cost/userIds).
  */
 export async function GET(
   _request: NextRequest,
@@ -27,7 +26,12 @@ export async function GET(
 
     const page = await prisma.ncertPage.findUnique({
       where: { documentId_pageNumber: { documentId, pageNumber } },
-      select: { id: true, extractedText: true },
+      select: {
+        id: true,
+        extractedText: true,
+        highlightStatus: true,
+        highlightAlgorithmVersion: true,
+      },
     });
     if (!page) {
       return NextResponse.json({ error: "NCERT Page not found" }, { status: 404 });
@@ -35,7 +39,7 @@ export async function GET(
 
     const rows = await prisma.ncertHighlight.findMany({
       where: { pageId: page.id, reviewStatus: "APPROVED" },
-      orderBy: { startOffset: "asc" },
+      orderBy: [{ startOffset: "asc" }, { importanceTier: "asc" }],
       select: {
         id: true,
         category: true,
@@ -43,26 +47,38 @@ export async function GET(
         startOffset: true,
         endOffset: true,
         evidenceJson: true,
+        importanceTier: true,
+        importanceScore: true,
+        expectedQuestionsJson: true,
       },
     });
 
     const highlights = rows.map((r) => {
       const ev = (r.evidenceJson ?? {}) as Partial<HighlightEvidence>;
+      const expectedQuestions = Array.isArray(r.expectedQuestionsJson)
+        ? (r.expectedQuestionsJson as unknown as ExpectedQuestionItem[])
+        : [];
       return {
         id: r.id,
-        category: r.category, // PYQ_ASKED | PREDICTION_2027 — drives the two colours
+        category: r.category,
         quote: r.quote,
         startOffset: r.startOffset,
         endOffset: r.endOffset,
-        // Student-safe evidence only: which PYQ years and a short "why".
+        importanceTier: r.importanceTier,
+        importanceScore: r.importanceScore,
         why: ev.why ?? "",
         pyqYears: Array.isArray(ev.pyqYears) ? ev.pyqYears : [],
+        pyqMatches: Array.isArray(ev.pyqMatches) ? ev.pyqMatches : [],
+        evidenceLabel: ev.evidenceLabel ?? null,
+        expectedQuestions,
       };
     });
 
     return NextResponse.json({
       pageId: page.id,
       pageNumber,
+      highlightStatus: page.highlightStatus,
+      algorithmVersion: page.highlightAlgorithmVersion,
       extractedText: page.extractedText,
       highlights,
     });
