@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   ZoomIn,
   ZoomOut,
@@ -11,12 +11,25 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import {
+  anchorHighlightToPdfIndex,
+  buildPdfTextIndex,
+  type HighlightCategory,
+  type IndexedPdfBox,
+  type PdfTextItemLike,
+} from "@/lib/ncert/pdf-highlight-anchoring";
+import {
+  NcertHighlightCategoryBar,
+  NcertPdfHighlightOverlay,
+  type PdfOverlayHighlightItem,
+} from "./NcertPdfHighlightOverlay";
 
 interface Props {
   documentId: string;
   fileUrl?: string;
   pageNumber: number;
   totalPages: number;
+  showHighlights?: boolean;
   onPageChange?: (newPage: number) => void;
 }
 
@@ -52,12 +65,27 @@ export function NcertOriginalPageViewer({
   fileUrl,
   pageNumber,
   totalPages,
+  showHighlights = false,
   onPageChange,
 }: Props) {
   const [scale, setScale] = useState<number>(1.25);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  // Smart Highlights overlay state (anchored directly onto original PDF canvas)
+  const [rawHighlights, setRawHighlights] = useState<Omit<PdfOverlayHighlightItem, "rects" | "anchored">[]>([]);
+  const [highlightsLoading, setHighlightsLoading] = useState<boolean>(false);
+  const [pageTextIndex, setPageTextIndex] = useState<{ fullNormText: string; boxes: IndexedPdfBox[] } | null>(null);
+  const [visibleCategories, setVisibleCategories] = useState<Record<HighlightCategory, boolean>>({
+    PYQ_ASKED: true,
+    PREDICTION_2027: true,
+    CORE_CONCEPT: true,
+    FIGURE_TABLE: true,
+  });
+  const [openHighlightId, setOpenHighlightId] = useState<string | null>(null);
+  const highlightsCacheRef = useRef<Map<string, Omit<PdfOverlayHighlightItem, "rects" | "anchored">[]>>(new Map());
+  const textIndexCacheRef = useRef<Map<string, { fullNormText: string; boxes: IndexedPdfBox[] }>>(new Map());
 
   // Transition state
   const [displayedPage, setDisplayedPage] = useState<number>(pageNumber);
@@ -120,11 +148,45 @@ export function NcertOriginalPageViewer({
         targetCanvas.style.height = `${cached.height / dpr}px`;
         ctx.drawImage(cached.canvas, 0, 0);
         if (targetCanvas === activeCanvasRef.current) renderedScaleRef.current = currentScale;
+        const textCacheKey = `${documentId}:${pageNum}`;
+        if (textIndexCacheRef.current.has(textCacheKey)) {
+          setPageTextIndex(textIndexCacheRef.current.get(textCacheKey) || null);
+        } else {
+          try {
+            const p = await doc.getPage(pageNum);
+            const tc = await p.getTextContent();
+            const unscaled = p.getViewport({ scale: 1.0 });
+            const idx = buildPdfTextIndex((tc?.items || []) as PdfTextItemLike[], unscaled);
+            textIndexCacheRef.current.set(textCacheKey, idx);
+            setPageTextIndex(idx);
+          } catch {
+            // Non-fatal
+          }
+        }
         return;
       }
 
       const page = await doc.getPage(pageNum);
       const viewport = page.getViewport({ scale: currentScale * dpr });
+
+      // Extract & cache unscaled PDF text-item coordinates for Smart Highlight anchoring
+      const textCacheKey = `${documentId}:${pageNum}`;
+      if (!textIndexCacheRef.current.has(textCacheKey)) {
+        try {
+          const textContent = await page.getTextContent();
+          const unscaled = page.getViewport({ scale: 1.0 });
+          const idx = buildPdfTextIndex(
+            (textContent?.items || []) as PdfTextItemLike[],
+            unscaled
+          );
+          textIndexCacheRef.current.set(textCacheKey, idx);
+          setPageTextIndex(idx);
+        } catch {
+          // Non-fatal: PDF canvas still renders cleanly
+        }
+      } else {
+        setPageTextIndex(textIndexCacheRef.current.get(textCacheKey) || null);
+      }
 
       // Draw off-screen, then swap in one step — the visible page never
       // goes blank or half-drawn while a new size renders.
@@ -494,6 +556,52 @@ export function NcertOriginalPageViewer({
     }
   };
 
+  // Fetch approved Smart Highlights for the active page when overlay is enabled
+  useEffect(() => {
+    setOpenHighlightId(null);
+    if (!showHighlights) return;
+    const key = `${documentId}:${displayedPage}`;
+    const cached = highlightsCacheRef.current.get(key);
+    if (cached) {
+      setRawHighlights(cached);
+      return;
+    }
+    let alive = true;
+    setHighlightsLoading(true);
+    fetch(`/api/ncert/chapter/${documentId}/page/${displayedPage}/highlights`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!alive) return;
+        const list = Array.isArray(json?.highlights) ? json.highlights : [];
+        highlightsCacheRef.current.set(key, list);
+        setRawHighlights(list);
+      })
+      .catch(() => {
+        if (alive) setRawHighlights([]);
+      })
+      .finally(() => {
+        if (alive) setHighlightsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [documentId, displayedPage, showHighlights]);
+
+  const anchoredHighlights = useMemo<PdfOverlayHighlightItem[]>(() => {
+    if (!showHighlights || rawHighlights.length === 0) return [];
+    return rawHighlights.map((hl) => {
+      if (!pageTextIndex) {
+        return { ...hl, rects: [], anchored: false };
+      }
+      const res = anchorHighlightToPdfIndex(hl.quote, pageTextIndex);
+      return { ...hl, rects: res.rects, anchored: res.anchored };
+    });
+  }, [showHighlights, rawHighlights, pageTextIndex]);
+
+  const toggleCategory = useCallback((cat: HighlightCategory) => {
+    setVisibleCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
+  }, []);
+
   return (
     <div
       ref={containerRef}
@@ -610,6 +718,16 @@ export function NcertOriginalPageViewer({
         </div>
       </div>
 
+      {/* 1b. SMART HIGHLIGHTS CATEGORY & FILTER BAR (when enabled) */}
+      {showHighlights && (
+        <NcertHighlightCategoryBar
+          items={anchoredHighlights}
+          visibleCategories={visibleCategories}
+          onToggleCategory={toggleCategory}
+          loading={highlightsLoading}
+        />
+      )}
+
       {/* 2. MAIN BOOK VIEWING WORKSPACE WITH SMOOTH 3D PAGE-FLIP CONTAINER */}
       <div
         ref={stageRef}
@@ -656,7 +774,8 @@ export function NcertOriginalPageViewer({
         >
           {/* Active / Current Page Canvas Container */}
           <div
-            className={`bg-white shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-sm border border-slate-700/80 overflow-hidden transition-all duration-150 ease-out origin-center ${
+            onClick={() => setOpenHighlightId(null)}
+            className={`relative bg-white shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-sm border border-slate-700/80 overflow-visible transition-all duration-150 ease-out origin-center ${
               isTransitioning
                 ? turnDirection === "next"
                   ? "opacity-40 scale-[0.98] -translate-x-3 rotate-y-[-6deg]"
@@ -669,6 +788,15 @@ export function NcertOriginalPageViewer({
             <div className="absolute inset-y-0 right-0 w-3 bg-gradient-to-l from-black/10 via-black/5 to-transparent pointer-events-none z-10" />
 
             <canvas ref={activeCanvasRef} className="block mx-auto" />
+
+            {showHighlights && (
+              <NcertPdfHighlightOverlay
+                items={anchoredHighlights}
+                visibleCategories={visibleCategories}
+                openId={openHighlightId}
+                onSelectId={setOpenHighlightId}
+              />
+            )}
           </div>
 
           {/* Buffer Canvas (Hidden offscreen during render, used for seamless double buffering) */}

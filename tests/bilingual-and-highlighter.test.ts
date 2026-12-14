@@ -128,6 +128,7 @@ test("NCERT Smart Highlights is wired into Team/Admin nav, RBAC defaults, and St
     path.join(process.cwd(), "src/app/(student)/practice/ncert/[documentId]/page.tsx"),
     "utf8"
   );
-  assert.ok(studentReader.includes("NcertSmartHighlights"));
+  assert.ok(studentReader.includes("NcertOriginalPageViewer"));
+  assert.ok(studentReader.includes('showHighlights={leftView === "HIGHLIGHTS"}'));
   assert.ok(studentReader.includes("Smart Highlights"));
 });

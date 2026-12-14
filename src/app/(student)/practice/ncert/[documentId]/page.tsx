@@ -49,19 +49,6 @@ const NcertOriginalPageViewer = dynamic(
   }
 );
 
-const NcertSmartHighlights = dynamic(
-  () =>
-    import("@/components/ncert/NcertSmartHighlights").then((m) => m.NcertSmartHighlights),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center p-12 text-xs font-semibold text-slate-500">
-        Loading smart highlights...
-      </div>
-    ),
-  }
-);
-
 interface QuestionOption {
   id: "A" | "B" | "C" | "D";
   text: string;
@@ -601,22 +588,19 @@ export default function NcertChapterReaderPage() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-hidden">
-            {leftView === "BOOK" ? (
-              <NcertOriginalPageViewer
-                documentId={documentId}
-                fileUrl={pageData?.fileUrl}
-                pageNumber={currentPageNum}
-                totalPages={totalPages}
-                onPageChange={(newPage) => {
-                  if (newPage >= 1 && newPage <= totalPages) {
-                    setCurrentPageNum(newPage);
-                    setMobileDrawerOpen(false);
-                  }
-                }}
-              />
-            ) : (
-              <NcertSmartHighlights documentId={documentId} pageNumber={currentPageNum} />
-            )}
+            <NcertOriginalPageViewer
+              documentId={documentId}
+              fileUrl={pageData?.fileUrl}
+              pageNumber={currentPageNum}
+              totalPages={totalPages}
+              showHighlights={leftView === "HIGHLIGHTS"}
+              onPageChange={(newPage) => {
+                if (newPage >= 1 && newPage <= totalPages) {
+                  setCurrentPageNum(newPage);
+                  setMobileDrawerOpen(false);
+                }
+              }}
+            />
           </div>
 
           {/* Mobile bottom sticky action bar (shows only on mobile screens < lg) */}
