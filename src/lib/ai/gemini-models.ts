@@ -11,6 +11,7 @@
  * keys (404 "no longer available"), and the pro models have no quota (429).
  */
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { classifyProviderFailure, providerKeyHealth } from "@/lib/ai/provider-health";
 
 export const GEMINI_TEXT_MODELS = [
   "gemini-3.1-flash-lite",
@@ -64,15 +65,9 @@ export function isDeadKeyError(err: unknown): boolean {
     m.includes("unauthenticated") ||
     m.includes("[401") ||
     m.includes("[403") ||
-    // The key's prepaid balance is finished (402).
+    // The key's prepaid balance is genuinely depleted (402).
     m.includes("[402") ||
-    m.includes("prepayment credits are depleted") ||
-    m.includes('quota_limit_value":"0"') ||
-    m.includes("quota_limit_value: '0'") ||
-    m.includes('quota_limit_value": "0"') ||
-    m.includes("project_number:401168136295") ||
-    m.includes("projects/401168136295") ||
-    m.includes("projects/239005724824")
+    m.includes("prepayment credits are depleted")
   );
 }
 
@@ -146,6 +141,9 @@ export function usableKeys(keys: string[]): string[] {
 
 /** Book-keeping after a failed call: returns what the caller should do next. */
 export function classifyGeminiFailure(err: unknown, key: string, model: string): "next-key" | "next-model" {
+  const classified = classifyProviderFailure({ provider: "GEMINI", error: err });
+  providerKeyHealth.recordFailure("GEMINI", key, classified, { model });
+
   if (isDeadKeyError(err)) {
     markKeyDead(key, err);
     return "next-key";
