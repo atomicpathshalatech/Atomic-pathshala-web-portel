@@ -1,5 +1,73 @@
 import { WhatsAppSendParams, WhatsAppSendResult, WhatsAppProviderType } from "./types";
 import { getWhatsAppSettings } from "./settings";
+import { buildMetaGraphUrl, maskSecret } from "./config";
+
+const TEMPLATE_LANG_RE = /^[a-z]{2,3}(?:_[A-Z]{2})?$/;
+
+export function buildMetaMessagePayload(
+  params: WhatsAppSendParams & { toDigits: string }
+): Record<string, any> {
+  const payload: Record<string, any> = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: params.toDigits,
+  };
+
+  if (params.templateName) {
+    const langCode = (params.templateLang || process.env.WHATSAPP_TEMPLATE_LANG || "en").trim();
+    if (!TEMPLATE_LANG_RE.test(langCode)) {
+      throw new Error(`Invalid WhatsApp template language code: "${langCode}". Expected format like "en" or "en_US".`);
+    }
+
+    const components: any[] = [];
+    if (params.document) {
+      components.push({
+        type: "header",
+        parameters: [
+          {
+            type: "document",
+            document: { link: params.document.url, filename: params.document.filename },
+          },
+        ],
+      });
+    }
+
+    if (params.templateParams) {
+      const entries = Object.entries(params.templateParams);
+      if (entries.length > 0) {
+        const bodyParams = entries.map(([key, val]) => {
+          if (val === null || val === undefined || String(val).trim() === "") {
+            throw new Error(`Template parameter "${key}" cannot be empty.`);
+          }
+          return { type: "text", text: String(val).trim() };
+        });
+        components.push({ type: "body", parameters: bodyParams });
+      }
+    }
+
+    payload.type = "template";
+    payload.template = {
+      name: params.templateName.trim(),
+      language: { code: langCode },
+      ...(components.length > 0 ? { components } : {}),
+    };
+  } else if (params.document) {
+    payload.type = "document";
+    payload.document = {
+      link: params.document.url,
+      filename: params.document.filename,
+      caption: params.bodyText,
+    };
+  } else {
+    payload.type = "text";
+    payload.text = {
+      preview_url: false,
+      body: params.bodyText,
+    };
+  }
+
+  return payload;
+}
 
 /**
  * Clean Indian phone number into E.164 standard +91XXXXXXXXXX
@@ -155,7 +223,7 @@ export async function sendWhatsAppMessage(params: WhatsAppSendParams): Promise<W
 
       // Handle case where numeric App ID was entered in apiKey field
       if (accessToken && /^\d+$/.test(accessToken)) {
-        console.warn(`[WHATSAPP_META_NUMERIC_KEY] settings.apiKey appears to be a numeric ID (${accessToken}) rather than a Meta Access Token. Falling back to env.`);
+        console.warn(`[WHATSAPP_META_NUMERIC_KEY] settings.apiKey (${maskSecret(accessToken)}) appears to be a numeric ID rather than a Meta Access Token. Falling back to env.`);
         accessToken = process.env.WHATSAPP_ACCESS_TOKEN || null;
       }
 
@@ -169,46 +237,8 @@ export async function sendWhatsAppMessage(params: WhatsAppSendParams): Promise<W
       }
 
       const metaTo = destinationNumber.replace(/\D/g, "");
-      const endpoint = `https://graph.facebook.com/v20.0/${phoneNumberId}/messages`;
-      
-      const payload: any = {
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: metaTo,
-      };
-
-      if (params.templateName) {
-        payload.type = "template";
-        payload.template = {
-          name: params.templateName,
-          language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "en" },
-          components: [
-            ...(params.document
-              ? [{ type: "header", parameters: [{ type: "document", document: { link: params.document.url, filename: params.document.filename } }] }]
-              : []),
-            ...(params.templateParams
-              ? [
-                  {
-                    type: "body",
-                    parameters: Object.values(params.templateParams).map((val) => ({
-                      type: "text",
-                      text: String(val),
-                    })),
-                  },
-                ]
-              : []),
-          ],
-        };
-      } else if (params.document) {
-        payload.type = "document";
-        payload.document = { link: params.document.url, filename: params.document.filename, caption: params.bodyText };
-      } else {
-        payload.type = "text";
-        payload.text = {
-          preview_url: false,
-          body: params.bodyText,
-        };
-      }
+      const endpoint = buildMetaGraphUrl(`${phoneNumberId}/messages`);
+      const payload = buildMetaMessagePayload({ ...params, toDigits: metaTo });
 
       const response = await fetch(endpoint, {
         method: "POST",
@@ -230,6 +260,10 @@ export async function sendWhatsAppMessage(params: WhatsAppSendParams): Promise<W
           errMsg = "Recipient number is not in Meta's allowed list (#131030). When using Meta's test phone number (+1 555...), recipients must be verified in Meta's test list, or a real Indian business number must be linked in Meta WhatsApp API Setup.";
         } else if (resJson.error?.code === 131047) {
           errMsg = "Meta 24-hour customer window expired. A pre-approved WhatsApp Template is required to message this recipient.";
+        } else if (resJson.error?.code === 132000 || resJson.error?.code === 132001) {
+          errMsg = `WhatsApp template error (#${resJson.error.code}): Verify template name, approval status, and parameter count.`;
+        } else if (response.status === 429 || resJson.error?.code === 130429 || resJson.error?.code === 80007) {
+          errMsg = "Meta WhatsApp rate limit reached (429). Message will be retried with backoff.";
         }
         return {
           success: false,

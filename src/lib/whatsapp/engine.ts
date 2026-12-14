@@ -140,11 +140,16 @@ export async function processWhatsAppQueue(batchSize: number = 25) {
           data: {
             status: WhatsAppQueueStatus.SENT,
             sentAt: new Date(),
-            providerResponse: result.rawResponse || undefined,
+            providerResponse: {
+              ...(result.rawResponse && typeof result.rawResponse === "object" ? result.rawResponse : {}),
+              messageId: result.messageId,
+            },
             errorMessage: null,
           },
         });
         succeeded++;
+        // Gentle rate-limit pacing between Meta Cloud API calls
+        await new Promise((r) => setTimeout(r, 50));
       } else {
         const isFinalAttempt = item.attempts + 1 >= item.maxAttempts;
         await prisma.whatsAppMessageQueue.update({

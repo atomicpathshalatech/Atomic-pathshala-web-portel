@@ -1,30 +1,35 @@
 import { prisma } from "@/lib/db";
+import { getWhatsAppEnvConfig } from "./config";
 import { WhatsAppAutomationSettingsData, WhatsAppProviderType } from "./types";
 
-const DEFAULT_SETTINGS: WhatsAppAutomationSettingsData = {
-  digestEnabled: true,
-  digestSendTime: "22:00",
-  teacherReminderEnabled: true,
-  teacherReminderMinutes: 30,
-  rescheduleAlertEnabled: true,
-  cancelAlertEnabled: true,
-  doubtConfirmationEnabled: true,
-  doubtReminderEnabled: true,
-  doubtReminderMinutes: 60,
-  provider: "INTERAKT",
-  apiKey: process.env.WHATSAPP_API_KEY || null,
-  apiSecret: process.env.WHATSAPP_API_SECRET || null,
-  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || null,
-};
+function getDefaultSettings(): WhatsAppAutomationSettingsData {
+  const envCfg = getWhatsAppEnvConfig();
+  return {
+    digestEnabled: true,
+    digestSendTime: "22:00",
+    teacherReminderEnabled: true,
+    teacherReminderMinutes: 30,
+    rescheduleAlertEnabled: true,
+    cancelAlertEnabled: true,
+    doubtConfirmationEnabled: true,
+    doubtReminderEnabled: true,
+    doubtReminderMinutes: 60,
+    provider: envCfg.provider,
+    apiKey: envCfg.accessToken,
+    apiSecret: envCfg.appSecret,
+    phoneNumberId: envCfg.phoneNumberId,
+  };
+}
 
 export async function getWhatsAppSettings(): Promise<WhatsAppAutomationSettingsData> {
+  const defaults = getDefaultSettings();
   try {
     const settings = await prisma.whatsAppAutomationSetting.findUnique({
       where: { id: "singleton" },
     });
 
     if (!settings) {
-      return DEFAULT_SETTINGS;
+      return defaults;
     }
 
     return {
@@ -37,14 +42,14 @@ export async function getWhatsAppSettings(): Promise<WhatsAppAutomationSettingsD
       doubtConfirmationEnabled: settings.doubtConfirmationEnabled,
       doubtReminderEnabled: settings.doubtReminderEnabled,
       doubtReminderMinutes: settings.doubtReminderMinutes,
-      provider: (settings.provider as WhatsAppProviderType) || (process.env.WHATSAPP_PROVIDER as WhatsAppProviderType) || "INTERAKT",
-      apiKey: settings.apiKey || process.env.WHATSAPP_API_KEY || null,
-      apiSecret: settings.apiSecret || process.env.WHATSAPP_API_SECRET || null,
-      phoneNumberId: settings.phoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID || null,
+      provider: (settings.provider as WhatsAppProviderType) || defaults.provider,
+      apiKey: settings.apiKey || defaults.apiKey,
+      apiSecret: settings.apiSecret || defaults.apiSecret,
+      phoneNumberId: settings.phoneNumberId || defaults.phoneNumberId,
     };
   } catch (error) {
     console.warn("[WHATSAPP_SETTINGS_FETCH_ERROR]", error);
-    return DEFAULT_SETTINGS;
+    return defaults;
   }
 }
 

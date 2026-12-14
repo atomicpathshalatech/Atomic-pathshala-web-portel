@@ -4,6 +4,7 @@ export interface WhatsAppSendParams {
   to: string; // phone number e.g. +919876543210
   recipientName?: string;
   templateName?: string;
+  templateLang?: string;
   templateParams?: Record<string, string | number>;
   bodyText: string;
   mediaUrl?: string;

@@ -4,13 +4,13 @@ import { WhatsAppQueueStatus } from "@prisma/client";
 
 /**
  * Handles message delivery status callbacks from Meta WhatsApp Cloud API.
- * Updates message queue and campaign recipient records.
+ * Matches queue records via stored `messageId` (wamid) and updates linked
+ * campaign recipient records idempotently.
  */
 export async function processWhatsAppStatusUpdate(statusEvent: MetaParsedStatus) {
   const { wamId, recipientPhone, status, timestamp, errorCode, errorMessage } = statusEvent;
 
   try {
-    // 1. Update WhatsAppMessageQueue if wamId matches providerResponse or idempotencyKey
     const queueStatusMap: Record<string, WhatsAppQueueStatus> = {
       sent: WhatsAppQueueStatus.SENT,
       delivered: WhatsAppQueueStatus.DELIVERED,
@@ -20,8 +20,8 @@ export async function processWhatsAppStatusUpdate(statusEvent: MetaParsedStatus)
 
     const targetStatus = queueStatusMap[status];
 
-    if (targetStatus) {
-      // Find queue item by wamId or recent recipient matching
+    let matchedQueueId: string | null = null;
+    if (targetStatus && wamId) {
       const queueItem = await prisma.whatsAppMessageQueue.findFirst({
         where: {
           OR: [
@@ -30,46 +30,67 @@ export async function processWhatsAppStatusUpdate(statusEvent: MetaParsedStatus)
             { idempotencyKey: { contains: wamId } },
           ],
         },
+        select: { id: true, status: true },
       });
 
       if (queueItem) {
-        await prisma.whatsAppMessageQueue.update({
-          where: { id: queueItem.id },
+        matchedQueueId = queueItem.id;
+        // Idempotent progression: do not regress DELIVERED/READ back to SENT
+        const rank: Record<string, number> = {
+          PENDING: 0,
+          PROCESSING: 1,
+          SENT: 2,
+          DELIVERED: 3,
+          READ: 4,
+          FAILED: 5,
+          SKIPPED: 5,
+        };
+        const currentRank = rank[queueItem.status] ?? 0;
+        const nextRank = rank[targetStatus] ?? 0;
+        if (nextRank >= currentRank) {
+          await prisma.whatsAppMessageQueue.update({
+            where: { id: queueItem.id },
+            data: {
+              status: targetStatus,
+              ...(status === "delivered" && { deliveredAt: timestamp }),
+              ...(status === "failed" && {
+                failedAt: timestamp,
+                errorMessage: errorMessage || `Meta error code: ${errorCode || "UNKNOWN"}`,
+              }),
+            },
+          });
+        }
+      }
+    }
+
+    if (targetStatus) {
+      const recipient = matchedQueueId
+        ? await prisma.whatsAppCampaignRecipient.findFirst({
+            where: { queueMessageId: matchedQueueId },
+          })
+        : await prisma.whatsAppCampaignRecipient.findFirst({
+            where: {
+              OR: [
+                { queueMessageId: wamId },
+                { phone: recipientPhone },
+              ],
+            },
+            orderBy: { createdAt: "desc" },
+          });
+
+      if (recipient) {
+        await prisma.whatsAppCampaignRecipient.update({
+          where: { id: recipient.id },
           data: {
             status: targetStatus,
             ...(status === "delivered" && { deliveredAt: timestamp }),
-            ...(status === "failed" && {
-              failedAt: timestamp,
-              errorMessage: errorMessage || `Meta error code: ${errorCode || "UNKNOWN"}`,
-            }),
+            ...(status === "failed" && { errorMessage: errorMessage || `Error ${errorCode}` }),
           },
         });
       }
     }
 
-    // 2. Update WhatsAppCampaignRecipient if wamId matches queueMessageId
-    const recipient = await prisma.whatsAppCampaignRecipient.findFirst({
-      where: {
-        OR: [
-          { queueMessageId: wamId },
-          { phone: recipientPhone },
-        ],
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    if (recipient && targetStatus) {
-      await prisma.whatsAppCampaignRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          status: targetStatus,
-          ...(status === "delivered" && { deliveredAt: timestamp }),
-          ...(status === "failed" && { errorMessage: errorMessage || `Error ${errorCode}` }),
-        },
-      });
-    }
-
-    return { success: true };
+    return { success: true, matchedQueueId };
   } catch (err) {
     console.error("[WHATSAPP_STATUS_UPDATE_ERROR]", err);
     return { success: false, error: err };

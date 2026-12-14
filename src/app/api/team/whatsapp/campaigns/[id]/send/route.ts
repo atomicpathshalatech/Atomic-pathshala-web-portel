@@ -28,14 +28,17 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       return apiError(`Campaign is already in status ${campaign.status}`, 400);
     }
 
-    // Mark campaign as RUNNING
-    await prisma.whatsAppCampaign.update({
-      where: { id: params.id },
+    // Atomically claim campaign to prevent duplicate concurrent sends
+    const claim = await prisma.whatsAppCampaign.updateMany({
+      where: { id: params.id, status: { notIn: ["RUNNING", "COMPLETED"] } },
       data: {
         status: "RUNNING",
         startedAt: new Date(),
       },
     });
+    if (claim.count === 0) {
+      return apiError(`Campaign is already in status ${campaign.status}`, 400);
+    }
 
     // Query all matching target contacts
     const where: any = { status: "ACTIVE" };

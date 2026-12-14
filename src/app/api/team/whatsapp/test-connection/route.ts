@@ -4,8 +4,10 @@ import { authOptions } from "@/lib/auth";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
+import { prisma } from "@/lib/db";
 import { getWhatsAppSettings } from "@/lib/whatsapp/settings";
-import { sanitizeIndianPhoneNumber } from "@/lib/whatsapp/provider";
+import { buildMetaGraphUrl, maskSecret } from "@/lib/whatsapp/config";
+import { sanitizeIndianPhoneNumber, sendWhatsAppMessage } from "@/lib/whatsapp/provider";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +68,7 @@ export async function POST(req: NextRequest) {
           apiKey = process.env.WHATSAPP_ACCESS_TOKEN;
         } else {
           return apiError(
-            `The API Key entered (${apiKey}) is a numeric ID (like an App ID or Phone Number ID), NOT a Meta Access Token. A valid Meta Access Token starts with 'EAA...' and is 200+ characters long.`,
+            `The API Key entered (${maskSecret(apiKey)}) is a numeric ID (like an App ID or Phone Number ID), NOT a Meta Access Token. A valid Meta Access Token starts with 'EAA...' and is 200+ characters long.`,
             400
           );
         }
@@ -82,8 +84,10 @@ export async function POST(req: NextRequest) {
         return apiError("Missing Meta Access Token. Please enter your Permanent System User Token starting with 'EAA...'.", 400);
       }
 
-      // Check phone number details on Meta Graph API
-      const metaUrl = `https://graph.facebook.com/v20.0/${phoneNumberId}?fields=verified_name,display_phone_number,quality_rating,code_verification_status`;
+      // Check phone number details on Meta Graph API using configured version
+      const metaUrl = buildMetaGraphUrl(
+        `${phoneNumberId}?fields=verified_name,display_phone_number,quality_rating,code_verification_status`
+      );
       const res = await fetch(metaUrl, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
@@ -112,41 +116,81 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // If testPhone is provided, try sending a test message
+      // If testPhone is provided, send via the shared provider implementation
       let testMessageResult: any = null;
       if (testPhone) {
-        const { isValid, formattedE164 } = sanitizeIndianPhoneNumber(testPhone);
+        const { isValid, cleanPhone, formattedE164 } = sanitizeIndianPhoneNumber(testPhone);
         if (!isValid && !testPhone.startsWith("+")) {
-          return apiSuccess({
-            success: true,
-            provider: "META",
-            metaAccount: resJson,
-            message: `Connected to Meta as ${resJson.display_phone_number || resJson.verified_name}, but test phone ${testPhone} is not a valid 10-digit Indian phone number.`,
-          });
+          return apiError(
+            `Test phone ${testPhone} is not a valid 10-digit Indian phone number.`,
+            400
+          );
         }
 
-        const destination = (isValid ? formattedE164 : testPhone).replace(/\D/g, "");
-        const sendUrl = `https://graph.facebook.com/v20.0/${phoneNumberId}/messages`;
-        const sendRes = await fetch(sendUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: destination,
-            type: "text",
-            text: { preview_url: false, body: "Hello! This is a test message from Atomic Pathshala WhatsApp automation." },
-          }),
+        const targetPhone = isValid ? formattedE164 : testPhone;
+        const templateName = typeof body.templateName === "string" && body.templateName.trim()
+          ? body.templateName.trim()
+          : undefined;
+        const templateLang = typeof body.templateLang === "string" && body.templateLang.trim()
+          ? body.templateLang.trim()
+          : undefined;
+        const templateParams =
+          body.templateParams && typeof body.templateParams === "object" && !Array.isArray(body.templateParams)
+            ? (body.templateParams as Record<string, string | number>)
+            : undefined;
+        const bodyText =
+          typeof body.bodyText === "string" && body.bodyText.trim()
+            ? body.bodyText.trim()
+            : "Hello! This is a test message from Atomic Pathshala WhatsApp automation.";
+
+        // Respect opt-out preference (fail closed on DB errors)
+        const contact = await prisma.whatsAppContact.findUnique({
+          where: { phone: targetPhone },
+          select: { status: true },
+        });
+        if (contact?.status === "OPTED_OUT") {
+          return apiError("Recipient has opted out of WhatsApp messages (STOP).", 400);
+        }
+
+        // Enforce 24-hour customer service window for plain-text messages
+        if (!templateName) {
+          const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          const phoneDigits = cleanPhone || targetPhone.replace(/\D/g, "");
+          const recentInbound =
+            phoneDigits.length >= 8
+              ? await prisma.whatsAppInboundMessage.findFirst({
+                  where: {
+                    fromPhone: { contains: phoneDigits },
+                    receivedAt: { gte: since24h },
+                  },
+                  orderBy: { receivedAt: "desc" },
+                  select: { id: true },
+                })
+              : null;
+          if (!recentInbound) {
+            return apiError(
+              "Plain-text test messages require an active 24-hour customer service window. Provide an approved templateName instead.",
+              400
+            );
+          }
+        }
+
+        const sendRes = await sendWhatsAppMessage({
+          to: targetPhone,
+          templateName,
+          templateLang,
+          templateParams,
+          bodyText,
+          idempotencyKey: `test-conn:${session.user.id}:${Date.now()}`,
         });
 
-        const sendJson = await sendRes.json().catch(() => ({}));
         testMessageResult = {
-          status: sendRes.status,
-          success: sendRes.ok && !sendJson.error,
-          response: sendJson,
+          success: sendRes.success,
+          mode: templateName ? "TEMPLATE" : "SESSION_TEXT",
+          templateName: templateName || null,
+          messageId: sendRes.messageId || null,
+          error: sendRes.error || null,
+          response: sendRes.rawResponse || null,
         };
       }
 
