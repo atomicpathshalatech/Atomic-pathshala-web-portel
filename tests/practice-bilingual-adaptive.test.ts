@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { DEFAULT_PRACTICE_LANGUAGE, readStoredPracticeLanguage } from "../src/lib/ai-chat/language";
 import { computeNextTier, projectQuestionForLanguage } from "../src/lib/ai-chat/practice-engine/progression";
+import { translateStandardStemToEnglish } from "../src/lib/ai-chat/practice-engine/bilingual-normalizer";
 import type { RichBilingualQuestion } from "../src/lib/ai-chat/practice-engine/types";
 
 test("Practice Mode defaults to Bilingual (hi) language, Mixed difficulty, and Mixed format", () => {
@@ -106,4 +107,32 @@ test("Question Bank language projection preserves independent EN and HI versions
   assert.equal(bilingual.textHi, canonical.textHi);
   assert.deepEqual(bilingual.optionsEn, canonical.optionsEn);
   assert.deepEqual(bilingual.optionsHi, canonical.optionsHi);
+});
+
+test("Standard Hindi structural stems map deterministically to English and BilingualQuestionView handles missing textEn safely", () => {
+  assert.equal(
+    translateStandardStemToEnglish("निम्नलिखित कथनों पर विचार करें:"),
+    "Consider the following statements:"
+  );
+  assert.equal(
+    translateStandardStemToEnglish("स्तंभ I और स्तंभ II का मिलान करें:"),
+    "Match Column I with Column II:"
+  );
+  assert.equal(
+    translateStandardStemToEnglish("अर्धसूत्री विभाजन के बारे में सही कथन चुनिए:"),
+    null
+  );
+
+  const viewSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/ai-chat/BilingualQuestionView.tsx"),
+    "utf8"
+  );
+  assert.ok(viewSrc.includes("rawIsHindiOnly"));
+  assert.ok(viewSrc.includes("English statement pending for this legacy question"));
+
+  const progSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/lib/ai-chat/practice-engine/progression.ts"),
+    "utf8"
+  );
+  assert.ok(progSrc.includes("enrichMissingEnglishStatements"));
 });

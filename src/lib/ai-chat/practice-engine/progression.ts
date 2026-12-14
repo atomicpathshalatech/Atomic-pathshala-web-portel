@@ -3,7 +3,12 @@ import { prisma } from "@/lib/db";
 import { formatFullQuestionStatement, type QuestionType } from "@/lib/ai-chat/quiz";
 import { normalizePracticeLanguage, type NormalizedLanguage } from "@/lib/ai-chat/language";
 import { computeSemanticFingerprint, getSeenQuestionIds } from "./deduplicator";
-import { hasDevanagari, normalizeBilingualOptions } from "./bilingual-normalizer";
+import {
+  hasDevanagari,
+  normalizeBilingualOptions,
+  translateStandardStemToEnglish,
+} from "./bilingual-normalizer";
+import { enrichMissingEnglishStatements } from "./bilingual-translator";
 import { validateRichQuestion } from "./validator";
 import type {
   BilingualStatement,
@@ -351,29 +356,39 @@ export async function selectDbFirstQuestions(opts: {
     if (!normOpts.allOptionsBilingualReady) continue;
 
     const explIsHi = hasDevanagari(r.explanation);
+    const sd = (r.structuredData && typeof r.structuredData === "object" ? r.structuredData : {}) as any;
+    const derivedTextEn =
+      (typeof sd.textEn === "string" && sd.textEn.trim() && !hasDevanagari(sd.textEn) ? sd.textEn.trim() : "") ||
+      translateStandardStemToEnglish(r.text) ||
+      "";
 
     merged.push({
+      ...sd,
       id: r.id,
       canonicalId: r.id,
       subject: r.subject,
       chapter: r.chapter ?? undefined,
       topic: r.topic ?? undefined,
-      text: r.text,
-      textEn: "",
+      text: derivedTextEn || r.text,
+      textEn: derivedTextEn,
       textHi: r.text,
       options: normOpts.optionsHi,
       optionsEn: normOpts.optionsEn,
       optionsHi: normOpts.optionsHi,
       correctIndex: r.correctIndex,
       explanation: r.explanation,
-      solutionEn: explIsHi ? "" : r.explanation,
-      solutionHi: r.explanation,
+      solutionEn: sd.solutionEn || (explIsHi ? "" : r.explanation),
+      solutionHi: sd.solutionHi || r.explanation,
       difficulty: r.difficulty ?? undefined,
       difficultyTier: (r.difficultyTier as DifficultyTier) || 1,
       questionType: (r.questionType as QuestionType) || "single_correct",
       ncertReference: r.ncertReference ?? undefined,
       pyqConceptRef: r.pyqConceptRef ?? undefined,
     });
+  }
+
+  if (!isEnglishOnlyMode(opts.language)) {
+    await enrichMissingEnglishStatements(merged);
   }
 
   return merged;

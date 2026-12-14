@@ -20,8 +20,11 @@ export function BilingualQuestionView({
   practiceLanguage = "hi",
 }: BilingualQuestionViewProps) {
   const showHindi = isHindiMode(practiceLanguage);
-  const stemEn = question.textEn || question.text || "";
-  const stemHi = showHindi ? question.textHi || "" : "";
+  const rawText = question.text || "";
+  const hasExplicitEn = typeof question.textEn === "string" && question.textEn.trim().length > 0;
+  const rawIsHindiOnly = /[\u0900-\u097F]/.test(rawText) && !hasExplicitEn;
+  const stemEn = hasExplicitEn ? question.textEn! : rawIsHindiOnly ? "" : rawText;
+  const stemHi = showHindi ? (question.textHi || (rawIsHindiOnly ? rawText : "")) : "";
   const isAssertion =
     question.questionType === "assertion_reason" ||
     Boolean(question.assertionText || question.assertionEn);
@@ -41,11 +44,17 @@ export function BilingualQuestionView({
         </div>
       )}
 
-      {stemEn.trim() && (
+      {(stemEn.trim() || stemHi.trim()) && (
         <div className="space-y-1.5">
-          <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-white">
-            <MathText text={stemEn} />
-          </div>
+          {stemEn.trim() ? (
+            <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-white">
+              <MathText text={stemEn} />
+            </div>
+          ) : (
+            <div className="inline-block rounded bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+              English statement pending for this legacy question
+            </div>
+          )}
           {showHindi && stemHi.trim() && stemHi.trim() !== stemEn.trim() && (
             <div className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               <MathText text={stemHi} />

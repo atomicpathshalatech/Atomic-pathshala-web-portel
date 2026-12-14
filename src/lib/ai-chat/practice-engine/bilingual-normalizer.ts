@@ -124,6 +124,33 @@ export function translateStandardOptionToHindi(
   return null;
 }
 
+const STANDARD_HINDI_STEMS: Array<{ pattern: RegExp; en: string }> = [
+  {
+    pattern: /^निम्नलिखित\s+कथनों\s+पर\s+विचार\s+(?:करें|कीजिए)[:：]?$/i,
+    en: "Consider the following statements:",
+  },
+  {
+    pattern: /^निम्नलिखित\s+कथनों\s+का\s+मूल्यांकन\s+(?:करें|कीजिए)[:：]?$/i,
+    en: "Evaluate the following statements:",
+  },
+  {
+    pattern: /^(?:निम्नलिखित\s+)?स्तंभ\s*I\s*(?:और|को)\s*स्तंभ\s*II\s*(?:का|से)\s*(?:मिलान|सुमेलित)\s*(?:करें|कीजिए)[:：]?$/i,
+    en: "Match Column I with Column II:",
+  },
+  {
+    pattern: /^निम्नलिखित\s+स्तंभों\s+का\s+मिलान\s+(?:करें|कीजिए)[:：]?$/i,
+    en: "Match the following columns:",
+  },
+];
+
+export function translateStandardStemToEnglish(stemHi: string): string | null {
+  const trimmed = stemHi.trim();
+  for (const entry of STANDARD_HINDI_STEMS) {
+    if (entry.pattern.test(trimmed)) return entry.en;
+  }
+  return null;
+}
+
 export function normalizeBilingualOptions(
   optionsEn: string[],
   optionsHi?: string[]
