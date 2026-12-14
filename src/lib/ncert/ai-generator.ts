@@ -1,4 +1,5 @@
 import { executeGeminiWithFailover } from "@/lib/questions/gemini-engine";
+import { generateWithFallbackProviders } from "@/lib/ai-chat/multi-provider-fallback";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { NCERTLanguage, NCERTQuestionType } from "@prisma/client";
 
@@ -185,24 +186,37 @@ Respond with ONLY valid JSON adhering to this exact schema (no markdown fences, 
 `;
 
   try {
-    const rawResponse = await executeGeminiWithFailover(async (client, modelName) => {
-      const model = client.getGenerativeModel({
-        model: modelName,
-        generationConfig: {
-          temperature: 0.2, // Low temperature for high factual grounding
-          topP: 0.8,
-          maxOutputTokens: 16000,
-          responseMimeType: "application/json",
-        },
+    let rawResponse: string;
+    try {
+      rawResponse = await executeGeminiWithFailover(async (client, modelName) => {
+        const model = client.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            temperature: 0.2, // Low temperature for high factual grounding
+            topP: 0.8,
+            maxOutputTokens: 16000,
+            responseMimeType: "application/json",
+          },
+        });
+
+        const response = await model.generateContent([
+          { text: systemPrompt },
+          { text: userPrompt },
+        ]);
+
+        return response.response.text();
       });
-
-      const response = await model.generateContent([
-        { text: systemPrompt },
-        { text: userPrompt },
-      ]);
-
-      return response.response.text();
-    });
+    } catch (geminiErr) {
+      const fallback = await generateWithFallbackProviders({
+        systemInstruction: systemPrompt,
+        promptText: userPrompt,
+        jsonMode: true,
+        maxTokens: 8192,
+        temperature: 0.2,
+      });
+      if (!fallback) throw geminiErr;
+      rawResponse = fallback;
+    }
 
     let cleaned = rawResponse
       .replace(/^```json\s*/i, "")

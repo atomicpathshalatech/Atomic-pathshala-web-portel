@@ -37,6 +37,15 @@ export async function POST(
       return NextResponse.json({ error: "Page not found" }, { status: 404 });
     }
 
+    if (!page.extractedText || page.extractedText.trim().length < 40) {
+      return NextResponse.json({
+        message: "This page has no practiceable text (e.g. cover or blank page). Please continue to the next page.",
+        questions: [],
+        canSkip: true,
+        reason: "EMPTY_PAGE_CONTENT",
+      });
+    }
+
     // Initialize or get student progress
     const pageProgress = await prisma.ncertStudentPageProgress.upsert({
       where: {

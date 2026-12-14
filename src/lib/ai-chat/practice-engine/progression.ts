@@ -284,21 +284,78 @@ export async function selectDbFirstQuestions(opts: {
     take: Math.min(120, opts.need * 6),
   });
 
-  if (hiRows.length === 0) return [];
+  let merged: RichBilingualQuestion[] = [];
+  if (hiRows.length > 0) {
+    const canonIds = Array.from(
+      new Set(hiRows.map((r) => r.canonicalQuestionId).filter((id): id is string => Boolean(id)))
+    );
+    const enRows = await prisma.questionBank.findMany({
+      where: {
+        canonicalQuestionId: { in: canonIds },
+        language: "en",
+        validationStatus: "VALIDATED",
+      },
+    });
+    const enByCanon = new Map(enRows.map((r) => [r.canonicalQuestionId!, r]));
+    merged = mergeCanonicalPairs(hiRows, enByCanon, opts.targetTier, opts.need);
+  }
+  if (merged.length >= opts.need) return merged;
 
-  const canonIds = Array.from(
-    new Set(hiRows.map((r) => r.canonicalQuestionId).filter((id): id is string => Boolean(id)))
-  );
-  const enRows = await prisma.questionBank.findMany({
+  // Fallback to validated legacy `language: "hindi"` rows (genuinely in Hindi, NEVER English-only)
+  const usedIds = new Set(merged.map((m) => m.canonicalId || m.id));
+  const legacyHiRows = await prisma.questionBank.findMany({
     where: {
-      canonicalQuestionId: { in: canonIds },
-      language: "en",
+      subject: opts.subject,
       validationStatus: "VALIDATED",
+      language: "hindi",
+      id: { notIn: [...excludeList, ...usedIds] },
+      reports: { none: {} },
+      ...(opts.format ? { questionType: opts.format } : {}),
+      ...(topicWords
+        ? {
+            OR: [
+              { chapter: { contains: topicWords, mode: "insensitive" } },
+              { topic: { contains: topicWords, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
+    orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
+    take: Math.min(120, (opts.need - merged.length) * 4),
   });
-  const enByCanon = new Map(enRows.map((r) => [r.canonicalQuestionId!, r]));
 
-  return mergeCanonicalPairs(hiRows, enByCanon, opts.targetTier, opts.need);
+  for (const r of legacyHiRows) {
+    if (merged.length >= opts.need) break;
+    const optsArr = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
+    if (optsArr.length !== 4 || optsArr.some((o) => !o.trim())) continue;
+    // Ensure the legacy row actually contains Hindi/Devanagari or valid Hindi content
+    if (!/[\u0900-\u097F]/.test(r.text)) continue;
+
+    merged.push({
+      id: r.id,
+      canonicalId: r.id,
+      subject: r.subject,
+      chapter: r.chapter ?? undefined,
+      topic: r.topic ?? undefined,
+      text: r.text,
+      textEn: r.text,
+      textHi: r.text,
+      options: optsArr,
+      optionsEn: optsArr,
+      optionsHi: optsArr,
+      correctIndex: r.correctIndex,
+      explanation: r.explanation,
+      solutionEn: r.explanation,
+      solutionHi: r.explanation,
+      difficulty: r.difficulty ?? undefined,
+      difficultyTier: (r.difficultyTier as DifficultyTier) || 1,
+      questionType: (r.questionType as QuestionType) || "single_correct",
+      ncertReference: r.ncertReference ?? undefined,
+      pyqConceptRef: r.pyqConceptRef ?? undefined,
+    });
+  }
+
+  return merged;
 }
 
 function mergeCanonicalPairs(
@@ -463,10 +520,12 @@ export async function persistValidatedQuestionsToBank(
   const out: RichBilingualQuestion[] = [];
 
   for (const rawQ of questions) {
-    // Enforce strict bilingual validation so both EN and HI records are valid
-    const check = validateRichQuestion(rawQ, { requireBilingual: true });
-    if (!check.valid || !check.bilingualComplete) {
-      console.warn("[PracticeEngine] Skipping question missing valid EN+HI pair:", check.reasons);
+    const englishOnlyReq = isEnglishOnlyMode(requestedLanguage);
+    // In English mode, do NOT block a valid English quiz if Hindi translation is absent.
+    // In Hindi mode, strictly require valid EN + HI pair.
+    const check = validateRichQuestion(rawQ, { requireBilingual: !englishOnlyReq });
+    if (!check.valid) {
+      console.warn("[PracticeEngine] Skipping invalid question:", check.reasons);
       continue;
     }
 
@@ -491,29 +550,33 @@ export async function persistValidatedQuestionsToBank(
       reasonText: q.reasonEn || q.reasonText,
     }) || q.textEn || q.text;
 
-    const hiStem = formatFullQuestionStatement({
-      ...q,
-      text: q.textHi || q.text,
-      statements:
-        q.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.hi}` : s.hi)) ??
-        undefined,
-      assertionText: q.assertionHi || undefined,
-      reasonText: q.reasonHi || undefined,
-    }) || q.textHi || "";
-
+    const enOptions = q.optionsEn || q.options;
+    const enExplanation = q.solutionEn || q.explanation;
     const enHash = crypto
       .createHash("sha256")
       .update(`${q.subject}|${q.chapter ?? ""}|${q.topic ?? ""}|${enStem}|en`)
       .digest("hex");
-    const hiHash = crypto
-      .createHash("sha256")
-      .update(`${q.subject}|${q.chapter ?? ""}|${q.topic ?? ""}|${hiStem}|hi`)
-      .digest("hex");
 
-    const enOptions = q.optionsEn || q.options;
-    const hiOptions = q.optionsHi!;
-    const enExplanation = q.solutionEn || q.explanation;
-    const hiExplanation = q.solutionHi || q.explanationHi!;
+    const hasValidHi = check.bilingualComplete && Boolean(q.optionsHi?.length === 4);
+    const hiStem = hasValidHi
+      ? formatFullQuestionStatement({
+          ...q,
+          text: q.textHi || q.text,
+          statements:
+            q.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.hi}` : s.hi)) ??
+            undefined,
+          assertionText: q.assertionHi || undefined,
+          reasonText: q.reasonHi || undefined,
+        }) || q.textHi || ""
+      : "";
+    const hiHash = hasValidHi
+      ? crypto
+          .createHash("sha256")
+          .update(`${q.subject}|${q.chapter ?? ""}|${q.topic ?? ""}|${hiStem}|hi`)
+          .digest("hex")
+      : "";
+    const hiOptions = q.optionsHi ?? [];
+    const hiExplanation = q.solutionHi || q.explanationHi || "";
 
     const enStructured = {
       questionType: q.questionType || "single_correct",
@@ -590,32 +653,34 @@ export async function persistValidatedQuestionsToBank(
           },
         });
 
-        await tx.questionBank.upsert({
-          where: { contentHash: hiHash },
-          update: { timesUsed: { increment: 1 } },
-          create: {
-            canonicalQuestionId,
-            language: "hi",
-            subject: q.subject,
-            chapter: q.chapter,
-            topic: q.topic,
-            text: hiStem,
-            options: hiOptions,
-            correctIndex: q.correctIndex,
-            explanation: hiExplanation,
-            difficulty: difficultyLabel,
-            source: "AI_GENERATED",
-            contentHash: hiHash,
-            questionType: q.questionType || "single_correct",
-            structuredData: hiStructured as any,
-            validationStatus: "VALIDATED",
-            difficultyTier: q.difficultyTier ?? 1,
-            semanticFingerprint,
-            ncertReference: q.ncertReference || null,
-            pyqConceptRef: q.pyqConceptRef || null,
-            imageUrl: q.imageUrl || null,
-          },
-        });
+        if (hasValidHi) {
+          await tx.questionBank.upsert({
+            where: { contentHash: hiHash },
+            update: { timesUsed: { increment: 1 } },
+            create: {
+              canonicalQuestionId,
+              language: "hi",
+              subject: q.subject,
+              chapter: q.chapter,
+              topic: q.topic,
+              text: hiStem,
+              options: hiOptions,
+              correctIndex: q.correctIndex,
+              explanation: hiExplanation,
+              difficulty: difficultyLabel,
+              source: "AI_GENERATED",
+              contentHash: hiHash,
+              questionType: q.questionType || "single_correct",
+              structuredData: hiStructured as any,
+              validationStatus: "VALIDATED",
+              difficultyTier: q.difficultyTier ?? 1,
+              semanticFingerprint,
+              ncertReference: q.ncertReference || null,
+              pyqConceptRef: q.pyqConceptRef || null,
+              imageUrl: q.imageUrl || null,
+            },
+          });
+        }
       });
 
       out.push(

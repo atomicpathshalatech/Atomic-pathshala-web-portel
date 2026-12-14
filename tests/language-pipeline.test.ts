@@ -174,3 +174,81 @@ test("Tests A, B, D, E, F (Live DB): Transactional EN+HI storage, language-speci
     });
   }
 });
+
+test("Topic Quiz (Live DB): Biology -> The Living World -> 5 Questions in both en and hi", async () => {
+  const enQs = await selectDbFirstQuestions({
+    subject: "Biology",
+    topic: "The Living World",
+    language: "en",
+    targetTier: 2,
+    need: 5,
+    excludeIds: new Set(),
+  });
+  assert.equal(enQs.length, 5);
+  for (const q of enQs) {
+    assert.equal(q.options.length, 4);
+    assert.equal(q.textHi, undefined);
+  }
+
+  const hiQs = await selectDbFirstQuestions({
+    subject: "Biology",
+    topic: "The Living World",
+    language: "hi",
+    targetTier: 2,
+    need: 5,
+    excludeIds: new Set(),
+  });
+  assert.equal(hiQs.length, 5);
+  for (const q of hiQs) {
+    assert.equal(q.options.length, 4);
+    assert.match(q.textHi || "", /[\u0900-\u097F]/);
+  }
+});
+
+test("English-only quiz persistence is never blocked by missing Hindi translation", async () => {
+  const canonId = `test-en-noblock-${crypto.randomUUID()}`;
+  const enOnlyQ: RichBilingualQuestion = {
+    id: canonId,
+    canonicalId: canonId,
+    subject: "Biology",
+    chapter: "The Living World",
+    topic: "Taxonomic Categories",
+    questionType: "single_correct",
+    text: "Which taxonomic category lies immediately above Genus in plant classification?",
+    textEn: "Which taxonomic category lies immediately above Genus in plant classification?",
+    options: ["Family", "Order", "Class", "Species"],
+    optionsEn: ["Family", "Order", "Class", "Species"],
+    correctIndex: 0,
+    explanation: "In taxonomic hierarchy, closely related genera are grouped into a Family.",
+    solutionEn: "Family is placed immediately above Genus and below Order.",
+    difficulty: "Easy",
+    difficultyTier: 1,
+  };
+
+  try {
+    const saved = await persistValidatedQuestionsToBank([enOnlyQ], "en");
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0]!.canonicalId, canonId);
+    const dbRows = await prisma.questionBank.findMany({
+      where: { canonicalQuestionId: canonId },
+    });
+    assert.equal(dbRows.length, 1);
+    assert.equal(dbRows[0]!.language, "en");
+  } finally {
+    await prisma.questionBank.deleteMany({ where: { canonicalQuestionId: canonId } });
+  }
+});
+
+test("NCERT Reader wires multi-provider fallback and explicit EMPTY_PAGE_CONTENT handling", () => {
+  const aiGenSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/lib/ncert/ai-generator.ts"),
+    "utf8"
+  );
+  assert.match(aiGenSrc, /generateWithFallbackProviders/);
+
+  const startRouteSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/ncert/chapter/[documentId]/page/[pageNumber]/start/route.ts"),
+    "utf8"
+  );
+  assert.match(startRouteSrc, /EMPTY_PAGE_CONTENT/);
+});

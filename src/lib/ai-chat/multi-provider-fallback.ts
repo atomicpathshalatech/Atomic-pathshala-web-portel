@@ -24,7 +24,7 @@ function cleanEnvKey(raw?: string): string | null {
 export async function generateWithFallbackProviders(
   opts: FallbackGenerationOptions
 ): Promise<string | null> {
-  const timeoutMs = opts.timeoutMs ?? 30_000;
+  const timeoutMs = Math.min(opts.timeoutMs ?? 12_000, 15_000);
   const maxTokens = opts.maxTokens ?? 8192;
   const temperature = opts.temperature ?? 0.2;
 
@@ -34,27 +34,32 @@ export async function generateWithFallbackProviders(
 
   // 1. Groq (fast, low-latency, OpenAI-compatible)
   if (groqKey) {
-    try {
-      const client = new OpenAI({
-        apiKey: groqKey,
-        baseURL: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
-        timeout: timeoutMs,
-      });
-      const model = process.env.GROQ_QUIZ_MODEL || "llama-3.3-70b-versatile";
-      const completion = await client.chat.completions.create({
-        model,
-        messages: [
-          { role: "system", content: opts.systemInstruction },
-          { role: "user", content: opts.promptText },
-        ],
-        temperature,
-        max_tokens: Math.min(maxTokens, 8192),
-        ...(opts.jsonMode ? { response_format: { type: "json_object" as const } } : {}),
-      });
-      const text = completion.choices[0]?.message?.content?.trim();
-      if (text) return text;
-    } catch (err) {
-      console.warn("[AI Fallback] Groq failed:", err instanceof Error ? err.message : err);
+    const groqModels = [
+      process.env.GROQ_QUIZ_MODEL || "openai/gpt-oss-120b",
+      "llama-3.1-8b-instant",
+    ];
+    for (const model of groqModels) {
+      try {
+        const client = new OpenAI({
+          apiKey: groqKey,
+          baseURL: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
+          timeout: timeoutMs,
+        });
+        const completion = await client.chat.completions.create({
+          model,
+          messages: [
+            { role: "system", content: opts.systemInstruction },
+            { role: "user", content: opts.promptText },
+          ],
+          temperature,
+          max_tokens: Math.min(maxTokens, 8192),
+          ...(opts.jsonMode ? { response_format: { type: "json_object" as const } } : {}),
+        });
+        const text = completion.choices[0]?.message?.content?.trim();
+        if (text) return text;
+      } catch (err) {
+        console.warn(`[AI Fallback] Groq (${model}) failed:`, err instanceof Error ? err.message : err);
+      }
     }
   }
 
