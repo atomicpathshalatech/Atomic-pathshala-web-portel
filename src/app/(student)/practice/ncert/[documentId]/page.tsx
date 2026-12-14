@@ -586,14 +586,17 @@ export default function NcertChapterReaderPage() {
             <button
               type="button"
               onClick={() => setLeftView("HIGHLIGHTS")}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                 leftView === "HIGHLIGHTS"
-                  ? "bg-white text-slate-900"
-                  : "text-slate-300 hover:bg-slate-800"
+                  ? "bg-amber-400 text-slate-950 shadow-sm"
+                  : "text-amber-200 hover:bg-slate-800"
               }`}
             >
               <span className="material-symbols-outlined text-sm">ink_highlighter</span>
               Smart Highlights
+              <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-bold uppercase tracking-wider">
+                PYQ
+              </span>
             </button>
           </div>
 

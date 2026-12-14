@@ -517,6 +517,14 @@ export default function NcertAdminClient() {
 
         <div className="flex items-center gap-3">
           <Link
+            href="/team/ncert/highlights"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition"
+          >
+            <span className="material-symbols-outlined text-lg">ink_highlighter</span>
+            Smart Highlights
+          </Link>
+
+          <Link
             href="/practice/ncert"
             target="_blank"
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"

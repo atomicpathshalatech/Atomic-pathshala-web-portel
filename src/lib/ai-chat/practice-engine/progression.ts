@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { formatFullQuestionStatement, type QuestionType } from "@/lib/ai-chat/quiz";
 import { normalizePracticeLanguage, type NormalizedLanguage } from "@/lib/ai-chat/language";
 import { computeSemanticFingerprint, getSeenQuestionIds } from "./deduplicator";
+import { hasDevanagari, normalizeBilingualOptions } from "./bilingual-normalizer";
 import { validateRichQuestion } from "./validator";
 import type {
   BilingualStatement,
@@ -328,8 +329,14 @@ export async function selectDbFirstQuestions(opts: {
     if (merged.length >= opts.need) break;
     const optsArr = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
     if (optsArr.length !== 4 || optsArr.some((o) => !o.trim())) continue;
-    // Ensure the legacy row actually contains Hindi/Devanagari or valid Hindi content
-    if (!/[\u0900-\u097F]/.test(r.text)) continue;
+    // Ensure the legacy row actually contains Hindi/Devanagari stem
+    if (!hasDevanagari(r.text)) continue;
+
+    // Normalize standard NEET structural English options into Hindi & reject untranslated English prose options
+    const normOpts = normalizeBilingualOptions(optsArr, optsArr);
+    if (!normOpts.allOptionsBilingualReady) continue;
+
+    const explIsHi = hasDevanagari(r.explanation);
 
     merged.push({
       id: r.id,
@@ -338,14 +345,14 @@ export async function selectDbFirstQuestions(opts: {
       chapter: r.chapter ?? undefined,
       topic: r.topic ?? undefined,
       text: r.text,
-      textEn: r.text,
+      textEn: "",
       textHi: r.text,
-      options: optsArr,
-      optionsEn: optsArr,
-      optionsHi: optsArr,
+      options: normOpts.optionsHi,
+      optionsEn: normOpts.optionsEn,
+      optionsHi: normOpts.optionsHi,
       correctIndex: r.correctIndex,
       explanation: r.explanation,
-      solutionEn: r.explanation,
+      solutionEn: explIsHi ? "" : r.explanation,
       solutionHi: r.explanation,
       difficulty: r.difficulty ?? undefined,
       difficultyTier: (r.difficultyTier as DifficultyTier) || 1,

@@ -1,4 +1,5 @@
 import { answerIndexFromText } from "@/lib/ai-chat/quiz";
+import { normalizeBilingualOptions } from "./bilingual-normalizer";
 import type {
   DifficultyProfile,
   DifficultyTier,
@@ -215,12 +216,27 @@ export function validateRichQuestion(
   }
 
   // Gate 3: Bilingual completeness
+  const baseOptsEn = Array.isArray(q.optionsEn) && q.optionsEn.length === 4 ? q.optionsEn : (q.options || []);
+  const normOpts =
+    baseOptsEn.length === 4
+      ? normalizeBilingualOptions(baseOptsEn, q.optionsHi)
+      : { optionsEn: baseOptsEn, optionsHi: q.optionsHi || [], allOptionsBilingualReady: false };
+
+  if (Array.isArray(q.optionsHi) && q.optionsHi.length === 4 && normOpts.allOptionsBilingualReady) {
+    q.optionsEn = normOpts.optionsEn;
+    q.optionsHi = normOpts.optionsHi;
+  }
+
   const hasHiStem = Boolean(stemHi || q.assertionHi?.trim() || q.statementsBilingual?.some((s) => s.hi?.trim()));
-  const hasHiOpts = Array.isArray(q.optionsHi) && q.optionsHi.length === 4 && q.optionsHi.every((o) => o?.trim());
+  const hasHiOpts =
+    Array.isArray(q.optionsHi) &&
+    q.optionsHi.length === 4 &&
+    q.optionsHi.every((o) => o?.trim()) &&
+    normOpts.allOptionsBilingualReady;
   const hasHiExpl = Boolean((q.solutionHi || q.explanationHi)?.trim());
   const bilingualComplete = hasHiStem && hasHiOpts && hasHiExpl;
   if (opts.requireBilingual && !bilingualComplete) {
-    reasons.push("Incomplete Hindi bilingual translation (stem, 4 options, or explanation missing)");
+    reasons.push("Incomplete Hindi bilingual translation (stem, 4 Hindi options, or explanation missing)");
   }
 
   // Gate 4: Multi-dimensional difficulty calibration

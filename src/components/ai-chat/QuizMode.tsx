@@ -2380,15 +2380,28 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                     className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${optionStyle}`}
                   >
                     <span className="flex-1 space-y-0.5">
-                      <span className="block">
-                        <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
-                        <MathText text={(currentQuestion as RichBilingualQuestion).optionsEn?.[index] || option} />
-                      </span>
-                      {(currentQuestion as RichBilingualQuestion).optionsHi?.[index] && isHindiMode(activeLanguage) && (
-                        <span className="block pl-6 text-xs text-slate-500 dark:text-slate-400">
-                          <MathText text={(currentQuestion as RichBilingualQuestion).optionsHi![index]!} />
-                        </span>
-                      )}
+                      {(() => {
+                        const rq = currentQuestion as RichBilingualQuestion;
+                        const optEn = rq.optionsEn?.[index] || option;
+                        const optHi = rq.optionsHi?.[index];
+                        const showSecondLine =
+                          Boolean(optHi) &&
+                          isHindiMode(activeLanguage) &&
+                          optHi!.trim() !== optEn.trim();
+                        return (
+                          <>
+                            <span className="block">
+                              <strong className="mr-2">{String.fromCharCode(65 + index)}.</strong>
+                              <MathText text={optEn} />
+                            </span>
+                            {showSecondLine && (
+                              <span className="block pl-6 text-xs text-slate-500 dark:text-slate-400">
+                                <MathText text={optHi!} />
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </span>
                     {badge}
                   </button>
@@ -2545,7 +2558,9 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                               <strong>{String.fromCharCode(65 + optIndex)}.</strong>{" "}
                               <MathText text={rq.optionsEn?.[optIndex] || option} />
                             </p>
-                            {rq.optionsHi?.[optIndex] && isHindiMode(activeLanguage) && (
+                            {rq.optionsHi?.[optIndex] &&
+                              isHindiMode(activeLanguage) &&
+                              rq.optionsHi[optIndex]!.trim() !== (rq.optionsEn?.[optIndex] || option).trim() && (
                               <p className="pl-4 text-[11px] opacity-80">
                                 <MathText text={rq.optionsHi[optIndex]!} />
                               </p>

@@ -37,6 +37,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
       { href: "/team/whiteboard", label: "Whiteboard", icon: "draw", permission: PERMISSIONS.WHITEBOARD_ACCESS, description: "Interactive teaching whiteboard session" },
       { href: "/team/dpp", label: "DPP", icon: "task_alt", permission: PERMISSIONS.DPP_READ, description: "Daily practice problem sheets" },
       { href: "/team/ncert", label: "NCERT Practice Hub", icon: "menu_book", permission: PERMISSIONS.CHAPTER_READ, description: "NCERT line-by-line questions and analysis" },
+      { href: "/team/ncert/highlights", label: "NCERT Smart Highlights", icon: "ink_highlighter", permission: PERMISSIONS.NCERT_HIGHLIGHT_REVIEW, description: "Generate and approve AI PYQ & 2027 prediction highlights for NCERT pages" },
       { href: "/team/board-exam", label: "Board Exam Hub", icon: "school", permission: PERMISSIONS.CHAPTER_READ, description: "CBSE & State Board exam repository" },
       { href: "/team/download-center", label: "Download Center", icon: "download_for_offline", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, description: "Downloadable documents, keys, and sheets" },
       { href: "/team/doubts", label: "Doubt Desk", icon: "live_help", permission: PERMISSIONS.DOUBT_READ, description: "Student doubt tickets and handwritten solutions" },
