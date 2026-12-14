@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
     const VALID_LEVELS: QuizLevel[] = ["Easy", "Medium", "Hard", "Mixed"];
     const level: QuizLevel = VALID_LEVELS.includes(body.level as QuizLevel)
       ? (body.level as QuizLevel)
-      : "Medium";
+      : "Mixed";
     // The question format picked on the quiz screen (it used to be ignored).
     const format =
       body.format && body.format in QUESTION_TYPE_LABELS ? (body.format as QuestionType) : undefined;
@@ -264,7 +264,15 @@ export async function POST(request: NextRequest) {
 
     for (const entry of entries) {
       const prog = await getStudentProgression(user?.id, entry.subject, topic);
-      activeTier = prog.currentTier;
+      const effectiveTier: 1 | 2 | 3 | 4 =
+        level === "Easy"
+          ? 1
+          : level === "Medium"
+            ? 2
+            : level === "Hard"
+              ? (Math.max(3, prog.currentTier) as 1 | 2 | 3 | 4)
+              : prog.currentTier;
+      activeTier = effectiveTier;
       const excludeIds = new Set<string>(prog.seenQuestionIds);
 
       // Step A: Select validated, unseen questions from QuestionBank first
@@ -272,7 +280,7 @@ export async function POST(request: NextRequest) {
         subject: entry.subject,
         topic,
         language,
-        targetTier: prog.currentTier,
+        targetTier: effectiveTier,
         need: entry.questionCount,
         excludeIds,
         format,
@@ -302,7 +310,7 @@ export async function POST(request: NextRequest) {
                 count: subEntry.questionCount,
                 topic,
                 level,
-                targetTier: prog.currentTier,
+                targetTier: effectiveTier,
                 format,
                 context: topicContext,
                 seenConcepts: prog.seenConcepts,
@@ -325,7 +333,7 @@ export async function POST(request: NextRequest) {
         const accepted: RichBilingualQuestion[] = [];
 
         for (const candidate of rawGenerated) {
-          const outcome = validateRichQuestion(candidate, { requireBilingual: false });
+          const outcome = validateRichQuestion(candidate, { requireBilingual: language === "hi" });
           if (!outcome.bilingualComplete) rejectedBilingual++;
           if (!outcome.valid) {
             if (outcome.incomplete) rejectedIncomplete++;

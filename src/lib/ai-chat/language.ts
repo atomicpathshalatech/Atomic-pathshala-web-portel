@@ -1,6 +1,6 @@
 export type NormalizedLanguage = "en" | "hi";
 
-export const DEFAULT_PRACTICE_LANGUAGE: NormalizedLanguage = "en";
+export const DEFAULT_PRACTICE_LANGUAGE: NormalizedLanguage = "hi";
 export const PRACTICE_LANGUAGE_STORAGE_KEY = "atomic_practice_language";
 
 /**

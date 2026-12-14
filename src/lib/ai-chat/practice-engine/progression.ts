@@ -76,16 +76,30 @@ export function computeNextTier(opts: {
   totalAnswered: number;
   totalCorrect: number;
 }): DifficultyTier {
-  if (opts.attemptsCount <= 0) return 1;
-  if (opts.attemptsCount === 1) return 2;
-  const accuracy =
-    opts.totalAnswered > 0 ? (opts.totalCorrect / opts.totalAnswered) * 100 : 60;
-  if (opts.attemptsCount === 2) {
-    return accuracy >= 50 ? 3 : 2;
+  const baseTier = Math.max(1, Math.min(4, opts.currentTier || 1)) as DifficultyTier;
+  // Never increase difficulty just because a student opened another quiz without answering enough questions
+  if (opts.attemptsCount <= 0 || opts.totalAnswered < 3) {
+    return baseTier;
   }
-  if (accuracy >= 75) return 4;
-  if (accuracy >= 50) return Math.min(4, Math.max(2, opts.currentTier)) as DifficultyTier;
-  return Math.max(1, opts.currentTier - 1) as DifficultyTier;
+
+  const accuracy = (opts.totalCorrect / opts.totalAnswered) * 100;
+  // Do not increase difficulty when consistently answering incorrectly; step down instead
+  if (accuracy < 45) {
+    return Math.max(1, baseTier - 1) as DifficultyTier;
+  }
+  // Allow moving from foundational Tier 1 -> Tier 2 once student shows >= 60% on >= 5 questions
+  if (baseTier === 1 && accuracy >= 60 && opts.totalAnswered >= 5) {
+    return 2;
+  }
+  // Hold current tier in moderate accuracy band
+  if (accuracy < 70) {
+    return baseTier;
+  }
+  // Mastery-justified progression
+  if (accuracy >= 85 && opts.attemptsCount >= 2 && opts.totalAnswered >= 8) {
+    return Math.min(4, baseTier + 1) as DifficultyTier;
+  }
+  return Math.min(3, baseTier + 1) as DifficultyTier;
 }
 
 export async function getStudentProgression(
