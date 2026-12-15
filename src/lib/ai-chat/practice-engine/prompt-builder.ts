@@ -1,7 +1,7 @@
 import { QUESTION_TYPE_LABELS, type QuestionType, type QuizLevel } from "@/lib/ai-chat/quiz";
 import type { DifficultyTier, TopicContext } from "./types";
 
-export const PROMPT_VERSION = "v2.1-bilingual-db-grounded";
+export const PROMPT_VERSION = "v3.0-strict-bilingual-contract";
 
 function tierGuidance(tier: DifficultyTier, level: QuizLevel): string {
   switch (tier) {
@@ -82,9 +82,13 @@ ${seenBlock}
 
 ## STRICT QUALITY & BILINGUAL RULES
 1. COMPLETENESS: If questionType is statement_based / two_statement / multi_statement_combination, you MUST populate "statementsBilingual" (and "statements"). Never output "Consider the following statements" with empty statements.
-2. BILINGUAL EQUIVALENCE: Every question MUST include BOTH English and accurate Hindi (Devanagari script with standard Hindi scientific terminology; preserve chemical formulas, math notation, units, and scientific names):
-   - "textEn" and "textHi"
-   - "optionsEn" (4 items) and "optionsHi" (4 items in the exact same order)
+2. BILINGUAL EQUIVALENCE (MANDATORY ACROSS EVERY FORMAT): Every question MUST include BOTH accurate scientific English AND natural educational Hindi (Devanagari script with standard Hindi terminology; preserve chemical formulas, math notation, units, significant figures, and scientific names; NEVER transliterate English into Devanagari):
+   - "textEn" AND "textHi" (both non-empty; English must NEVER be omitted even if source context is Hindi)
+   - "optionsEn" (4 items) AND "optionsHi" (4 items in the exact same order, semantically identical)
+   - For statement_based / two_statement / multi_statement_combination: "statementsBilingual" with BOTH "en" and "hi" for every statement
+   - For assertion_reason: "assertionEn", "assertionHi", "reasonEn", "reasonHi" (all 4 non-empty)
+   - For match_2_column / match_conceptual: "columnIBilingual" and "columnIIBilingual" with BOTH "en" and "hi" for every item
+   - For case_based: "passageEn" and "passageHi" (both non-empty)
    - "explainQuestionEn" / "explainQuestionHi", "conceptEn" / "conceptHi", "solutionEn" / "solutionHi"
 3. DISTRACTOR ANALYSIS: Populate "distractorAnalysis" explaining why each incorrect option is wrong.
 4. NO FABRICATED CITATIONS: Only cite an NCERT page number in "ncertReference" if it appears in the NCERT context above; otherwise write "NCERT ${opts.subject}${opts.topic ? ` · ${opts.topic}` : ""}".
@@ -137,11 +141,15 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       "columnI": [],
       "columnII": [],
       "columnIII": [],
+      "columnIBilingual": [],
+      "columnIIBilingual": [],
       "sequenceItems": [],
       "tableHeaders": [],
       "tableRows": [],
       "flowchartSteps": [],
       "passage": "",
+      "passageEn": "",
+      "passageHi": "",
       "imageRequired": false,
       "imageDescription": ""
     }

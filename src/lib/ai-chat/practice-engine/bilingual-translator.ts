@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { studioProviderRouter } from "@/lib/ai-studio";
+import { generateWithFallbackProviders } from "@/lib/ai-chat/multi-provider-fallback";
 import { hasDevanagari } from "./bilingual-normalizer";
+import { validateRichQuestion } from "./validator";
 import type { RichBilingualQuestion } from "./types";
 import crypto from "crypto";
 
@@ -25,37 +27,61 @@ export async function enrichMissingEnglishStatements(
     subject: q.subject,
     textHi: q.textHi,
     optionsHi: q.optionsHi || q.options,
+    solutionHi: q.solutionHi || q.explanationHi || "",
+    assertionHi: q.assertionHi || "",
+    reasonHi: q.reasonHi || "",
   }));
 
   try {
     const prompt = `Translate these NEET/JEE questions from Hindi to accurate scientific English.
 Preserve chemical formulas, symbols, units, and scientific names.
-Return ONLY valid JSON: {"translations":[{"id":"...","textEn":"...","optionsEn":["...","...","...","..."]}]}.
+Return ONLY valid JSON: {"translations":[{"id":"...","textEn":"...","optionsEn":["...","...","...","..."],"solutionEn":"...","assertionEn":"...","reasonEn":"..."}]}.
 Input:
 ${JSON.stringify(payload)}`;
 
-    const completion = await Promise.race([
-      studioProviderRouter.generateText({
-        systemPrompt: "You are a precise NEET/JEE bilingual science translator. Output strict JSON only.",
-        prompt,
-        taskType: "TOPIC_ANALYSIS",
-        responseFormat: "json",
+    const systemPrompt = "You are a precise NEET/JEE bilingual science translator. Output strict JSON only.";
+    let raw = "";
+    try {
+      const completion = await Promise.race([
+        studioProviderRouter.generateText({
+          systemPrompt,
+          prompt,
+          taskType: "TOPIC_ANALYSIS",
+          responseFormat: "json",
+          temperature: 0.1,
+          maxTokens: 2048,
+          feature: "PRACTICE_EN_TRANSLATION",
+          userId: "system",
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Translation timeout")), opts.timeoutMs ?? 8000)
+        ),
+      ]);
+      raw = (completion.text || "").trim();
+    } catch {
+      const fbText = await generateWithFallbackProviders({
+        systemInstruction: systemPrompt,
+        promptText: prompt,
         temperature: 0.1,
         maxTokens: 2048,
-        feature: "PRACTICE_EN_TRANSLATION",
-        userId: "system",
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Translation timeout")), opts.timeoutMs ?? 8000)
-      ),
-    ]);
+        jsonMode: true,
+        timeoutMs: opts.timeoutMs ?? 8000,
+      });
+      raw = (fbText || "").trim();
+    }
 
-    const raw = (completion.text || "").trim();
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
     if (start === -1 || end <= start) return;
     const parsed = JSON.parse(raw.slice(start, end + 1)) as {
-      translations?: Array<{ id: string; textEn?: string; optionsEn?: string[] }>;
+      translations?: Array<{
+        id: string;
+        textEn?: string;
+        optionsEn?: string[];
+        solutionEn?: string;
+        assertionEn?: string;
+        reasonEn?: string;
+      }>;
     };
     const byId = new Map((parsed.translations || []).map((t) => [t.id, t]));
 
@@ -69,6 +95,19 @@ ${JSON.stringify(payload)}`;
       if (Array.isArray(tr?.optionsEn) && tr.optionsEn.length === 4 && tr.optionsEn.every((o) => o?.trim())) {
         q.optionsEn = tr.optionsEn.map((o) => o.trim());
       }
+      if (tr?.solutionEn?.trim() && !hasDevanagari(tr.solutionEn)) {
+        q.solutionEn = tr.solutionEn.trim();
+        q.explanation = tr.solutionEn.trim();
+      }
+      if (tr?.assertionEn?.trim() && !hasDevanagari(tr.assertionEn)) {
+        q.assertionEn = tr.assertionEn.trim();
+      }
+      if (tr?.reasonEn?.trim() && !hasDevanagari(tr.reasonEn)) {
+        q.reasonEn = tr.reasonEn.trim();
+      }
+
+      const validated = validateRichQuestion(q, { requireBilingual: true });
+      if (!validated.valid) continue;
 
       // Persist independent canonical `en` + `hi` pair without overwriting Hindi
       const canonId = `canon_tr_${q.id}`;

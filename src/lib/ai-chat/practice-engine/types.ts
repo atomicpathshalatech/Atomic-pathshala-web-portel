@@ -13,6 +13,12 @@ export interface BilingualStatement {
   hi: string;
 }
 
+export interface BilingualMatchItem {
+  label?: string;
+  en: string;
+  hi: string;
+}
+
 export interface DifficultyProfile {
   tier: DifficultyTier;
   conceptualDepth: number; // 1-5
@@ -40,6 +46,10 @@ export interface RichBilingualQuestion extends QuizQuestion {
   assertionHi?: string;
   reasonEn?: string;
   reasonHi?: string;
+  passageEn?: string;
+  passageHi?: string;
+  columnIBilingual?: BilingualMatchItem[];
+  columnIIBilingual?: BilingualMatchItem[];
   explainQuestionEn?: string;
   explainQuestionHi?: string;
   conceptEn?: string;

@@ -29,6 +29,7 @@ import {
 } from "@/lib/ai-chat/atomicGuruPipeline";
 import { retrieveTopicContext } from "@/lib/ai-chat/practice-engine/context-retriever";
 import { validateRichQuestion } from "@/lib/ai-chat/practice-engine/validator";
+import { repairBilingualQuestion } from "@/lib/ai-chat/practice-engine/bilingual-repair";
 import { isSemanticDuplicate, recordStudentExposure } from "@/lib/ai-chat/practice-engine/deduplicator";
 import {
   getStudentProgression,
@@ -332,8 +333,16 @@ export async function POST(request: NextRequest) {
         const rejectionReasons: string[] = [];
         const accepted: RichBilingualQuestion[] = [];
 
+        let repairBudgetRemaining = 3;
         for (const candidate of rawGenerated) {
-          const outcome = validateRichQuestion(candidate, { requireBilingual: language === "hi" });
+          let outcome = validateRichQuestion(candidate, { requireBilingual: language === "hi" });
+          if (language === "hi" && !outcome.bilingualComplete && repairBudgetRemaining > 0) {
+            repairBudgetRemaining -= 1;
+            const rep = await repairBilingualQuestion(outcome.question);
+            if (rep.repaired) {
+              outcome = validateRichQuestion(rep.question, { requireBilingual: true });
+            }
+          }
           if (!outcome.bilingualComplete) rejectedBilingual++;
           if (!outcome.valid) {
             if (outcome.incomplete) rejectedIncomplete++;
@@ -389,12 +398,28 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const isCompleteBilingual = (q: typeof dbSelected[number]) =>
+        Boolean(
+          q.textEn?.trim() &&
+            q.textHi?.trim() &&
+            Array.isArray(q.optionsEn) &&
+            q.optionsEn.length === 4 &&
+            q.optionsHi &&
+            q.optionsHi.length === 4
+        );
+
       const combined = [...dbSelected, ...validatedFromAi]
         .filter((q) => {
           if (language === "hi") {
             return Boolean(q.textHi?.trim() && Array.isArray(q.optionsHi) && q.optionsHi.length === 4);
           }
           return true;
+        })
+        .sort((a, b) => {
+          if (language === "hi") {
+            return Number(isCompleteBilingual(b)) - Number(isCompleteBilingual(a));
+          }
+          return 0;
         })
         .slice(0, entry.questionCount);
       if (combined.length < entry.questionCount) {

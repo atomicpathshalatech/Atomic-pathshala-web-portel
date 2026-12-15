@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { readGeminiKeys } from "@/lib/ai/gemini-models";
+import { bilingualMetrics } from "@/lib/ai-chat/practice-engine/bilingual-metrics";
 import {
   classifyProviderFailure,
   maskApiKey,
@@ -70,7 +71,11 @@ export async function GET() {
       };
     });
 
-    return apiSuccess({ providers, timestamp: new Date().toISOString() });
+    return apiSuccess({
+      providers,
+      bilingualObservability: bilingualMetrics.getSummary(),
+      timestamp: new Date().toISOString(),
+    });
   } catch (error) {
     return handleApiError(error);
   }

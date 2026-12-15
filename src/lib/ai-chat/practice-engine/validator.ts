@@ -1,5 +1,5 @@
 import { answerIndexFromText } from "@/lib/ai-chat/quiz";
-import { normalizeBilingualOptions } from "./bilingual-normalizer";
+import { hasDevanagari, normalizeBilingualOptions } from "./bilingual-normalizer";
 import type {
   DifficultyProfile,
   DifficultyTier,
@@ -82,6 +82,77 @@ export function calibrateDifficulty(q: RichBilingualQuestion): DifficultyProfile
     factualPrecision,
     expectedTimeSec,
   };
+}
+
+/**
+ * Inspects exact missing bilingual fields on a question so targeted repair
+ * only translates/repairs what is missing without regenerating the whole item.
+ */
+export function inspectMissingBilingualFields(q: RichBilingualQuestion): string[] {
+  const missing: string[] = [];
+  const qt = q.questionType || "single_correct";
+  const stemEn = (q.textEn || (!hasDevanagari(q.text) ? q.text : "") || "").trim();
+  const stemHi = (q.textHi || (hasDevanagari(q.text) ? q.text : "") || "").trim();
+
+  if (qt === "assertion_reason") {
+    if (!(q.assertionEn || q.assertionText)?.trim() || hasDevanagari(q.assertionEn || q.assertionText)) {
+      missing.push("assertionEn");
+    }
+    if (!q.assertionHi?.trim()) missing.push("assertionHi");
+    if (!(q.reasonEn || q.reasonText)?.trim() || hasDevanagari(q.reasonEn || q.reasonText)) {
+      missing.push("reasonEn");
+    }
+    if (!q.reasonHi?.trim()) missing.push("reasonHi");
+  } else {
+    if (!stemEn || hasDevanagari(stemEn)) missing.push("textEn");
+    if (!stemHi) missing.push("textHi");
+  }
+
+  if (qt === "statement_based" || qt === "two_statement" || qt === "multi_statement_combination") {
+    const stmts = q.statementsBilingual || [];
+    if (stmts.length === 0 || stmts.some((s) => !s.en?.trim() || hasDevanagari(s.en))) {
+      missing.push("statementsEn");
+    }
+    if (stmts.length === 0 || stmts.some((s) => !s.hi?.trim())) {
+      missing.push("statementsHi");
+    }
+  }
+
+  if (qt === "match_2_column" || qt === "match_conceptual") {
+    const c1 = q.columnIBilingual || [];
+    const c2 = q.columnIIBilingual || [];
+    if (
+      c1.length === 0 ||
+      c2.length === 0 ||
+      c1.some((c) => !c.en?.trim() || !c.hi?.trim()) ||
+      c2.some((c) => !c.en?.trim() || !c.hi?.trim())
+    ) {
+      missing.push("matchColumnsBilingual");
+    }
+  }
+
+  const baseOptsEn = Array.isArray(q.optionsEn) && q.optionsEn.length === 4 ? q.optionsEn : (q.options || []);
+  const normOpts =
+    baseOptsEn.length === 4
+      ? normalizeBilingualOptions(baseOptsEn, q.optionsHi)
+      : { optionsEn: baseOptsEn, optionsHi: q.optionsHi || [], allOptionsBilingualReady: false };
+  if (
+    !Array.isArray(normOpts.optionsEn) ||
+    normOpts.optionsEn.length !== 4 ||
+    normOpts.optionsEn.some((o) => !o?.trim() || hasDevanagari(o))
+  ) {
+    missing.push("optionsEn");
+  }
+  if (!normOpts.allOptionsBilingualReady) {
+    missing.push("optionsHi");
+  }
+
+  const explEn = (q.solutionEn || q.solution || (!hasDevanagari(q.explanation) ? q.explanation : "") || "").trim();
+  const explHi = (q.solutionHi || q.explanationHi || (hasDevanagari(q.explanation) ? q.explanation : "") || "").trim();
+  if (!explEn || hasDevanagari(explEn)) missing.push("solutionEn");
+  if (!explHi) missing.push("solutionHi");
+
+  return missing;
 }
 
 /**
@@ -227,16 +298,10 @@ export function validateRichQuestion(
     q.optionsHi = normOpts.optionsHi;
   }
 
-  const hasHiStem = Boolean(stemHi || q.assertionHi?.trim() || q.statementsBilingual?.some((s) => s.hi?.trim()));
-  const hasHiOpts =
-    Array.isArray(q.optionsHi) &&
-    q.optionsHi.length === 4 &&
-    q.optionsHi.every((o) => o?.trim()) &&
-    normOpts.allOptionsBilingualReady;
-  const hasHiExpl = Boolean((q.solutionHi || q.explanationHi)?.trim());
-  const bilingualComplete = hasHiStem && hasHiOpts && hasHiExpl;
+  const missingFields = inspectMissingBilingualFields(q);
+  const bilingualComplete = missingFields.length === 0;
   if (opts.requireBilingual && !bilingualComplete) {
-    reasons.push("Incomplete Hindi bilingual translation (stem, 4 Hindi options, or explanation missing)");
+    reasons.push(`Incomplete bilingual fields: ${missingFields.join(", ")}`);
   }
 
   // Gate 4: Multi-dimensional difficulty calibration

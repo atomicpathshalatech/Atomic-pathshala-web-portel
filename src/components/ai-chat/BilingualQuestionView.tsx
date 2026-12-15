@@ -35,12 +35,23 @@ export function BilingualQuestionView({
 
   const bilingualStatements = question.statementsBilingual ?? [];
   const fallbackStatements = bilingualStatements.length === 0 ? question.statements ?? [] : [];
+  const passageEn = question.passageEn || question.passage || "";
+  const passageHi = showHindi ? question.passageHi || "" : "";
+  const colI = question.columnIBilingual ?? [];
+  const colII = question.columnIIBilingual ?? [];
 
   return (
     <div className="space-y-3">
-      {question.passage?.trim() && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-          <MathText text={question.passage} />
+      {passageEn.trim() && (
+        <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+          <div>
+            <MathText text={passageEn} />
+          </div>
+          {showHindi && passageHi.trim() && passageHi.trim() !== passageEn.trim() && (
+            <div className="border-t border-slate-200/70 pt-1.5 text-[11px] text-slate-600 dark:border-slate-700/70 dark:text-slate-300">
+              <MathText text={passageHi} />
+            </div>
+          )}
         </div>
       )}
 
@@ -128,6 +139,51 @@ export function BilingualQuestionView({
               <MathText text={st} />
             </div>
           ))}
+        </div>
+      )}
+
+      {(colI.length > 0 || colII.length > 0) && (
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
+          {colI.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Column I{showHindi ? " / स्तंभ I" : ""}
+              </div>
+              {colI.map((item, idx) => (
+                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
+                  <div className="font-medium text-slate-900 dark:text-white">
+                    {item.label ? `${item.label}. ` : `${String.fromCharCode(65 + idx)}. `}
+                    <MathText text={item.en} />
+                  </div>
+                  {showHindi && item.hi?.trim() && (
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                      <MathText text={item.hi} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {colII.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Column II{showHindi ? " / स्तंभ II" : ""}
+              </div>
+              {colII.map((item, idx) => (
+                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
+                  <div className="font-medium text-slate-900 dark:text-white">
+                    {item.label ? `${item.label}. ` : `${["P", "Q", "R", "S"][idx] || idx + 1}. `}
+                    <MathText text={item.en} />
+                  </div>
+                  {showHindi && item.hi?.trim() && (
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                      <MathText text={item.hi} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
