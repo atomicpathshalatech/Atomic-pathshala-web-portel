@@ -39,6 +39,7 @@ import {
 } from "@/lib/ai-chat/practice-engine/progression";
 import { buildAdvancedPracticePrompt, PROMPT_VERSION } from "@/lib/ai-chat/practice-engine/prompt-builder";
 import { normalizePracticeLanguage, DEFAULT_PRACTICE_LANGUAGE } from "@/lib/ai-chat/language";
+import { hasDevanagari } from "@/lib/ai-chat/practice-engine/bilingual-normalizer";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 import { prisma } from "@/lib/db";
 
@@ -291,7 +292,21 @@ export async function POST(request: NextRequest) {
         if (q.canonicalId) excludeIds.add(q.canonicalId);
       }
 
-      const needFromAi = Math.max(0, entry.questionCount - dbSelected.length);
+      const isCompleteBilingual = (q: RichBilingualQuestion) =>
+        Boolean(
+          q.textEn?.trim() &&
+            !hasDevanagari(q.textEn) &&
+            q.textHi?.trim() &&
+            Array.isArray(q.optionsEn) &&
+            q.optionsEn.length === 4 &&
+            q.optionsEn.every((o) => o?.trim() && !hasDevanagari(o)) &&
+            Array.isArray(q.optionsHi) &&
+            q.optionsHi.length === 4
+        );
+
+      const bilingualReadyCount =
+        language === "hi" ? dbSelected.filter(isCompleteBilingual).length : dbSelected.length;
+      const needFromAi = Math.max(0, entry.questionCount - bilingualReadyCount);
       let validatedFromAi: RichBilingualQuestion[] = [];
 
       // Step B: Generate remaining unseen questions via DB-grounded AI prompt
@@ -398,28 +413,12 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const isCompleteBilingual = (q: typeof dbSelected[number]) =>
-        Boolean(
-          q.textEn?.trim() &&
-            q.textHi?.trim() &&
-            Array.isArray(q.optionsEn) &&
-            q.optionsEn.length === 4 &&
-            q.optionsHi &&
-            q.optionsHi.length === 4
-        );
-
       const combined = [...dbSelected, ...validatedFromAi]
         .filter((q) => {
           if (language === "hi") {
-            return Boolean(q.textHi?.trim() && Array.isArray(q.optionsHi) && q.optionsHi.length === 4);
+            return isCompleteBilingual(q);
           }
           return true;
-        })
-        .sort((a, b) => {
-          if (language === "hi") {
-            return Number(isCompleteBilingual(b)) - Number(isCompleteBilingual(a));
-          }
-          return 0;
         })
         .slice(0, entry.questionCount);
       if (combined.length < entry.questionCount) {
