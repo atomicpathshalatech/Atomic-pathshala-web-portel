@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { PublicHomeData } from "@/lib/public-home";
 import { FAQAccordion, type FaqItem } from "@/components/landing/FAQAccordion";
+import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 import { ButtonLink, CONTAINER, Icon, Section, SectionHeader, fmtCount, hd, type Head } from "./ui";
 
 export type IconText = { icon?: string; title?: string; text: string };
@@ -162,6 +163,35 @@ export function PublicFooter({ socials }: { socials: PublicHomeData["socials"] }
             <span className="text-lg font-bold text-white">Atomic Pathshala</span>
           </Link>
           <p className="mt-3 max-w-xs text-sm">Learn better, practise more and score higher — NEET, JEE and Boards in Hindi and English.</p>
+          <div className="mt-4 space-y-1 text-xs text-white/80">
+            <p>
+              General:{" "}
+              <a href={CONTACT_LINKS.general} className="underline hover:text-white">
+                {PUBLIC_CONTACT_EMAILS.general}
+              </a>
+            </p>
+            <p>
+              Support:{" "}
+              <a href={CONTACT_LINKS.support} className="underline hover:text-white">
+                {PUBLIC_CONTACT_EMAILS.support}
+              </a>
+            </p>
+            <p>
+              Phone:{" "}
+              <a href={CONTACT_LINKS.phone} className="underline hover:text-white">
+                {CONTACT_PHONE}
+              </a>
+              {" · "}
+              <a
+                href={CONTACT_LINKS.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-white"
+              >
+                WhatsApp
+              </a>
+            </p>
+          </div>
           {socials.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
               {socials.map((s) => (
