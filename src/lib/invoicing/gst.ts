@@ -1,3 +1,5 @@
+import { PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
+
 /**
  * GST Calculation & Tax Compliance Utility for Atomic Pathshala
  * SAC Code: 999293 (Commercial training and coaching services)
@@ -12,7 +14,7 @@ export const COMPANY_GST_DETAILS = {
   sacCode: "999293",
   sacDescription: "Higher Education & Competitive Coaching Services",
   address: "Plot 42, Knowledge Park III, Institutional Area, Greater Noida, UP - 201308, India",
-  supportEmail: "billing@atomicpathshala.com",
+  supportEmail: PUBLIC_CONTACT_EMAILS.support,
   stateCode: "07",
   stateName: "Delhi NCR",
 };

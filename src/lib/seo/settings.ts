@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export interface SeoSettings {
   siteName: string;
@@ -41,8 +42,8 @@ export const DEFAULT_SEO_SETTINGS: SeoSettings = {
   orgLogoUrl: "https://ap.atomicpathshala.in/brand/logo.png",
   orgDescription:
     "Atomic Pathshala is an premier educational platform providing live classes, comprehensive test series, chapter-wise previous year questions (PYQ), and AI mentorship for NEET, JEE, and Board exams.",
-  contactEmail: "support@atomicpathshala.in",
-  contactPhone: "+91 8958900405",
+  contactEmail: PUBLIC_CONTACT_EMAILS.support,
+  contactPhone: CONTACT_PHONE,
   addressCountry: "IN",
   addressLocality: "India",
   socialLinks: [

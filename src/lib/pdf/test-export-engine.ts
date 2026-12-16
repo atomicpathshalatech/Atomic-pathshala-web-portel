@@ -5,6 +5,7 @@ import { renderFormulaContent, sanitizeSolutionText } from "@/lib/test-portal/fo
 import { exportCamDrawToSvgString, parseCamDrawDocument } from "@/lib/camdraw/renderer";
 import { DPP_COVER_CSS } from "@/lib/dpp/cover-html";
 import { renderChapterTestCoverHtml } from "@/lib/pdf/chapter-test-cover";
+import { CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export interface TestExportOptions {
   withSolution: boolean;
@@ -1104,9 +1105,9 @@ export function generateTestPaperHtml(
           <div class="corp-contacts">
             <span>Website: <a href="${SITE_URL}" class="site-link"><strong>${SITE_HOST}</strong></a></span>
             <span>·</span>
-            <span>Support: <strong>atomic.pathshala.info@gmail.com</strong></span>
+            <span>Support: <strong>${PUBLIC_CONTACT_EMAILS.support}</strong></span>
             <span>·</span>
-            <span>Mobile : <strong>+917668543654</strong></span>
+            <span>Mobile : <strong>${CONTACT_PHONE}</strong></span>
           </div>
         </div>
       </div>

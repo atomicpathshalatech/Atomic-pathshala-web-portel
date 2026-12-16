@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           reply: `## Atomic Pathshala Refund Policy
 - Fees once enrolled are strictly non-refundable unless officially announced for specific promotional batches.
-- For any billing clarification or transaction query, please connect with our admissions desk at support@atomicpathshala.com.`,
+- For any billing clarification or transaction query, please connect with our support desk at support@atomicpathshala.in (or info@atomicpathshala.in for general enquiries).`,
         });
       }
     }

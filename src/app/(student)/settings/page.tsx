@@ -4,6 +4,7 @@ import { requireStudentSession } from "@/lib/auth/session";
 import { LogoutButton } from "@/components/student/LogoutButton";
 import { DeviceSessionsPanel } from "@/components/student/DeviceSessionsPanel";
 import { ProfilePhotoUploader } from "@/components/student/ProfilePhotoUploader";
+import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -52,10 +53,35 @@ export default async function SettingsPage() {
 
       <div className="glass-card rounded-xl p-4 flex items-start gap-3 border-l-4 border-l-secondary">
         <span className="material-symbols-outlined text-secondary shrink-0">info</span>
-        <p className="text-body-sm text-on-surface-variant">
-          To update your name, email or other account details, please contact your batch coordinator —
-          self-service editing isn&apos;t available for those yet. Your profile photo above can be changed anytime.
-        </p>
+        <div className="text-body-sm text-on-surface-variant space-y-1.5">
+          <p>
+            To update your name, email or other account details, please contact your batch coordinator —
+            self-service editing isn&apos;t available for those yet. Your profile photo above can be changed anytime.
+          </p>
+          <p>
+            Need technical or account support? Email{" "}
+            <a href={CONTACT_LINKS.support} className="text-primary font-semibold underline">
+              {PUBLIC_CONTACT_EMAILS.support}
+            </a>{" "}
+            · Call{" "}
+            <a href={CONTACT_LINKS.phone} className="text-primary font-semibold underline">
+              {CONTACT_PHONE}
+            </a>{" "}
+            ·{" "}
+            <a
+              href={CONTACT_LINKS.whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary font-semibold underline"
+            >
+              WhatsApp
+            </a>{" "}
+            · General enquiries:{" "}
+            <a href={CONTACT_LINKS.general} className="text-primary font-semibold underline">
+              {PUBLIC_CONTACT_EMAILS.general}
+            </a>
+          </p>
+        </div>
       </div>
 
       <DeviceSessionsPanel />

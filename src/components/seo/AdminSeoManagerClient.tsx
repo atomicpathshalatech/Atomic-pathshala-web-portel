@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { CONTACT_PHONE } from "@/lib/contact";
 
 interface SeoSettings {
   siteName: string;
@@ -1092,7 +1093,7 @@ export function AdminSeoManagerClient({
               </div>
               <div className="py-3 flex items-center justify-between">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">Contact Number</span>
-                <span className="font-bold text-slate-900 dark:text-white">+91 8958900405</span>
+                <span className="font-bold text-slate-900 dark:text-white">{CONTACT_PHONE}</span>
               </div>
             </div>
           </div>

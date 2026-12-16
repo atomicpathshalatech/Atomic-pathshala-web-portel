@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NewsletterForm } from "./NewsletterForm";
 import { getFooterData, type FooterColumnItem } from "@/lib/homepage";
+import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 // Used until an admin fills in Team → Website → Footer.
 const DEFAULT_COLUMNS: FooterColumnItem[] = [
@@ -56,6 +57,35 @@ export async function Footer() {
             <span>Atomic Pathshala</span>
           </div>
           <p className="text-label-sm font-label-sm opacity-70">{description}</p>
+          <div className="space-y-1 text-label-sm font-label-sm opacity-80">
+            <p>
+              General:{" "}
+              <a href={CONTACT_LINKS.general} className="hover:text-surface-container-lowest underline">
+                {PUBLIC_CONTACT_EMAILS.general}
+              </a>
+            </p>
+            <p>
+              Support:{" "}
+              <a href={CONTACT_LINKS.support} className="hover:text-surface-container-lowest underline">
+                {PUBLIC_CONTACT_EMAILS.support}
+              </a>
+            </p>
+            <p>
+              Phone:{" "}
+              <a href={CONTACT_LINKS.phone} className="hover:text-surface-container-lowest underline">
+                {CONTACT_PHONE}
+              </a>
+              {" · "}
+              <a
+                href={CONTACT_LINKS.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-surface-container-lowest underline"
+              >
+                WhatsApp
+              </a>
+            </p>
+          </div>
           {(social.length ? social : null) ? (
             <div className="flex gap-4">
               {social.map((s) => (
@@ -83,14 +113,27 @@ export async function Footer() {
             </div>
           ) : (
             <div className="flex gap-4">
-              {["share", "mail", "call"].map((icon) => (
-                <span
-                  key={icon}
-                  className="w-10 h-10 rounded-full bg-surface-variant/10 flex items-center justify-center"
-                >
-                  <span className="material-symbols-outlined text-surface-container-lowest">{icon}</span>
-                </span>
-              ))}
+              <Link
+                href="/contact"
+                aria-label="Contact Atomic Pathshala"
+                className="w-10 h-10 rounded-full bg-surface-variant/10 flex items-center justify-center hover:bg-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-surface-container-lowest">share</span>
+              </Link>
+              <a
+                href={CONTACT_LINKS.general}
+                aria-label="Email Atomic Pathshala"
+                className="w-10 h-10 rounded-full bg-surface-variant/10 flex items-center justify-center hover:bg-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-surface-container-lowest">mail</span>
+              </a>
+              <a
+                href={CONTACT_LINKS.phone}
+                aria-label="Call Atomic Pathshala"
+                className="w-10 h-10 rounded-full bg-surface-variant/10 flex items-center justify-center hover:bg-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-surface-container-lowest">call</span>
+              </a>
             </div>
           )}
         </div>

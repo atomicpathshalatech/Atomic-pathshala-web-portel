@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { COMPANY_GST_DETAILS } from "@/lib/invoicing/gst";
+import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Contact Us — Atomic Pathshala",
-  description: "Get in touch with the Atomic Pathshala admissions, student support, and academic guidance team.",
+  description: "Get in touch with Atomic Pathshala for general enquiries, admissions, student support, and technical assistance.",
 };
 
 export default function ContactPage() {
@@ -21,14 +22,30 @@ export default function ContactPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center">
               <span className="material-symbols-outlined text-2xl">mail</span>
             </div>
-            <h3 className="font-black text-sm text-[#031635]">Email Support</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              For general queries, billing disputes, and technical classroom help:
-            </p>
-            <p className="text-xs font-mono font-bold text-primary">support@atomicpathshala.in</p>
+            <h3 className="font-black text-sm text-[#031635]">Email Contact</h3>
+            <div className="space-y-2 text-xs">
+              <div>
+                <p className="text-slate-500">Student Support &amp; Technical Help:</p>
+                <a
+                  href={CONTACT_LINKS.support}
+                  className="font-mono font-bold text-primary hover:underline break-all"
+                >
+                  {PUBLIC_CONTACT_EMAILS.support}
+                </a>
+              </div>
+              <div>
+                <p className="text-slate-500">General &amp; Admission Enquiries:</p>
+                <a
+                  href={CONTACT_LINKS.admissions}
+                  className="font-mono font-bold text-primary hover:underline break-all"
+                >
+                  {PUBLIC_CONTACT_EMAILS.general}
+                </a>
+              </div>
+            </div>
             <p className="text-[11px] text-slate-400">Response within 24 business hours</p>
           </div>
 
@@ -40,7 +57,26 @@ export default function ContactPage() {
             <p className="text-xs text-slate-500 leading-relaxed">
               Direct line for academic counselling and admissions assistance:
             </p>
-            <p className="text-xs font-mono font-bold text-emerald-700">+91 98765 43210</p>
+            <div className="space-y-1">
+              <p>
+                <a
+                  href={CONTACT_LINKS.phone}
+                  className="text-xs font-mono font-bold text-emerald-700 hover:underline"
+                >
+                  {CONTACT_PHONE}
+                </a>
+              </p>
+              <p>
+                <a
+                  href={CONTACT_LINKS.whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Chat on WhatsApp &rarr;
+                </a>
+              </p>
+            </div>
             <p className="text-[11px] text-slate-400">Mon &ndash; Sat: 9:00 AM &ndash; 7:00 PM IST</p>
           </div>
 
@@ -67,7 +103,12 @@ export default function ContactPage() {
           </p>
           <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 font-mono text-xs space-y-1 text-slate-700">
             <p><b>Officer Name:</b> Academic Grievance Cell</p>
-            <p><b>Email:</b> grievance@atomicpathshala.in</p>
+            <p>
+              <b>Email:</b>{" "}
+              <a href={CONTACT_LINKS.grievance} className="text-primary font-bold hover:underline">
+                {PUBLIC_CONTACT_EMAILS.support}
+              </a>
+            </p>
             <p><b>Address:</b> {COMPANY_GST_DETAILS.address}</p>
           </div>
         </div>

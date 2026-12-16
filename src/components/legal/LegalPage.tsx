@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
+import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 /** Who runs the platform — shown on the Privacy Policy and Terms pages. */
 export const LEGAL = {
@@ -9,8 +10,9 @@ export const LEGAL = {
   brand: "Atomic Pathshala",
   address: "Rampur, Uttar Pradesh, India",
   site: "https://ap.atomicpathshala.in",
-  email: "atomic.pathshala.info@gmail.com",
-  phone: "+91 76685 43654",
+  email: PUBLIC_CONTACT_EMAILS.support,
+  generalEmail: PUBLIC_CONTACT_EMAILS.general,
+  phone: CONTACT_PHONE,
   grievanceOfficer: "Firoz Ali",
   grievanceDesignation: "Founder & Director",
   updated: "23 October 2026",
@@ -67,7 +69,7 @@ export function GrievanceOfficer() {
       <p><b>Organization:</b> {LEGAL.company} ({LEGAL.brand})</p>
       <p><b>Address:</b> {LEGAL.address}</p>
       <p><b>Email:</b> <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a></p>
-      <p><b>Phone:</b> <a href={`tel:${LEGAL.phone.replace(/\s/g, "")}`}>{LEGAL.phone}</a></p>
+      <p><b>Phone:</b> <a href={CONTACT_LINKS.phone}>{LEGAL.phone}</a></p>
     </div>
   );
 }

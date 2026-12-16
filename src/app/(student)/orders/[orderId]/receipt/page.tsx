@@ -5,6 +5,7 @@ import { requireStudentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { PrintInvoiceButton } from "@/components/student/PrintInvoiceButton";
 import { COMPANY_GST_DETAILS, calculateGstBreakdown } from "@/lib/invoicing/gst";
+import { CONTACT_LINKS, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 import QRCode from "qrcode";
 
 export const metadata: Metadata = {
@@ -214,7 +215,11 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
             * This is a computer-generated invoice and receipt for educational course enrollment. No physical signature is required.
           </p>
           <p>
-            For any billing inquiries, email <b>support@atomicpathshala.in</b> quoting your invoice number.
+            For any billing inquiries, email{" "}
+            <a href={CONTACT_LINKS.payment} className="font-bold text-primary underline">
+              {PUBLIC_CONTACT_EMAILS.support}
+            </a>{" "}
+            quoting your invoice number.
           </p>
         </div>
       </div>

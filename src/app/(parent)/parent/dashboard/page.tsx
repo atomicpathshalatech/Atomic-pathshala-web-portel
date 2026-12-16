@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { buildWhatsAppHref } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Parent Portal — Student Progress",
@@ -270,7 +271,7 @@ export default async function ParentDashboardPage({
               Connect directly with our dedicated Academic Mentor & Parent Care Desk on WhatsApp or phone.
             </p>
             <a
-              href="https://wa.me/919999999999?text=Hello%20Atomic%20Pathshala,%20I%20am%20calling%20regarding%20my%20child's%20progress"
+              href={buildWhatsAppHref("Hello Atomic Pathshala, I am calling regarding my child's progress")}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-2.5 rounded-xl bg-primary text-on-primary font-semibold text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-all block text-center"

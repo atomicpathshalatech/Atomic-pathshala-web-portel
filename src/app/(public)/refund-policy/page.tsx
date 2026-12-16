@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { COMPANY_GST_DETAILS } from "@/lib/invoicing/gst";
+import { CONTACT_LINKS, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Refund & Cancellation Policy — Atomic Pathshala",
@@ -63,7 +64,7 @@ export default function RefundPolicyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-black text-[#031635]">4. Refund Initiation &amp; Processing Timelines</h2>
             <p>
-              To initiate a refund request, send an email to <a href="mailto:support@atomicpathshala.in" className="text-primary font-bold underline">support@atomicpathshala.in</a> from your registered student email address with the following details:
+              To initiate a refund request, send an email to <a href={CONTACT_LINKS.refund} className="text-primary font-bold underline">{PUBLIC_CONTACT_EMAILS.support}</a> from your registered student email address with the following details:
             </p>
             <ol className="list-decimal pl-5 space-y-1">
               <li>Full Student Name &amp; Registered Mobile Number</li>
@@ -83,7 +84,12 @@ export default function RefundPolicyPage() {
             </p>
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 font-mono text-[11px] space-y-1 text-slate-700">
               <p><b>Attn:</b> Grievance Officer, Consumer Care</p>
-              <p><b>Email:</b> grievance@atomicpathshala.in</p>
+              <p>
+                <b>Email:</b>{" "}
+                <a href={CONTACT_LINKS.grievance} className="text-primary font-bold underline">
+                  {PUBLIC_CONTACT_EMAILS.support}
+                </a>
+              </p>
               <p><b>Entity:</b> {COMPANY_GST_DETAILS.legalName}</p>
               <p><b>Address:</b> {COMPANY_GST_DETAILS.address}</p>
             </div>
