@@ -143,7 +143,8 @@ export function BilingualQuestionView({
       )}
 
       {(colI.length > 0 || colII.length > 0) && (
-        <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+          <div className="grid min-w-[420px] grid-cols-2 gap-3 sm:min-w-0 print:min-w-0">
           {colI.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -184,6 +185,7 @@ export function BilingualQuestionView({
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 

@@ -565,6 +565,14 @@ export async function generatePracticeQuestionsHtml(
       font-weight: 700;
       text-align: left;
     }
+    .ppt-match-table {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .ppt-match-table th, .ppt-match-table td {
+      width: 50%;
+      vertical-align: top;
+    }
     .ppt-options {
       margin-top: 0.08in;
       display: flex;

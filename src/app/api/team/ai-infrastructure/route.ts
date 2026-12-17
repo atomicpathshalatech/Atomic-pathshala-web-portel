@@ -11,6 +11,7 @@ import {
   aiResponseCache,
   aiProviderGateway,
 } from "@/lib/ai-gateway";
+import { getOrchestrationV2HealthSummary } from "@/lib/ai-gateway/orchestration-v2";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { prisma } from "@/lib/db";
 
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
       queue,
       cache,
       telemetry: recentTelemetry,
+      orchestrationV2: getOrchestrationV2HealthSummary(),
       todaySummary: {
         totalCalls: todayUsage._count.id || 0,
         failedCalls: failedCount || 0,

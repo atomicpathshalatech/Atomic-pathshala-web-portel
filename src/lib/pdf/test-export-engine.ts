@@ -5,6 +5,7 @@ import { renderFormulaContent, sanitizeSolutionText } from "@/lib/test-portal/fo
 import { exportCamDrawToSvgString, parseCamDrawDocument } from "@/lib/camdraw/renderer";
 import { DPP_COVER_CSS } from "@/lib/dpp/cover-html";
 import { renderChapterTestCoverHtml } from "@/lib/pdf/chapter-test-cover";
+import { getEmbeddedPdfFontsCss } from "@/lib/pdf/embedded-fonts";
 import { CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export interface TestExportOptions {
@@ -1186,6 +1187,8 @@ export function generateTestPaperHtml(
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Serif+Devanagari:wght@400;500;600;700;800&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
 
   <style>
+    ${getEmbeddedPdfFontsCss()}
+
     @page {
       size: A4 portrait;
       margin: 0;
@@ -1201,7 +1204,7 @@ export function generateTestPaperHtml(
       margin: 0;
       padding: 24px 0;
       background: #f1f5f9;
-      font-family: 'Tinos', 'Times New Roman', 'PT Serif', 'Noto Serif Devanagari', 'Mangal', serif;
+      font-family: 'Times New Roman', 'Tinos', 'Kokila', 'Noto Serif Devanagari', serif;
       color: #000000;
       font-size: 10.5pt;
       line-height: 1.36;
@@ -2244,18 +2247,18 @@ export function generateTestPaperHtml(
     .in-sol .qp-cell { --q-indent: 2.9em; }
     .qp-hi {
       padding-right: 10px; border-right: 1.5px solid #000;
-      font-family: 'Noto Sans Devanagari', 'Poppins', 'Noto Serif Devanagari', sans-serif !important;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', serif !important;
       font-feature-settings: "kern" 1, "liga" 1;
       letter-spacing: 0px !important;
       word-spacing: normal !important;
-      font-size: 10.5pt; line-height: 1.4;
+      font-size: 12pt; line-height: 1.38;
       word-break: normal;
       overflow-wrap: break-word;
       text-rendering: optimizeLegibility;
     }
     .qp-en {
       padding-left: 10px;
-      font-family: 'Tinos', 'Times New Roman', 'PT Serif', serif;
+      font-family: 'Times New Roman', 'Tinos', 'PT Serif', serif !important;
       font-size: 10.5pt; line-height: 1.4;
       word-break: normal;
       overflow-wrap: break-word;
@@ -2314,7 +2317,7 @@ export function generateTestPaperHtml(
     }
 
     /* Tables (match the column etc.): content-sized; fitWide() zooms any that are too wide. */
-    .fx-table-wrap { overflow: visible !important; margin: 4px 0 !important; max-width: 100%; }
+    .fx-table-wrap { overflow: visible !important; margin: 4px 0 !important; max-width: 100%; break-inside: avoid; page-break-inside: avoid; }
     table.fx-table { width: auto !important; max-width: none !important; border-collapse: collapse !important; font-size: 0.86em !important; line-height: 1.3 !important; margin: 0 !important; }
     table.fx-table td, table.fx-table th { border-color: #000000 !important; padding: 2px 6px !important; }
 

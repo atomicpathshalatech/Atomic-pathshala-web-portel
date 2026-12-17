@@ -4,6 +4,12 @@ import { geminiKeyManager, CostEstimateResult } from "@/lib/ai/gemini-key-manage
 import { GEMINI_TEXT_MODELS, classifyGeminiFailure, usableModels, isQuotaError, isQuotaOut, markQuotaOut, markModelBusy } from "@/lib/ai/gemini-models";
 import { hedge, rotated } from "@/lib/ai/hedge";
 import { validateAcademicSolution } from "@/lib/questions/academic-solution-validator";
+import {
+  buildUnifiedSolutionPrompt,
+  parseUnifiedSolutionResponse,
+  type UnifiedSolutionInput,
+  type UnifiedSolutionOutput,
+} from "@/lib/solutions/unified-solution-engine";
 
 export interface ExtractedQuestionData {
   /** Drawings in the pasted image, to be cropped by the caller (image extraction only). */
@@ -502,6 +508,36 @@ RETURN STRICT JSON SCHEMA:
 /**
  * Subject-Aware Solution Generator conforming strictly to Physics, Chemistry, and Biology formats
  */
+/**
+ * Central Academic Solution Engine V2
+ * Returns the strict Section 12 structured output contract alongside token cost estimate.
+ */
+export async function generateUnifiedSolutionV2(
+  input: UnifiedSolutionInput
+): Promise<UnifiedSolutionOutput & { costEstimate?: CostEstimateResult }> {
+  return executeGeminiInteractive(async (client, modelName, meta) => {
+    const model = client.getGenerativeModel({
+      model: modelName,
+      generationConfig: { responseMimeType: "application/json" },
+    });
+
+    const prompt = buildUnifiedSolutionPrompt(input);
+    const response = await model.generateContent(prompt);
+    const rawText = response.response.text();
+    const v2 = parseUnifiedSolutionResponse(rawText, input);
+
+    const usageMetadata = response.response.usageMetadata;
+    const inputTokens = usageMetadata?.promptTokenCount || Math.ceil(prompt.length / 4);
+    const outputTokens = usageMetadata?.candidatesTokenCount || Math.ceil(rawText.length / 4);
+    const costEstimate = geminiKeyManager.calculateCost(inputTokens, outputTokens, meta.tier, meta.key);
+
+    return {
+      ...v2,
+      costEstimate,
+    };
+  });
+}
+
 export async function generateSubjectAwareSolution({
   subject,
   statementEn,
@@ -512,6 +548,9 @@ export async function generateSubjectAwareSolution({
   userSelectedAnswer,
   userProvidedSolution,
   customInstruction,
+  questionType,
+  verifiedNcertContext,
+  sourceModule,
 }: {
   subject: string;
   statementEn: string;
@@ -522,6 +561,9 @@ export async function generateSubjectAwareSolution({
   userSelectedAnswer?: string;
   userProvidedSolution?: string;
   customInstruction?: string;
+  questionType?: string;
+  verifiedNcertContext?: string;
+  sourceModule?: string;
 }): Promise<{
   solutionEn: string;
   solutionHi: string;
@@ -529,76 +571,39 @@ export async function generateSubjectAwareSolution({
   answerMismatch: boolean;
   mismatchWarning?: string;
   costEstimate?: CostEstimateResult;
+  v2?: UnifiedSolutionOutput;
 }> {
-  return executeGeminiInteractive(async (client, modelName, meta) => {
-    const model = client.getGenerativeModel({
-      model: modelName,
-      generationConfig: { responseMimeType: "application/json" },
-    });
-
-    const userSelectedPrompt = userSelectedAnswer ? `User Currently Selected Option: Option (${userSelectedAnswer})` : "";
-    const userReferencePrompt = userProvidedSolution ? `User Provided Draft Solution: "${userProvidedSolution}"` : "";
-    const userInstructionPrompt = customInstruction ? `TEACHER SPECIAL REFINEMENT REQUEST: "${customInstruction}".` : "";
-
-    const prompt = `You are a Senior Academic Subject Expert for ${subject} at Atomic Pathshala (NEET & JEE Main Exam Board).
-Generate an authoritative, 100% accurate step-by-step bilingual solution.
-
-QUESTION DETAILS:
-Question (English): "${statementEn}"
-${statementHi ? `Question (Hindi): "${statementHi}"` : ""}
-Options (English): ${JSON.stringify(optionsEn)}
-${optionsHi ? `Options (Hindi): ${JSON.stringify(optionsHi)}` : ""}
-${correctAnswer ? `Target Reference Option: Option (${correctAnswer})` : ""}
-${userSelectedPrompt}
-${userReferencePrompt}
-${userInstructionPrompt}
-
-MANDATORY SOLUTION STRUCTURE:
-${SOLUTION_FORMAT_RULES}
-
-RETURN STRICT JSON SCHEMA:
-{
-  "recommendedAnswer": "A",
-  "solutionEn": "${SOLUTION_EXAMPLE_EN}",
-  "solutionHi": "${SOLUTION_EXAMPLE_HI}"
-}`;
-
-    const response = await model.generateContent(prompt);
-    const jsonStr = response.response.text().replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
-    const parsed = parseAiJson<any>(jsonStr);
-
-    const recommended = (parsed.recommendedAnswer || correctAnswer || "A").toUpperCase();
-    const userAns = (userSelectedAnswer || "").toUpperCase();
-    const hasMismatch = Boolean(userAns && userAns !== recommended);
-
-    const usageMetadata = response.response.usageMetadata;
-    const inputTokens = usageMetadata?.promptTokenCount || Math.ceil(prompt.length / 4);
-    const outputTokens = usageMetadata?.candidatesTokenCount || Math.ceil(jsonStr.length / 4);
-    const costEstimate = geminiKeyManager.calculateCost(inputTokens, outputTokens, meta.tier, meta.key);
-
-    const validated = validateAcademicSolution({
-      subject,
-      statementEn,
-      statementHi,
-      optionsEn,
-      optionsHi,
-      correctAnswer: correctAnswer || userSelectedAnswer,
-      solutionEn: parsed.solutionEn || "",
-      solutionHi: parsed.solutionHi || "",
-      recommendedAnswer: recommended,
-    });
-
-    return {
-      solutionEn: validated.solutionEn,
-      solutionHi: validated.solutionHi,
-      recommendedAnswer: validated.recommendedAnswer,
-      answerMismatch: hasMismatch,
-      mismatchWarning: hasMismatch
-        ? `⚠ Answer mismatch: AI recommends Option (${validated.recommendedAnswer}), but you selected Option (${userAns}) — please verify.`
-        : undefined,
-      costEstimate,
-    };
+  const { costEstimate, ...v2 } = await generateUnifiedSolutionV2({
+    subject,
+    statementEn,
+    statementHi,
+    optionsEn,
+    optionsHi,
+    questionType,
+    suppliedAnswerKey: correctAnswer || userSelectedAnswer,
+    verifiedNcertContext,
+    userProvidedSolution,
+    customInstruction,
+    sourceModule,
   });
+
+  const recommended = (v2.correct_option || correctAnswer || "A").toUpperCase();
+  const userAns = (userSelectedAnswer || "").toUpperCase();
+  const hasMismatch = Boolean(userAns && v2.correct_option && userAns !== recommended);
+
+  return {
+    solutionEn: v2.solution_en,
+    solutionHi: v2.solution_hi,
+    recommendedAnswer: recommended,
+    answerMismatch: hasMismatch,
+    mismatchWarning: hasMismatch
+      ? `⚠ Answer mismatch: AI recommends Option (${recommended}), but you selected Option (${userAns}) — please verify.`
+      : v2.validation_flags.length > 0
+      ? v2.validation_flags.join(" | ")
+      : undefined,
+    costEstimate,
+    v2,
+  };
 }
 
 /**

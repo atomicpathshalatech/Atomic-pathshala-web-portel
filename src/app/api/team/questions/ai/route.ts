@@ -24,6 +24,18 @@ import {
   verifyTranslation,
   generateAiMetadata,
 } from "@/lib/questions/ai-service";
+import {
+  generateQuestionsV2,
+  type QuestionSourceType,
+} from "@/lib/questions/question-generation-engine-v2";
+import { evaluateAndRefineQuestionV2 } from "@/lib/questions/question-intelligence-engine-v2";
+import { translateWithNcertEngineV2 } from "@/lib/questions/ncert-hindi-translation-engine-v2";
+import { verifyPyqV2 } from "@/lib/questions/pyq-verification-engine-v2";
+import {
+  classifyAcademicDocument,
+  extractPdfPageV2,
+} from "@/lib/questions/pdf-extraction-engine-v2";
+import { runAcademicQaGateV2 } from "@/lib/questions/academic-qa-gate-v2";
 
 // Image extraction + cropping drawings in headless Chromium.
 export const maxDuration = 120;
@@ -304,6 +316,9 @@ export async function POST(request: NextRequest) {
           userSelectedAnswer,
           userProvidedSolution: payload.userProvidedSolution,
           customInstruction: payload.customInstruction || payload.regenerationPrompt || payload.prompt,
+          questionType: payload.questionType || payload.type,
+          verifiedNcertContext: payload.verifiedNcertContext,
+          sourceModule: payload.sourceModule || "Question Bank",
         });
 
         const durationMs = Date.now() - startTime;
@@ -414,6 +429,167 @@ export async function POST(request: NextRequest) {
         matchedTopicId: metaResult.matchedTopicId,
         ...(metaResult.warning ? { warning: metaResult.warning } : {}),
       });
+    }
+
+    if (action === "generate_questions_v2") {
+      const validSources: QuestionSourceType[] = [
+        "NCERT_TEXTBOOK",
+        "NCERT_EXEMPLAR",
+        "PYQ",
+        "PDF_GROUNDING",
+      ];
+      const sourceType = validSources.includes(payload.sourceType)
+        ? (payload.sourceType as QuestionSourceType)
+        : "NCERT_TEXTBOOK";
+
+      const generated = await generateQuestionsV2({
+        subject: payload.subject || "Biology",
+        classLevel: payload.classLevel,
+        chapter: payload.chapter,
+        topic: payload.topic,
+        sourceType,
+        sourceMaterial: payload.sourceMaterial,
+        sourceReference: payload.sourceReference ?? null,
+        examinationTarget: payload.examinationTarget,
+        difficultyLevel: payload.difficultyLevel,
+        questionType: payload.questionType,
+        count: payload.count,
+        exactSourceReproduction: Boolean(payload.exactSourceReproduction),
+        avoidConcepts: Array.isArray(payload.avoidConcepts) ? payload.avoidConcepts : undefined,
+        verifyWithSolutionEngine: payload.verifyWithSolutionEngine !== false,
+      });
+
+      return apiSuccess({
+        questions: generated.questions,
+        costEstimate: generated.costEstimate,
+      });
+    }
+
+    if (action === "evaluate_difficulty_v2" || action === "refine_difficulty_v2") {
+      const statement = (payload.statementEn || payload.questionText || payload.statement || "").trim();
+      if (!statement) {
+        return apiError("questionText or statementEn is required for difficulty evaluation.", 400);
+      }
+
+      const evaluation = await evaluateAndRefineQuestionV2({
+        questionId: typeof payload.questionId === "string" ? payload.questionId : null,
+        subject: payload.subject || "Physics",
+        examinationTarget: payload.examinationTarget,
+        originalDifficulty: payload.originalDifficulty,
+        targetDifficulty: payload.targetDifficulty,
+        questionText: statement,
+        options: payload.optionsEn || payload.options,
+        correctOption: payload.correctOption ?? (Array.isArray(payload.correctAnswer) ? payload.correctAnswer[0] : payload.correctAnswer),
+        sourceMaterial: payload.sourceMaterial,
+        refineIfEasy: action === "refine_difficulty_v2" || Boolean(payload.refineIfEasy),
+      });
+
+      return apiSuccess({ evaluation });
+    }
+
+    if (action === "translate_ncert_v2") {
+      const text = (payload.text || payload.statementEn || "").trim();
+      if (!text) {
+        return apiError("text or statementEn is required for NCERT translation.", 400);
+      }
+
+      const translation = await translateWithNcertEngineV2({
+        text,
+        subject: payload.subject || "Biology",
+        classLevel: payload.classLevel ?? null,
+        chapter: payload.chapter ?? null,
+        sourceLanguage: payload.sourceLanguage || "EN",
+        targetLanguage: payload.targetLanguage || "HI",
+        verifiedNcertGlossary: payload.verifiedNcertGlossary,
+      });
+
+      return apiSuccess({ translation });
+    }
+
+    if (action === "verify_pyq_v2") {
+      const originalQuestion = (payload.originalQuestion || payload.statementEn || payload.statement || "").trim();
+      if (!originalQuestion) {
+        return apiError("originalQuestion or statementEn is required for PYQ verification.", 400);
+      }
+
+      const pyqVerification = await verifyPyqV2({
+        questionId: typeof payload.questionId === "string" ? payload.questionId : null,
+        subject: payload.subject || "Biology",
+        examName: payload.examName ?? null,
+        examYear: typeof payload.examYear === "number" ? payload.examYear : null,
+        session: payload.session ?? null,
+        questionNumber: payload.questionNumber ?? null,
+        originalQuestion,
+        hindiQuestion: payload.hindiQuestion ?? payload.statementHi ?? null,
+        options: payload.optionsEn || payload.options || {},
+        optionsHi: payload.optionsHi,
+        officialAnswer: payload.officialAnswer ?? (Array.isArray(payload.correctAnswer) ? payload.correctAnswer[0] : payload.correctAnswer),
+        existingSolutionEn: payload.existingSolutionEn ?? payload.solutionEn ?? null,
+        existingSolutionHi: payload.existingSolutionHi ?? payload.solutionHi ?? null,
+        officialSourceExcerpt: payload.officialSourceExcerpt ?? null,
+        verifiedNcertContext: payload.verifiedNcertContext ?? null,
+        duplicateCandidateSnippet: payload.duplicateCandidateSnippet ?? null,
+        runSolutionEngine: payload.runSolutionEngine !== false,
+      });
+
+      return apiSuccess({ pyqVerification });
+    }
+
+    if (action === "extract_pdf_page_v2") {
+      if (!payload.imageBase64 && !payload.nativeText?.trim()) {
+        return apiError("imageBase64 or nativeText is required for PDF page extraction.", 400);
+      }
+
+      const docClass = classifyAcademicDocument({
+        filename: String(payload.filename || "document.pdf"),
+        sampleText: payload.nativeText || "",
+      });
+
+      const extracted = await extractPdfPageV2({
+        pageNumber: Number(payload.pageNumber) || 1,
+        imageBase64: payload.imageBase64,
+        mimeType: payload.mimeType || "image/png",
+        nativeText: payload.nativeText,
+        subjectHint: payload.subject,
+        bilingualExpected: Boolean(payload.bilingualExpected),
+      });
+
+      return apiSuccess({
+        documentClassification: docClass,
+        ...extracted,
+      });
+    }
+
+    if (action === "academic_qa_gate_v2") {
+      const questionEn = (payload.question_en || payload.statementEn || "").trim();
+      if (!questionEn) {
+        return apiError("question_en or statementEn is required for QA validation.", 400);
+      }
+
+      const qaResult = runAcademicQaGateV2({
+        question_id: payload.question_id ?? payload.questionId ?? null,
+        subject: payload.subject || "Biology",
+        question_type: payload.question_type || payload.type,
+        question_en: questionEn,
+        question_hi: payload.question_hi ?? payload.statementHi ?? null,
+        statements: payload.statements,
+        assertion: payload.assertion ?? null,
+        reason: payload.reason ?? null,
+        column_i: payload.column_i,
+        column_ii: payload.column_ii,
+        options_en: payload.options_en || payload.optionsEn || {},
+        options_hi: payload.options_hi || payload.optionsHi || null,
+        images: payload.images,
+        diagram_metadata: payload.diagram_metadata,
+        correct_answer: payload.correct_answer ?? (Array.isArray(payload.correctAnswer) ? payload.correctAnswer[0] : payload.correctAnswer),
+        verified_answer: payload.verified_answer ?? null,
+        solution_en: payload.solution_en ?? payload.solutionEn ?? null,
+        solution_hi: payload.solution_hi ?? payload.solutionHi ?? null,
+        source_reference: payload.source_reference ?? null,
+        requested_target_status: payload.requested_target_status,
+      });
+
+      return apiSuccess({ qaResult });
     }
 
     return apiError("Unknown AI action requested", 400);

@@ -1,5 +1,6 @@
 import { executeGeminiWithFailover } from "@/lib/questions/gemini-engine";
 import { detectNeetQuestionType } from "./neet-question-classifier";
+import { getSubjectTerminologyHints } from "@/lib/questions/ncert-hindi-translation-engine-v2";
 
 export interface AiExtractionResult {
   statementEn: string;
@@ -345,11 +346,16 @@ export async function generateEducationalTranslation(
       const model = client.getGenerativeModel({ model: modelName });
       const targetLang = sourceLanguage === "ENGLISH" ? "Hindi (Devanagari)" : "English";
 
+      const hints = getSubjectTerminologyHints("Biology", text)
+        .map((h) => `${h.en} -> ${h.hi}`)
+        .join(", ");
+
       const prompt = `Translate the following scientific / mathematical exam content from ${sourceLanguage} to ${targetLang}.
 CRITICAL RULES:
 1. Preserve all mathematical equations and LaTeX formulas ($...$, $$...$$) EXACTLY as they are.
-2. Use authentic NCERT standard terminology for Hindi.
-3. Output ONLY the translated text without extra commentary.
+2. Use authentic NCERT standard terminology for Hindi (reference: ${hints}).
+3. Preserve all negations (NOT, EXCEPT, INCORRECT, ONLY) and numerical values without alteration.
+4. Output ONLY the translated text without extra commentary.
 
 Content to translate:
 ${text}`;
