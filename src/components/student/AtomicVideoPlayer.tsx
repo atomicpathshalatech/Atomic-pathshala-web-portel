@@ -51,24 +51,43 @@ export function AtomicVideoPlayer({
   const [activeTab, setActiveTab] = useState<"notes" | "doubt">("notes");
   const [activeVideoUrl, setActiveVideoUrl] = useState(videoUrl);
   const refreshingUrlRef = useRef(false);
+  const refreshAttemptsRef = useRef(0);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentTimeRef = useRef(0);
   const completedRef = useRef(isCompleted);
 
   useEffect(() => {
     setActiveVideoUrl(videoUrl);
+    refreshAttemptsRef.current = 0;
   }, [videoUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
 
   const refreshPlaybackUrl = useCallback(async () => {
     if (refreshingUrlRef.current || !lectureId || lectureId === "demo-lec-1") return;
+    if (refreshAttemptsRef.current >= 3) return;
     refreshingUrlRef.current = true;
+    const attempt = refreshAttemptsRef.current++;
     try {
-      const res = await fetch(`/api/student/watch/${lectureId}/playback`, { method: "POST" });
+      const res = await fetch(`/api/student/watch/${lectureId}/playback`, {
+        method: "POST",
+        cache: "no-store",
+      });
       const j = await res.json().catch(() => null);
       if (res.ok && j?.success && j.data?.videoUrl) {
+        refreshAttemptsRef.current = 0;
         setActiveVideoUrl(j.data.videoUrl);
+      } else if (res.status >= 500 && attempt < 2) {
+        refreshTimerRef.current = setTimeout(() => {
+          void refreshPlaybackUrl();
+        }, 1500 * Math.pow(2, attempt));
       }
     } catch {
-      // ignore network error; player displays retry UI
+      // ignore network error; LectureVideoPlayer displays retry UI and auto-recovers on 'online'
     } finally {
       refreshingUrlRef.current = false;
     }

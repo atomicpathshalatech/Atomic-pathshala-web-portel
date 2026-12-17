@@ -47,6 +47,20 @@
   <script>
     (function () {
       var APP_URL = "https://ap.atomicpathshala.in/dashboard";
+      var retryTarget = APP_URL;
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var candidate = params.get("retry");
+        if (
+          candidate &&
+          (candidate.indexOf("https://ap.atomicpathshala.in/") === 0 ||
+            candidate.indexOf("https://") === 0 && candidate.indexOf(".atomicpathshala.in/") !== -1 ||
+            candidate.indexOf("http://localhost") === 0 ||
+            candidate.indexOf("http://10.0.2.2") === 0)
+        ) {
+          retryTarget = candidate;
+        }
+      } catch (e) {}
       var statusEl = document.getElementById("status");
       var retrying = false;
 
@@ -54,7 +68,7 @@
         if (retrying) return;
         retrying = true;
         statusEl.textContent = "Reconnecting…";
-        window.location.href = APP_URL;
+        window.location.href = retryTarget;
       }
 
       document.getElementById("retry").addEventListener("click", reconnect);

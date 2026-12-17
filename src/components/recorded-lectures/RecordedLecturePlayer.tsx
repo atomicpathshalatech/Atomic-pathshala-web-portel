@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clampToLive, livePositionSec } from "@/lib/recorded-lectures/premiere";
 import { LectureVideoPlayer } from "@/components/video-player/LectureVideoPlayer";
+import { exponentialBackoffDelay } from "@/lib/video/adapters";
+import { emitPlaybackDiagnostic } from "@/lib/video/diagnostics";
+import { isNativeApp } from "@/lib/platform";
 
 /** This browser's id for the one-device rule (kept across visits). */
 function deviceId(): string {
@@ -59,8 +62,9 @@ export function RecordedLecturePlayer({
   educatorName?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
+  const lastPositionRef = useRef(0);
   const completed = useRef(initiallyCompleted);
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +115,12 @@ export function RecordedLecturePlayer({
   const authorise = useCallback(
     async (keepPosition: boolean, renew = false) => {
       const v = videoRef.current;
-      const at = keepPosition && v ? v.currentTime : null;
+      const at =
+        keepPosition && v
+          ? v.currentTime > 1
+            ? v.currentTime
+            : lastPositionRef.current
+          : null;
       const wasPlaying = keepPosition && v ? !v.paused : false;
       if (!device.current) device.current = deviceId();
       try {
@@ -130,27 +139,28 @@ export function RecordedLecturePlayer({
           return;
         }
         setError(null);
+        failures.current = 0;
         const l = json.data.live as { startsAt: string; endsAt: string; serverNow: string } | null | undefined;
         setLive(l ? { startsAt: l.startsAt, endsAt: l.endsAt, offsetMs: new Date(l.serverNow).getTime() - Date.now() } : null);
         setSrc(json.data.url);
-        // A renewed link replaces the source of the same <video>: carry on where it was.
-        if (at !== null && v) {
+        // LectureVideoPlayer also preserves position across URL swaps; keep this as belt-and-suspenders.
+        if (at !== null && at > 0 && v) {
           const restore = () => {
-            v.currentTime = at;
+            if (Math.abs(v.currentTime - at) > 1.5) {
+              try {
+                v.currentTime = at;
+              } catch {}
+            }
             if (wasPlaying) void v.play().catch(() => null);
-            v.removeEventListener("loadedmetadata", restore);
           };
-          v.addEventListener("loadedmetadata", restore);
+          v.addEventListener("loadedmetadata", restore, { once: true });
         }
-        // Renew only when paused or on error so active playback never stalls/reloads mid-lecture.
-        if (refreshTimer.current) clearTimeout(refreshTimer.current);
-        const ttl = Number(json.data.expiresInSeconds) || 1800;
-        refreshTimer.current = setTimeout(() => {
-          const vid = videoRef.current;
-          if (!vid || vid.paused) void authorise(true, true);
-        }, ttl * 800);
       } catch {
-        setError("Network problem. Check your connection and press Retry.");
+        setError(
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "No internet connection. Playback will resume when you are back online."
+            : "Network problem. Check your connection and press Retry."
+        );
       }
     },
     [lectureId]
@@ -159,7 +169,7 @@ export function RecordedLecturePlayer({
   useEffect(() => {
     void authorise(false);
     return () => {
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
     };
   }, [authorise]);
 
@@ -208,6 +218,7 @@ export function RecordedLecturePlayer({
       quietUntil = Date.now() + 2000;
     };
     const onBlur = () => {
+      if (isNativeApp()) return; // Native Android uses FLAG_SECURE; avoid false shielding on system UI/volume/fullscreen blurs
       if (document.pictureInPictureElement) return;
       if (Date.now() > quietUntil) shield();
     };
@@ -296,12 +307,43 @@ export function RecordedLecturePlayer({
     void v.play().catch(() => null);
   };
 
-  // An expired URL or a dropped connection: ask for a fresh URL (twice), then show Retry.
-  const onVideoError = () => {
+  // An expired URL or a dropped connection: retry with bounded exponential backoff, then show Retry.
+  const onVideoError = useCallback(() => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setError("No internet connection. Playback will resume automatically when you are back online.");
+      return;
+    }
+    const attempt = failures.current;
     failures.current += 1;
-    if (failures.current <= 2) void authorise(true, true);
-    else setError("The video stopped loading. Press Retry.");
-  };
+    if (attempt < 3) {
+      const delay = exponentialBackoffDelay(attempt, 1000, 8000);
+      emitPlaybackDiagnostic({
+        videoId: lectureId,
+        mode: "recorded",
+        event: "recovery_attempt",
+        positionSec: lastPositionRef.current,
+        errorMessage: `recorded_error_retry_${attempt + 1}`,
+      });
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = setTimeout(() => {
+        void authorise(true, true);
+      }, delay);
+    } else {
+      setError("The video stopped loading. Press Retry to continue from where you left off.");
+    }
+  }, [authorise, lectureId]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (error) {
+        failures.current = 0;
+        setError(null);
+        void authorise(true, true);
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [error, authorise]);
 
   const markComplete = () => {
     if (completed.current) return;
@@ -394,6 +436,9 @@ export function RecordedLecturePlayer({
       videoUrl={src}
       watermarkText={watermark}
       videoElementRef={videoRef}
+      onTimeUpdate={(cur) => {
+        if (cur > 0) lastPositionRef.current = cur;
+      }}
       onVideoError={onVideoError}
       onEnded={markComplete}
       onProgressPercentage={(pct) => {

@@ -3,14 +3,35 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import PptxGenJS from "pptxgenjs";
 import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup/route";
-import { buildSlidePlan, validateSlidesBeforeExport, type PptExportSettings } from "@/lib/questions/question-ppt-plan";
+import {
+  buildSlidePlan,
+  validateSlidesBeforeExport,
+  type PptExportSettings,
+  type PlannedOption,
+} from "@/lib/questions/question-ppt-plan";
 import { hasComplexMath, renderRichTextToPng } from "@/lib/questions/latex-image";
+import {
+  FONT_ENGLISH,
+  FONT_HINDI,
+  containsDevanagari,
+  fontForText,
+  normalizeLatexToText,
+  parseQuestionBlocks,
+  type QuestionContentBlock,
+} from "@/lib/questions/question-layout";
 
 /** Screen px per inch used when sizing rendered maths images onto slides. */
 const PX_PER_IN = 96;
 
-/** Complex maths is imaged only for non-Devanagari text (no bundled Hindi font
- * yet); Hindi blocks stay on the native-text path. */
+const BRAND_ORANGE = "F97316";
+const PURE_BLACK = "000000";
+const PURE_WHITE = "FFFFFF";
+const BADGE_YELLOW = "FACC15";
+const DIVIDER_GRAY = "27272A";
+const TABLE_HEADER_BG = "18181B";
+const TABLE_BORDER = "52525B";
+
+/** Complex maths is imaged only for non-Devanagari text; Hindi blocks use Kokila native text. */
 function shouldImageMaths(text: string): boolean {
   return hasComplexMath(text) && !containsDevanagari(text);
 }
@@ -30,113 +51,16 @@ async function renderBlockImage(
   return { dataUrl: img.dataUrl, wIn: img.widthPx / PX_PER_IN, hIn: img.heightPx / PX_PER_IN };
 }
 
-/**
- * Server-side renderer: one slide per question, Atomic Pathshala house style.
- * Extracted verbatim from the export-ppt/generate route so BOTH that route and
- * the by-source /team/ppt/generate endpoint render identical decks from one
- * implementation. Questions are passed in already resolved — callers that load
- * them from the DB get the current (corrected) statement, options and key.
- */
-
-const BRAND_ORANGE = "F97316";
-const PURE_BLACK = "000000";
-const PURE_WHITE = "FFFFFF";
-const BADGE_YELLOW = "FACC15";
-
-const LATEX_SYMBOLS: Array<[RegExp, string]> = [
-  [/\\rightleftharpoons/g, " ⇌ "],
-  [/\\leftrightarrow/g, " ↔ "],
-  [/\\xrightarrow\{([^}]*)\}/g, " —($1)→ "],
-  [/\\rightarrow|\\to/g, " → "],
-  [/\\leftarrow/g, " ← "],
-  [/\\Rightarrow/g, " ⇒ "],
-  [/\\uparrow/g, "↑"],
-  [/\\downarrow/g, "↓"],
-  [/\\Delta/g, "Δ"],
-  [/\\alpha/g, "α"],
-  [/\\beta/g, "β"],
-  [/\\gamma/g, "γ"],
-  [/\\theta/g, "θ"],
-  [/\\lambda/g, "λ"],
-  [/\\mu/g, "μ"],
-  [/\\pi/g, "π"],
-  [/\\sigma/g, "σ"],
-  [/\\omega/g, "ω"],
-  [/\\Omega/g, "Ω"],
-  [/\\phi/g, "φ"],
-  [/\\rho/g, "ρ"],
-  [/\\eta/g, "η"],
-  [/\\epsilon/g, "ε"],
-  [/\\infty/g, "∞"],
-  [/\\times/g, "×"],
-  [/\\div/g, "÷"],
-  [/\\cdot/g, "·"],
-  [/\\pm/g, "±"],
-  [/\\mp/g, "∓"],
-  [/\\approx/g, "≈"],
-  [/\\neq/g, "≠"],
-  [/\\leq/g, "≤"],
-  [/\\geq/g, "≥"],
-  [/\\equiv/g, "≡"],
-  [/\\propto/g, "∝"],
-  [/\\degree|\^\\circ/g, "°"],
-  [/\\sqrt\{([^}]*)\}/g, "√($1)"],
-  [/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1)/($2)"],
-  [/\\text\{([^}]*)\}/g, "$1"],
-  [/\\mathrm\{([^}]*)\}/g, "$1"],
-  [/\\mathbf\{([^}]*)\}/g, "$1"],
-  [/\\left|\\right/g, ""],
-];
-
-function decodeHtmlEntities(str: string): string {
-  return str
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&rarr;/gi, "→")
-    .replace(/&larr;/gi, "←")
-    .replace(/&harr;/gi, "↔")
-    .replace(/&deg;/gi, "°")
-    .replace(/&times;/gi, "×")
-    .replace(/&plusmn;/gi, "±")
-    .replace(/&Delta;/g, "Δ");
-}
-
-function normalizeLatexToText(raw: string): string {
-  let out = raw
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<p[^>]*>/gi, "")
-    .replace(/<\/div>/gi, "\n")
-    .replace(/<div[^>]*>/gi, "")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<\/li>/gi, "\n")
-    .replace(/<sup>(.*?)<\/sup>/gi, "^{$1}")
-    .replace(/<sub>(.*?)<\/sub>/gi, "_{$1}")
-    .replace(/<[^>]+>/g, "");
-
-  out = decodeHtmlEntities(out);
-  for (const [pattern, replacement] of LATEX_SYMBOLS) {
-    out = out.replace(pattern, replacement);
-  }
-  out = out.replace(/\$\$/g, "").replace(/\$/g, "");
-  out = out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-  return out;
-}
-
-function containsDevanagari(text: string): boolean {
-  return /[ऀ-ॿ]/.test(text);
-}
-
 function toPptxRichRuns(
   rawText: string,
-  baseOpts: { fontSize: number; color: string; bold?: boolean }
+  baseOpts: { fontSize: number; color: string; bold?: boolean; forceFont?: string }
 ): PptxGenJS.TextProps[] {
   const normalized = normalizeLatexToText(rawText);
-  const fontFace = containsDevanagari(normalized) ? "Nirmala UI" : "Calibri";
+  const isHindi = containsDevanagari(normalized);
+  const fontFace = baseOpts.forceFont ?? (isHindi ? FONT_HINDI : FONT_ENGLISH);
+  // Kokila has a smaller x-height than Times New Roman; +2pt keeps visual parity
+  const fontSize = isHindi ? baseOpts.fontSize + 2 : baseOpts.fontSize;
+
   const runs: PptxGenJS.TextProps[] = [];
   const tokenRegex = /(\^\{[^}]+\}|_\{[^}]+\}|\^[A-Za-z0-9+\-]|_[A-Za-z0-9+\-])/g;
   let lastIndex = 0;
@@ -146,7 +70,7 @@ function toPptxRichRuns(
     if (match.index > lastIndex) {
       runs.push({
         text: normalized.slice(lastIndex, match.index),
-        options: { fontSize: baseOpts.fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
+        options: { fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
       });
     }
     const token = match[0];
@@ -155,7 +79,7 @@ function toPptxRichRuns(
     runs.push({
       text: inner,
       options: {
-        fontSize: baseOpts.fontSize,
+        fontSize,
         color: baseOpts.color,
         bold: baseOpts.bold,
         fontFace,
@@ -169,39 +93,30 @@ function toPptxRichRuns(
   if (lastIndex < normalized.length) {
     runs.push({
       text: normalized.slice(lastIndex),
-      options: { fontSize: baseOpts.fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
+      options: { fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
     });
   }
 
   if (runs.length === 0) {
     runs.push({
       text: normalized,
-      options: { fontSize: baseOpts.fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
+      options: { fontSize, color: baseOpts.color, bold: baseOpts.bold, fontFace },
     });
   }
 
   return runs;
 }
 
-function extractFirstTable(raw: string): { textBefore: string; rows: string[][]; textAfter: string } | null {
-  const tableMatch = raw.match(/<table[\s\S]*?<\/table>/i);
-  if (!tableMatch || tableMatch.index === undefined) return null;
-
-  const htmlTable = tableMatch[0];
-  const rowMatches = htmlTable.match(/<tr[\s\S]*?<\/tr>/gi) ?? [];
-  const rows: string[][] = [];
-  for (const rowHtml of rowMatches) {
-    const cellMatches = rowHtml.match(/<(?:td|th)[^>]*>[\s\S]*?<\/(?:td|th)>/gi) ?? [];
-    const cells = cellMatches.map((c) => normalizeLatexToText(c));
-    if (cells.length > 0) rows.push(cells);
+function estimateLines(text: string, widthIn: number, fontPt: number): number {
+  const plain = normalizeLatexToText(text);
+  if (!plain) return 0;
+  const charsPerLine = Math.max(22, Math.floor((widthIn * 72) / (fontPt * 0.52)));
+  const paragraphs = plain.split("\n");
+  let lines = 0;
+  for (const p of paragraphs) {
+    lines += Math.max(1, Math.ceil(p.length / charsPerLine));
   }
-  if (rows.length === 0) return null;
-
-  return {
-    textBefore: raw.slice(0, tableMatch.index),
-    rows,
-    textAfter: raw.slice(tableMatch.index + htmlTable.length),
-  };
+  return lines;
 }
 
 async function fetchImageDataUrlServer(imageUrl: string): Promise<string | null> {
@@ -230,10 +145,204 @@ async function getBrandLogoDataUrl(): Promise<string | null> {
   }
 }
 
+async function renderColumnBlocks(params: {
+  slide: PptxGenJS.Slide;
+  rawStatement: string;
+  x: number;
+  startY: number;
+  w: number;
+  maxY: number;
+  fontPt: number;
+  forceFont: string;
+}): Promise<number> {
+  const { slide, rawStatement, x, startY, w, maxY, fontPt, forceFont } = params;
+  const blocks: QuestionContentBlock[] = parseQuestionBlocks(rawStatement);
+  let cy = startY;
+
+  for (const block of blocks) {
+    if (cy >= maxY - 0.3) break;
+
+    if (block.type === "table") {
+      const allTableRows: PptxGenJS.TableRow[] = [];
+      const tableFontPt = Math.max(10, fontPt - 1.5);
+      if (block.headers.length > 0) {
+        allTableRows.push(
+          block.headers.map((h) => {
+            const cleanH = normalizeLatexToText(h);
+            return {
+              text: cleanH,
+              options: {
+                fontSize: containsDevanagari(cleanH) ? tableFontPt + 2 : tableFontPt,
+                fontFace: fontForText(cleanH),
+                bold: true,
+                fill: { color: TABLE_HEADER_BG },
+                color: BRAND_ORANGE,
+                border: { pt: 1, color: TABLE_BORDER },
+                valign: "middle",
+                align: block.isMatchColumn ? "left" : "center",
+              },
+            };
+          })
+        );
+      }
+      for (const r of block.rows) {
+        allTableRows.push(
+          r.map((cell) => {
+            const cleanCell = normalizeLatexToText(cell);
+            return {
+              text: cleanCell,
+              options: {
+                fontSize: containsDevanagari(cleanCell) ? tableFontPt + 2 : tableFontPt,
+                fontFace: fontForText(cleanCell),
+                fill: { color: PURE_BLACK },
+                color: PURE_WHITE,
+                border: { pt: 1, color: TABLE_BORDER },
+                valign: "middle",
+              },
+            };
+          })
+        );
+      }
+      const rowH = 0.28;
+      const tableH = Math.min(maxY - cy - 0.08, Math.max(0.5, allTableRows.length * rowH));
+      slide.addTable(allTableRows, {
+        x,
+        y: cy,
+        w,
+        h: tableH,
+        autoPage: false,
+      });
+      cy += tableH + 0.1;
+      continue;
+    }
+
+    if (shouldImageMaths(block.content)) {
+      const img = await renderBlockImage(block.content, w, fontPt);
+      if (img) {
+        const h = Math.min(img.hIn, Math.max(0.4, maxY - cy - 0.08));
+        slide.addImage({
+          data: img.dataUrl,
+          x,
+          y: cy,
+          w: Math.min(w, img.wIn),
+          h,
+          sizing: { type: "contain", w: Math.min(w, img.wIn), h },
+        });
+        cy += h + 0.08;
+        continue;
+      }
+    }
+
+    const lines = estimateLines(block.content, w, fontPt);
+    const boxH = Math.min(maxY - cy - 0.05, Math.max(0.38, lines * (fontPt / 72) * 1.32));
+    slide.addText(
+      toPptxRichRuns(block.content, { fontSize: fontPt, color: PURE_WHITE, forceFont }),
+      {
+        x,
+        y: cy,
+        w,
+        h: boxH,
+        valign: "top",
+        margin: 0,
+        wrap: true,
+        lineSpacingMultiple: 1.15,
+      }
+    );
+    cy += boxH + 0.08;
+  }
+
+  return cy;
+}
+
+async function renderOptionsColumn(params: {
+  slide: PptxGenJS.Slide;
+  pptx: PptxGenJS;
+  options: PlannedOption[];
+  x: number;
+  startY: number;
+  w: number;
+  fontPt: number;
+  forceFont: string;
+}): Promise<number> {
+  const { slide, pptx, options, x, startY, w, fontPt, forceFont } = params;
+  const optFontPt = Math.max(10.5, fontPt - 0.5);
+  let oy = startY;
+
+  for (const opt of options) {
+    slide.addShape(pptx.ShapeType.ellipse, {
+      x,
+      y: oy + 0.03,
+      w: 0.24,
+      h: 0.24,
+      fill: { color: BRAND_ORANGE },
+      line: { color: BRAND_ORANGE, width: 0 },
+    });
+    slide.addText(opt.marker, {
+      x,
+      y: oy + 0.03,
+      w: 0.24,
+      h: 0.24,
+      align: "center",
+      valign: "middle",
+      fontSize: 10,
+      bold: true,
+      color: PURE_BLACK,
+      fontFace: FONT_ENGLISH,
+      margin: 0,
+    });
+
+    const textX = x + 0.32;
+    const textW = Math.max(1.2, w - 0.32);
+    let rowH = 0.34;
+
+    if (shouldImageMaths(opt.text)) {
+      const optImg = await renderBlockImage(opt.text, textW, optFontPt);
+      if (optImg) {
+        const h = Math.min(optImg.hIn, 1.0);
+        slide.addImage({
+          data: optImg.dataUrl,
+          x: textX,
+          y: oy,
+          w: Math.min(textW, optImg.wIn),
+          h,
+          sizing: { type: "contain", w: Math.min(textW, optImg.wIn), h },
+        });
+        rowH = Math.max(0.34, h + 0.06);
+        oy += rowH;
+        continue;
+      }
+    }
+
+    const lines = estimateLines(opt.text, textW, optFontPt);
+    rowH = Math.max(0.34, lines * (optFontPt / 72) * 1.32 + 0.06);
+    slide.addText(
+      toPptxRichRuns(opt.text, { fontSize: optFontPt, color: PURE_WHITE, forceFont }),
+      {
+        x: textX,
+        y: oy,
+        w: textW,
+        h: rowH,
+        valign: "middle",
+        margin: 0,
+        wrap: true,
+      }
+    );
+    oy += rowH;
+  }
+
+  return oy;
+}
+
 export type RenderResult = { buffer: Buffer; slideCount: number };
 
-/** Render the deck and return the .pptx bytes plus the slide count.
- * Throws if slide validation fails (same rule the route enforced). */
+/**
+ * Server-side PPTX renderer:
+ * - One indivisible slide per question (never separates statement & options).
+ * - Compact Header: Atomic Pathshala Logo (TOP-LEFT), Question No. box (TOP-RIGHT).
+ * - Bilingual: Two columns (LEFT = English in Times New Roman, RIGHT = Hindi in Kokila).
+ * - Single-language: Full content width.
+ * - Match-the-Column & Markdown/HTML tables rendered as structured native tables.
+ */
 export async function renderQuestionsToPptx(
   questions: PptQuestionItem[],
   settings: PptExportSettings,
@@ -251,7 +360,7 @@ export async function renderQuestionsToPptx(
   pptx.layout = "LAYOUT_16x9";
   pptx.author = "Atomic Pathshala";
   pptx.company = "Atomic Pathshala";
-  pptx.title = "Atomic Pathshala — Question Practice";
+  pptx.title = "Atomic Pathshala — Practice Questions";
 
   const [logoDataUrl] = await Promise.all([getBrandLogoDataUrl()]);
 
@@ -274,256 +383,221 @@ export async function renderQuestionsToPptx(
 
     const q = planned.question;
 
-    slide.addShape(pptx.ShapeType.roundRect, {
-      x: 0.45,
-      y: 0.3,
-      w: 2.65,
-      h: 0.46,
-      fill: { color: BRAND_ORANGE },
-      line: { color: BRAND_ORANGE, width: 0 },
-      rectRadius: 0.23,
-    });
-    slide.addText(planned.headerTitle, {
-      x: 0.45,
-      y: 0.3,
-      w: 2.65,
-      h: 0.46,
-      align: "center",
-      valign: "middle",
-      fontSize: 15,
-      bold: true,
-      color: PURE_BLACK,
-      fontFace: "Calibri",
-      margin: 0,
-    });
-
+    // 1. COMPACT HEADER: Official Logo (TOP-LEFT) + Compact Question No. Box (TOP-RIGHT)
     if (logoDataUrl) {
       slide.addImage({
         data: logoDataUrl,
-        x: 12.15,
-        y: 0.25,
-        w: 0.72,
-        h: 0.72,
-        sizing: { type: "contain", w: 0.72, h: 0.72 },
+        x: 0.42,
+        y: 0.18,
+        w: 0.46,
+        h: 0.46,
+        sizing: { type: "contain", w: 0.46, h: 0.46 },
       });
     }
+    slide.addText("ATOMIC PATHSHALA", {
+      x: 0.96,
+      y: 0.22,
+      w: 3.2,
+      h: 0.38,
+      valign: "middle",
+      fontSize: 12,
+      bold: true,
+      color: PURE_WHITE,
+      fontFace: FONT_ENGLISH,
+      margin: 0,
+    });
 
-    const mediaDataUrl = planned.kind !== "OPTIONS_ONLY" ? mediaCache.get(q.id) ?? null : null;
+    slide.addShape(pptx.ShapeType.roundRect, {
+      x: 10.85,
+      y: 0.22,
+      w: 2.05,
+      h: 0.36,
+      fill: { color: BRAND_ORANGE },
+      line: { color: BRAND_ORANGE, width: 0 },
+      rectRadius: 0.08,
+    });
+    slide.addText(planned.headerTitle, {
+      x: 10.85,
+      y: 0.22,
+      w: 2.05,
+      h: 0.36,
+      align: "center",
+      valign: "middle",
+      fontSize: 12,
+      bold: true,
+      color: PURE_BLACK,
+      fontFace: FONT_ENGLISH,
+      margin: 0,
+    });
+
+    // Subtle header separator line
+    slide.addShape(pptx.ShapeType.line, {
+      x: 0.42,
+      y: 0.72,
+      w: 12.48,
+      h: 0,
+      line: { color: DIVIDER_GRAY, width: 1 },
+    });
+
+    const mediaDataUrl = mediaCache.get(q.id) ?? null;
     const hasRightDiagram = Boolean(mediaDataUrl);
-    const contentW = hasRightDiagram ? 8.15 : 11.45;
-    let cursorY = 0.94;
+    const totalW = hasRightDiagram ? 8.8 : 12.48;
+    const contentStartY = 0.84;
+    const maxStatementY = 4.6;
 
-    if (planned.kind !== "OPTIONS_ONLY") {
-      const combinedStmt = [planned.statementEn, planned.statementHi].filter(Boolean).join("\n\n");
-      const tableData = extractFirstTable(combinedStmt);
+    if (planned.effectiveLanguage === "BILINGUAL" && planned.statementHi) {
+      const colGap = 0.28;
+      const colW = (totalW - colGap) / 2;
+      const leftX = 0.42;
+      const rightX = leftX + colW + colGap;
 
-      if (tableData) {
-        const beforeText = normalizeLatexToText(tableData.textBefore);
-        if (beforeText) {
-          slide.addText(toPptxRichRuns(beforeText, { fontSize: planned.estimatedFontPt, color: PURE_WHITE }), {
-            x: 0.45,
-            y: cursorY,
-            w: contentW,
-            h: 0.75,
-            valign: "top",
-            margin: 0,
-            wrap: true,
-          });
-          cursorY += 0.78;
-        }
-
-        const pptRows: PptxGenJS.TableRow[] = tableData.rows.map((r, rIdx) =>
-          r.map((cell) => ({
-            text: cell,
-            options: {
-              fontSize: Math.max(11, planned.estimatedFontPt - 2),
-              bold: rIdx === 0,
-              fill: { color: rIdx === 0 ? "18181B" : PURE_BLACK },
-              color: PURE_WHITE,
-              border: { pt: 1, color: "52525B" },
-              valign: "middle",
-            },
-          }))
-        );
-        const tableH = Math.min(1.65, pptRows.length * 0.36);
-        slide.addTable(pptRows, { x: 0.45, y: cursorY, w: contentW, h: tableH });
-        cursorY += tableH + 0.12;
-
-        const afterText = normalizeLatexToText(tableData.textAfter);
-        if (afterText) {
-          slide.addText(toPptxRichRuns(afterText, { fontSize: planned.estimatedFontPt, color: PURE_WHITE }), {
-            x: 0.45,
-            y: cursorY,
-            w: contentW,
-            h: 0.55,
-            valign: "top",
-            margin: 0,
-            wrap: true,
-          });
-          cursorY += 0.58;
-        }
-      } else if (planned.statementEn && shouldImageMaths(planned.statementEn)) {
-        // English statement contains complex maths → render it (text + inline
-        // formulae) as one image so the maths looks exactly like a textbook.
-        const enImg = await renderBlockImage(planned.statementEn, contentW, planned.estimatedFontPt);
-        if (enImg) {
-          const h = Math.min(enImg.hIn, planned.kind === "STATEMENT_ONLY" ? 4.3 : 2.6);
-          slide.addImage({ data: enImg.dataUrl, x: 0.45, y: cursorY, w: enImg.wIn, h, sizing: { type: "contain", w: enImg.wIn, h } });
-          cursorY += h + 0.12;
-        } else {
-          slide.addText(toPptxRichRuns(planned.statementEn, { fontSize: planned.estimatedFontPt, color: PURE_WHITE }), {
-            x: 0.45, y: cursorY, w: contentW, h: 2.0, valign: "top", margin: 0, wrap: true, lineSpacingMultiple: 1.15,
-          });
-          cursorY += 2.12;
-        }
-        // Hindi (if present) stays on the native-text path, stacked below.
-        if (planned.statementHi) {
-          const hiRuns = toPptxRichRuns(planned.statementHi, { fontSize: Math.max(13, planned.estimatedFontPt - 0.5), color: PURE_WHITE });
-          const hiLines = Math.max(1, Math.ceil(normalizeLatexToText(planned.statementHi).length / (hasRightDiagram ? 68 : 96)));
-          const hiH = Math.min(2.0, Math.max(0.5, hiLines * 0.3));
-          slide.addText(hiRuns, { x: 0.45, y: cursorY, w: contentW, h: hiH, valign: "top", margin: 0, wrap: true, lineSpacingMultiple: 1.15 });
-          cursorY += hiH + 0.12;
-        }
-      } else {
-        const stmtRuns: PptxGenJS.TextProps[] = [];
-        if (planned.statementEn) {
-          stmtRuns.push(...toPptxRichRuns(planned.statementEn, { fontSize: planned.estimatedFontPt, color: PURE_WHITE }));
-        }
-        if (planned.statementHi) {
-          if (stmtRuns.length > 0) {
-            stmtRuns.push({ text: "\n", options: { fontSize: planned.estimatedFontPt } });
-          }
-          stmtRuns.push(
-            ...toPptxRichRuns(planned.statementHi, {
-              fontSize: Math.max(13, planned.estimatedFontPt - 0.5),
-              color: PURE_WHITE,
-            })
-          );
-        }
-
-        const plainLen = normalizeLatexToText(combinedStmt).length;
-        const approxLines = Math.max(
-          2,
-          Math.ceil(plainLen / (hasRightDiagram ? 68 : 96)) + (combinedStmt.match(/\n/g)?.length ?? 0)
-        );
-        const stmtBoxH =
-          planned.kind === "STATEMENT_ONLY"
-            ? Math.min(3.8, Math.max(1.8, approxLines * 0.34))
-            : Math.min(2.15, Math.max(0.72, approxLines * 0.3));
-
-        slide.addText(stmtRuns, {
-          x: 0.45,
-          y: cursorY,
-          w: contentW,
-          h: stmtBoxH,
-          valign: "top",
-          margin: 0,
-          wrap: true,
-          lineSpacingMultiple: 1.15,
-        });
-        cursorY += stmtBoxH + 0.12;
-      }
-
-      if (mediaDataUrl) {
-        slide.addImage({
-          data: mediaDataUrl,
-          x: 8.85,
-          y: 1.1,
-          w: 3.95,
-          h: 2.35,
-          sizing: { type: "contain", w: 3.95, h: 2.35 },
-        });
-      }
-    }
-
-    if (planned.sourceLabel) {
-      const badgeW = Math.min(3.6, Math.max(1.75, planned.sourceLabel.length * 0.115 + 0.45));
-      slide.addShape(pptx.ShapeType.roundRect, {
-        x: 0.45,
-        y: cursorY,
-        w: badgeW,
-        h: 0.34,
-        fill: { color: PURE_BLACK },
-        line: { color: BADGE_YELLOW, width: 1 },
-        rectRadius: 0.17,
+      // Subtle vertical divider between English (Left) and Hindi (Right)
+      slide.addShape(pptx.ShapeType.line, {
+        x: leftX + colW + colGap / 2,
+        y: contentStartY,
+        w: 0,
+        h: 4.9,
+        line: { color: DIVIDER_GRAY, width: 0.75 },
       });
-      slide.addText(planned.sourceLabel, {
-        x: 0.45,
-        y: cursorY,
-        w: badgeW,
-        h: 0.34,
-        align: "center",
-        valign: "middle",
-        fontSize: 11,
-        bold: true,
-        color: BADGE_YELLOW,
-        fontFace: "Calibri",
-        margin: 0,
+
+      const enEndY = await renderColumnBlocks({
+        slide,
+        rawStatement: planned.statementEn,
+        x: leftX,
+        startY: contentStartY,
+        w: colW,
+        maxY: maxStatementY,
+        fontPt: planned.estimatedFontPt,
+        forceFont: FONT_ENGLISH,
       });
-      cursorY += 0.44;
-    }
 
-    if (planned.kind !== "STATEMENT_ONLY") {
-      const displayOpts =
-        planned.optionsEn.length > 0
-          ? planned.optionsEn.map((o, i) => ({
-              marker: o.marker,
-              text:
-                planned.optionsHi[i]?.text && settings.language === "BILINGUAL"
-                  ? `${o.text}   |   ${planned.optionsHi[i]!.text}`
-                  : o.text,
-            }))
-          : planned.optionsHi;
+      const hiEndY = await renderColumnBlocks({
+        slide,
+        rawStatement: planned.statementHi,
+        x: rightX,
+        startY: contentStartY,
+        w: colW,
+        maxY: maxStatementY,
+        fontPt: planned.estimatedFontPt,
+        forceFont: FONT_HINDI,
+      });
 
-      const optFontPt = Math.max(13, planned.estimatedFontPt - 0.5);
-      // Variable-height stack so an option whose maths is imaged can be taller
-      // than a text row without overlapping the next option.
-      let oy = planned.kind === "OPTIONS_ONLY" ? 1.05 : cursorY + 0.04;
+      let optsY = Math.max(enEndY, hiEndY) + 0.04;
 
-      for (let idx = 0; idx < displayOpts.length; idx++) {
-        const opt = displayOpts[idx]!;
-        const optW = hasRightDiagram && idx < 2 ? 7.75 : 11.8;
-        slide.addShape(pptx.ShapeType.ellipse, {
-          x: 0.48,
-          y: oy + 0.04,
-          w: 0.28,
+      if (planned.sourceLabel) {
+        const badgeW = Math.min(3.4, Math.max(1.6, planned.sourceLabel.length * 0.1 + 0.4));
+        slide.addShape(pptx.ShapeType.roundRect, {
+          x: leftX,
+          y: optsY,
+          w: badgeW,
           h: 0.28,
-          fill: { color: BRAND_ORANGE },
-          line: { color: BRAND_ORANGE, width: 0 },
+          fill: { color: PURE_BLACK },
+          line: { color: BADGE_YELLOW, width: 1 },
+          rectRadius: 0.14,
         });
-        slide.addText(opt.marker, {
-          x: 0.48,
-          y: oy + 0.04,
-          w: 0.28,
+        slide.addText(planned.sourceLabel, {
+          x: leftX,
+          y: optsY,
+          w: badgeW,
           h: 0.28,
           align: "center",
           valign: "middle",
-          fontSize: 11.5,
+          fontSize: 10,
           bold: true,
-          color: PURE_BLACK,
-          fontFace: "Calibri",
+          color: BADGE_YELLOW,
+          fontFace: FONT_ENGLISH,
           margin: 0,
         });
-
-        let rowH = 0.42;
-        const optImg = shouldImageMaths(opt.text) ? await renderBlockImage(opt.text, optW, optFontPt) : null;
-        if (optImg) {
-          const h = Math.min(optImg.hIn, 1.4);
-          slide.addImage({ data: optImg.dataUrl, x: 0.88, y: oy + 0.02, w: optImg.wIn, h, sizing: { type: "contain", w: optImg.wIn, h } });
-          rowH = Math.max(0.42, h + 0.06);
-        } else {
-          slide.addText(toPptxRichRuns(opt.text, { fontSize: optFontPt, color: PURE_WHITE }), {
-            x: 0.88,
-            y: oy,
-            w: optW,
-            h: 0.36,
-            valign: "middle",
-            margin: 0,
-            wrap: true,
-          });
-        }
-        oy += rowH;
+        optsY += 0.36;
       }
+
+      await renderOptionsColumn({
+        slide,
+        pptx,
+        options: planned.optionsEn,
+        x: leftX,
+        startY: optsY,
+        w: colW,
+        fontPt: planned.estimatedFontPt,
+        forceFont: FONT_ENGLISH,
+      });
+
+      await renderOptionsColumn({
+        slide,
+        pptx,
+        options: planned.optionsHi.length > 0 ? planned.optionsHi : planned.optionsEn,
+        x: rightX,
+        startY: optsY,
+        w: colW,
+        fontPt: planned.estimatedFontPt,
+        forceFont: FONT_HINDI,
+      });
+    } else {
+      // Single-language: full content width (no empty second column)
+      const isHi = planned.effectiveLanguage === "HINDI";
+      const stmtText = isHi ? planned.statementHi ?? "" : planned.statementEn;
+      const optsList = isHi ? planned.optionsHi : planned.optionsEn;
+      const langFont = isHi ? FONT_HINDI : FONT_ENGLISH;
+
+      let cy = await renderColumnBlocks({
+        slide,
+        rawStatement: stmtText,
+        x: 0.42,
+        startY: contentStartY,
+        w: totalW,
+        maxY: maxStatementY,
+        fontPt: planned.estimatedFontPt,
+        forceFont: langFont,
+      });
+
+      if (planned.sourceLabel) {
+        const badgeW = Math.min(3.4, Math.max(1.6, planned.sourceLabel.length * 0.1 + 0.4));
+        slide.addShape(pptx.ShapeType.roundRect, {
+          x: 0.42,
+          y: cy,
+          w: badgeW,
+          h: 0.28,
+          fill: { color: PURE_BLACK },
+          line: { color: BADGE_YELLOW, width: 1 },
+          rectRadius: 0.14,
+        });
+        slide.addText(planned.sourceLabel, {
+          x: 0.42,
+          y: cy,
+          w: badgeW,
+          h: 0.28,
+          align: "center",
+          valign: "middle",
+          fontSize: 10,
+          bold: true,
+          color: BADGE_YELLOW,
+          fontFace: FONT_ENGLISH,
+          margin: 0,
+        });
+        cy += 0.36;
+      }
+
+      await renderOptionsColumn({
+        slide,
+        pptx,
+        options: optsList,
+        x: 0.42,
+        startY: cy + 0.04,
+        w: totalW,
+        fontPt: planned.estimatedFontPt,
+        forceFont: langFont,
+      });
+    }
+
+    if (mediaDataUrl) {
+      slide.addImage({
+        data: mediaDataUrl,
+        x: 9.45,
+        y: 0.88,
+        w: 3.45,
+        h: 2.35,
+        sizing: { type: "contain", w: 3.45, h: 2.35 },
+      });
     }
   }
 

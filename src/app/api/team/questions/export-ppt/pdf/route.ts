@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac/guard";
+import { PERMISSIONS } from "@/lib/rbac/permissions";
+import { apiError, handleApiError } from "@/lib/api/response";
+import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup/route";
+import type { PptExportSettings } from "@/lib/questions/question-ppt-plan";
+import { renderQuestionsToPdf } from "@/lib/questions/practice-pdf-render";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) return apiError("Unauthorized", 401);
+    const allowed = await hasPermission(session.user.id, PERMISSIONS.QUESTION_READ);
+    if (!allowed) return apiError("Forbidden: Question Bank read permission required.", 403);
+
+    const body = (await req.json().catch(() => ({}))) as {
+      questions?: PptQuestionItem[];
+      settings?: PptExportSettings;
+      filename?: string;
+      camDrawImages?: Record<string, string>;
+    };
+
+    const questions = Array.isArray(body.questions) ? body.questions : [];
+    const settings = body.settings;
+    const camDrawImages = body.camDrawImages ?? {};
+
+    if (questions.length === 0 || !settings) {
+      return apiError("Questions and export settings are required.", 400);
+    }
+
+    const buffer = await renderQuestionsToPdf(questions, settings, {
+      camDrawImages,
+      origin: req.nextUrl.origin,
+      cookie: req.headers.get("cookie"),
+    });
+
+    const safeName =
+      (body.filename || "Atomic_Pathshala_Practice_Questions.pdf")
+        .replace(/[^A-Za-z0-9._-]/g, "_")
+        .replace(/\.(pptx|pdf)$/i, "") + ".pdf";
+
+    return new NextResponse(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

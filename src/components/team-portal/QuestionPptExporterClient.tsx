@@ -8,12 +8,14 @@ import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup
 import {
   buildSlidePlan,
   DEFAULT_PPT_SETTINGS,
+  generateQuestionsPdf,
   generateQuestionsPptx,
   validateSlidesBeforeExport,
   type PptExportSettings,
   type PptFontMode,
   type PptLanguageMode,
 } from "@/lib/questions/question-ppt-generator";
+import { parseQuestionBlocks } from "@/lib/questions/question-layout";
 
 interface ExportHistoryEntry {
   id: string;
@@ -32,6 +34,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
   const [rawInput, setRawInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const [questions, setQuestions] = useState<PptQuestionItem[]>([]);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
@@ -160,6 +163,27 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
       else next.add(id);
       return next;
     });
+  };
+
+  const handleDownloadPdf = async () => {
+    if (activeQuestions.length === 0) {
+      toast.error("No active questions selected to export.");
+      return;
+    }
+    if (!previewConfirmed) {
+      toast.warning("Please verify the slide preview and check the confirmation box before downloading.");
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const result = await generateQuestionsPdf(activeQuestions, settings, filename);
+      toast.success(`Downloaded ${result.filename}`);
+    } catch (err) {
+      console.error("PDF export failed:", err);
+      toast.error("Failed to generate Practice PDF. Please retry.");
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   const handleDownloadPpt = async () => {
@@ -597,95 +621,194 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                 style={{ width: `${zoomPercent}%`, maxWidth: "100%" }}
                 className="transition-all"
               >
-                <div className="w-full aspect-video bg-black text-white rounded-xl shadow-2xl border border-zinc-800 p-4 sm:p-6 flex flex-col justify-between overflow-hidden relative">
-                  {/* UPPER PORTION: Header + Logo + Question + Source Badge + Options */}
+                <div className="w-full aspect-video bg-black text-white rounded-xl shadow-2xl border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between overflow-hidden relative">
+                  {/* UPPER PORTION: Compact Header (Logo Top-Left, Q.No Top-Right) + Two-Column Bilingual / Full-Width Single Language */}
                   <div className="space-y-2.5">
-                    {/* Top Row: Orange Pill Header (Left) + Original Atomic Pathshala Logo (Right) */}
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="inline-flex items-center px-4 py-1 rounded-full bg-orange-500 text-black font-extrabold text-xs sm:text-sm tracking-tight shrink-0">
+                    <div className="flex items-center justify-between gap-4 pb-2 border-b border-zinc-800">
+                      <div className="flex items-center gap-2">
+                        <img
+                          src="/brand/logo.png"
+                          alt="Atomic Pathshala Logo"
+                          className="h-8 w-auto object-contain shrink-0"
+                        />
+                        <span className="text-xs font-bold tracking-wide text-zinc-200" style={{ fontFamily: "'Times New Roman', serif" }}>
+                          ATOMIC PATHSHALA
+                        </span>
+                        {currentSlide.sourceLabel && (
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-black border border-yellow-400 text-yellow-400 text-[10px] font-bold">
+                            {currentSlide.sourceLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className="inline-flex items-center px-3 py-1 rounded-md bg-orange-500 text-black font-bold text-xs tracking-tight shrink-0"
+                        style={{ fontFamily: "'Times New Roman', serif" }}
+                      >
                         {currentSlide.headerTitle}
                       </div>
-
-                      <img
-                        src="/brand/logo.png"
-                        alt="Atomic Pathshala Logo"
-                        className="w-10 h-10 sm:w-12 sm:h-12 object-contain shrink-0"
-                      />
                     </div>
 
-                    {/* Question Statement + Right-side Diagram */}
-                    {currentSlide.kind !== "OPTIONS_ONLY" && (
-                      <div className="flex flex-col sm:flex-row gap-4 items-start">
-                        <div className="flex-1 min-w-0 space-y-1.5 text-xs sm:text-sm text-white leading-snug">
-                          {currentSlide.statementEn && (
-                            <FormulaText text={currentSlide.statementEn} className="block text-white" />
-                          )}
-                          {currentSlide.statementHi && (
-                            <FormulaText text={currentSlide.statementHi} className="block text-zinc-100 pt-1" />
-                          )}
-                        </div>
-
-                        {currentSlide.question.camDrawData ? (
-                          <div className="w-full sm:w-48 shrink-0 p-1.5 rounded bg-white flex justify-center">
-                            <CamDrawRenderer
-                              document={currentSlide.question.camDrawData as Parameters<typeof CamDrawRenderer>[0]["document"]}
-                              theme="light"
-                              maxWidth={190}
-                              className="w-full max-w-full"
-                            />
-                          </div>
-                        ) : currentSlide.question.imageUrl ? (
-                          <div className="w-full sm:w-48 shrink-0 flex justify-center">
-                            <img
-                              src={currentSlide.question.imageUrl}
-                              alt="Question Diagram"
-                              className="max-h-32 max-w-full object-contain"
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                    )}
-
-                    {/* Dynamic Source Badge (Yellow text, thin yellow outline, black bg; hidden if unavailable) */}
-                    {currentSlide.sourceLabel && (
-                      <div>
-                        <span className="inline-block px-3 py-0.5 rounded-full bg-black border border-yellow-400 text-yellow-400 text-[10px] sm:text-[11px] font-bold">
-                          {currentSlide.sourceLabel}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Options: Vertically aligned 1, 2, 3, 4 with orange circle markers & white text (no boxes/borders) */}
-                    {currentSlide.kind !== "STATEMENT_ONLY" && (
-                      <div className="space-y-1.5 pt-0.5">
-                        {(currentSlide.optionsEn.length > 0
-                          ? currentSlide.optionsEn
-                          : currentSlide.optionsHi
-                        ).map((opt, idx) => {
-                          const hiText =
-                            settings.language === "BILINGUAL" ? currentSlide.optionsHi[idx]?.text : null;
-                          return (
-                            <div key={opt.marker} className="flex items-start gap-2.5 text-xs sm:text-sm text-white">
-                              <span className="w-5 h-5 rounded-full bg-orange-500 text-black font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
-                                {opt.marker}
-                              </span>
-                              <div className="flex-1 min-w-0 leading-snug">
-                                <FormulaText text={opt.text} className="inline text-white" />
-                                {hiText && (
-                                  <span className="text-zinc-300 ml-2">
-                                    | <FormulaText text={hiText} className="inline text-zinc-200" />
-                                  </span>
-                                )}
+                    {/* Question Statement + Tables + Options + Right-side Diagram */}
+                    <div className="flex flex-col sm:flex-row gap-3 items-start">
+                      <div className="flex-1 min-w-0">
+                        {currentSlide.effectiveLanguage === "BILINGUAL" && currentSlide.statementHi ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="sm:border-r sm:border-zinc-800 sm:pr-3 space-y-1.5 text-xs text-white leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
+                              {parseQuestionBlocks(currentSlide.statementEn).map((b, bi) =>
+                                b.type === "table" ? (
+                                  <table key={bi} className="w-full border-collapse text-[11px] my-1">
+                                    {b.headers.length > 0 && (
+                                      <thead>
+                                        <tr>
+                                          {b.headers.map((h, hi) => (
+                                            <th key={hi} className="border border-zinc-600 bg-zinc-900 px-1.5 py-1 text-left text-orange-400">{h}</th>
+                                          ))}
+                                        </tr>
+                                      </thead>
+                                    )}
+                                    <tbody>
+                                      {b.rows.map((r, ri) => (
+                                        <tr key={ri}>
+                                          {r.map((c, ci) => (
+                                            <td key={ci} className="border border-zinc-700 px-1.5 py-1">{c}</td>
+                                          ))}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                ) : (
+                                  <FormulaText key={bi} text={b.content} className="block text-white" />
+                                )
+                              )}
+                              <div className="space-y-1 pt-1">
+                                {currentSlide.optionsEn.map((opt) => (
+                                  <div key={opt.marker} className="flex items-start gap-1.5 text-xs text-white">
+                                    <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                      {opt.marker}
+                                    </span>
+                                    <FormulaText text={opt.text} className="inline text-white" />
+                                  </div>
+                                ))}
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
 
-                  {/* LOWER PORTION: Pure Blank Black Area for Live Pen-Tab / Whiteboard Solution */}
-                  <div className="flex-1 min-h-[28%]" />
+                            <div className="space-y-1.5 text-sm text-zinc-100 leading-snug" style={{ fontFamily: "'Kokila', 'Noto Serif Devanagari', serif" }}>
+                              {parseQuestionBlocks(currentSlide.statementHi).map((b, bi) =>
+                                b.type === "table" ? (
+                                  <table key={bi} className="w-full border-collapse text-xs my-1">
+                                    {b.headers.length > 0 && (
+                                      <thead>
+                                        <tr>
+                                          {b.headers.map((h, hi) => (
+                                            <th key={hi} className="border border-zinc-600 bg-zinc-900 px-1.5 py-1 text-left text-orange-400">{h}</th>
+                                          ))}
+                                        </tr>
+                                      </thead>
+                                    )}
+                                    <tbody>
+                                      {b.rows.map((r, ri) => (
+                                        <tr key={ri}>
+                                          {r.map((c, ci) => (
+                                            <td key={ci} className="border border-zinc-700 px-1.5 py-1">{c}</td>
+                                          ))}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                ) : (
+                                  <FormulaText key={bi} text={b.content} className="block text-zinc-100" />
+                                )
+                              )}
+                              <div className="space-y-1 pt-1">
+                                {(currentSlide.optionsHi.length > 0 ? currentSlide.optionsHi : currentSlide.optionsEn).map((opt) => (
+                                  <div key={opt.marker} className="flex items-start gap-1.5 text-sm text-zinc-100">
+                                    <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5" style={{ fontFamily: "'Times New Roman', serif" }}>
+                                      {opt.marker}
+                                    </span>
+                                    <FormulaText text={opt.text} className="inline text-zinc-100" />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className="space-y-1.5 text-xs sm:text-sm text-white leading-snug"
+                            style={{
+                              fontFamily:
+                                currentSlide.effectiveLanguage === "HINDI"
+                                  ? "'Kokila', 'Noto Serif Devanagari', serif"
+                                  : "'Times New Roman', serif",
+                            }}
+                          >
+                            {parseQuestionBlocks(
+                              currentSlide.effectiveLanguage === "HINDI"
+                                ? currentSlide.statementHi ?? ""
+                                : currentSlide.statementEn
+                            ).map((b, bi) =>
+                              b.type === "table" ? (
+                                <table key={bi} className="w-full border-collapse text-xs my-1">
+                                  {b.headers.length > 0 && (
+                                    <thead>
+                                      <tr>
+                                        {b.headers.map((h, hi) => (
+                                          <th key={hi} className="border border-zinc-600 bg-zinc-900 px-2 py-1 text-left text-orange-400">{h}</th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                  )}
+                                  <tbody>
+                                    {b.rows.map((r, ri) => (
+                                      <tr key={ri}>
+                                        {r.map((c, ci) => (
+                                          <td key={ci} className="border border-zinc-700 px-2 py-1">{c}</td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              ) : (
+                                <FormulaText key={bi} text={b.content} className="block text-white" />
+                              )
+                            )}
+                            <div className="space-y-1 pt-1">
+                              {(currentSlide.effectiveLanguage === "HINDI"
+                                ? currentSlide.optionsHi
+                                : currentSlide.optionsEn
+                              ).map((opt) => (
+                                <div key={opt.marker} className="flex items-start gap-2 text-xs sm:text-sm text-white">
+                                  <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5" style={{ fontFamily: "'Times New Roman', serif" }}>
+                                    {opt.marker}
+                                  </span>
+                                  <FormulaText text={opt.text} className="inline text-white" />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {currentSlide.question.camDrawData ? (
+                        <div className="w-full sm:w-44 shrink-0 p-1.5 rounded bg-white flex justify-center">
+                          <CamDrawRenderer
+                            document={currentSlide.question.camDrawData as Parameters<typeof CamDrawRenderer>[0]["document"]}
+                            theme="light"
+                            maxWidth={176}
+                            className="w-full max-w-full"
+                          />
+                        </div>
+                      ) : currentSlide.question.imageUrl ? (
+                        <div className="w-full sm:w-44 shrink-0 flex justify-center">
+                          <img
+                            src={currentSlide.question.imageUrl}
+                            alt="Question Diagram"
+                            className="max-h-32 max-w-full object-contain"
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -730,15 +853,26 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                 </span>
               </label>
 
-              <button
-                type="button"
-                disabled={exporting || !previewConfirmed || !validation.valid || activeQuestions.length === 0}
-                onClick={() => void handleDownloadPpt()}
-                className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-black text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-base">download</span>
-                <span>{exporting ? "Generating Editable .pptx..." : "Download Editable PPTX"}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={exportingPdf || !previewConfirmed || !validation.valid || activeQuestions.length === 0}
+                  onClick={() => void handleDownloadPdf()}
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-base">picture_as_pdf</span>
+                  <span>{exportingPdf ? "Generating Practice PDF..." : "Download Practice PDF"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting || !previewConfirmed || !validation.valid || activeQuestions.length === 0}
+                  onClick={() => void handleDownloadPpt()}
+                  className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-black text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-base">download</span>
+                  <span>{exporting ? "Generating Editable .pptx..." : "Download Editable PPTX"}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

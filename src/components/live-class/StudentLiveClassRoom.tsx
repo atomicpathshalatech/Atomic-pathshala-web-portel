@@ -718,12 +718,14 @@ export function StudentLiveClassRoom({
   // Client-only component (ssr: false), so the first render already picks
   // the right layout — a phone never mounts the desktop one, even briefly.
   // Layout follows how the phone is held, not the viewport's shape (keyboard-safe).
+  // Require both min-width: 768px AND min-height: 500px so rotating a phone
+  // to landscape (e.g. 844x390) never flips to desktop and remounts the player.
   useDeviceOrientationClass();
   const [isDesktopViewport, setIsDesktopViewport] = useState(
-    () => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 768px) and (min-height: 500px)").matches
   );
   useEffect(() => {
-    const mql = window.matchMedia("(min-width: 768px)");
+    const mql = window.matchMedia("(min-width: 768px) and (min-height: 500px)");
     setIsDesktopViewport(mql.matches);
     const handler = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
     mql.addEventListener("change", handler);

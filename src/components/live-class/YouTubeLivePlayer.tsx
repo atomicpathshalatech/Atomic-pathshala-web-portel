@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo, type ReactNode } from "react";
+import { exponentialBackoffDelay } from "@/lib/video/adapters";
+import { emitPlaybackDiagnostic } from "@/lib/video/diagnostics";
 
 export type YouTubeLivePlayerProps = {
   youtubeVideoId: string | null;
@@ -53,6 +55,8 @@ export function YouTubeLivePlayer({
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [retryKey, setRetryKey] = useState(0);
+  const autoRetryCountRef = useRef(0);
+  const autoRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [clientOrigin, setClientOrigin] = useState("");
 
   useEffect(() => {
@@ -125,11 +129,32 @@ export function YouTubeLivePlayer({
             },
             onStateChange: (e: any) => {
               const YT = (window as any).YT;
-              if (e.data === YT.PlayerState.PLAYING) setHasEmbedError(false);
+              if (e.data === YT.PlayerState.PLAYING) {
+                setHasEmbedError(false);
+                autoRetryCountRef.current = 0;
+              }
             },
             onError: (e: any) => {
               const code = Number(e?.data) || 0;
               console.warn("[YouTubeLivePlayer] Player error code:", code);
+              emitPlaybackDiagnostic({
+                videoId: youtubeVideoId || title,
+                mode: "live",
+                event: "error",
+                adapter: "youtube",
+                errorCode: code,
+              });
+              // Transient HTML5/network error (code 5 or 0): auto-reconnect with exponential backoff
+              if ((code === 5 || code === 0) && autoRetryCountRef.current < 3) {
+                const attempt = autoRetryCountRef.current++;
+                const delay = exponentialBackoffDelay(attempt, 1500, 10000);
+                if (autoRetryTimerRef.current) clearTimeout(autoRetryTimerRef.current);
+                autoRetryTimerRef.current = setTimeout(() => {
+                  setHasEmbedError(false);
+                  setRetryKey((k) => k + 1);
+                }, delay);
+                return;
+              }
               if (code === 150 || code === 101 || code === 100 || code === 153 || code === 5) {
                 setEmbedErrorCode(code);
                 setHasEmbedError(true);
@@ -168,12 +193,27 @@ export function YouTubeLivePlayer({
     return () => {
       cancelled = true;
       clearInterval(poll);
+      if (autoRetryTimerRef.current) clearTimeout(autoRetryTimerRef.current);
       playerRef.current = null;
       try {
         player?.destroy?.();
       } catch {}
     };
-  }, [playerKey, isLive, ytPlayerElementId]);
+  }, [playerKey, isLive, ytPlayerElementId, youtubeVideoId, title]);
+
+  // Auto-reconnect live stream when internet returns after an interruption
+  useEffect(() => {
+    if (!isLive) return;
+    const onOnline = () => {
+      if (hasEmbedError) {
+        autoRetryCountRef.current = 0;
+        setHasEmbedError(false);
+        setRetryKey((k) => k + 1);
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [isLive, hasEmbedError]);
 
   const unmuteNow = useCallback(() => {
     try {
@@ -322,6 +362,7 @@ export function YouTubeLivePlayer({
   return (
     <div
       ref={containerRef}
+      data-video-player="true"
       className={`w-full flex flex-col bg-black ${isFullscreen ? "h-screen" : "h-full"} ${className}`}
     >
       <div className="relative w-full flex-1 min-h-0 bg-black overflow-hidden">

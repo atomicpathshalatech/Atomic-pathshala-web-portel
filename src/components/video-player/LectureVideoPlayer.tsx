@@ -16,9 +16,14 @@ import {
   attachHlsStream,
   clampSeekTime,
   detectVideoAdapterKind,
+  exponentialBackoffDelay,
   type HlsAdapterHandle,
   type PlaybackQualityLevel,
 } from "@/lib/video/adapters";
+import {
+  classifyPlaybackError,
+  emitPlaybackDiagnostic,
+} from "@/lib/video/diagnostics";
 import {
   isCurrentlyInPictureInPicture,
   isPictureInPictureSupported,
@@ -173,6 +178,13 @@ export function LectureVideoPlayer({
   const [isInPip, setIsInPip] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   const miniResumeTimeRef = useRef<number | null>(null);
+  const lastKnownTimeRef = useRef<number>(0);
+  const prevLectureIdRef = useRef<string>(lectureId);
+  const prevVideoUrlRef = useRef<string>("");
+  const pendingUrlRestoreRef = useRef<{ time: number; wasPlaying: boolean; speed: number } | null>(null);
+  const nativeRetryCountRef = useRef<number>(0);
+  const nativeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPlayingRef = useRef<boolean>(false);
 
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -333,11 +345,60 @@ export function LectureVideoPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lectureId]);
 
-  // Attach HLS.js or native HTML5 video source
+  // Reset position tracking only when switching to a different lectureId
+  useEffect(() => {
+    if (prevLectureIdRef.current !== lectureId) {
+      prevLectureIdRef.current = lectureId;
+      lastKnownTimeRef.current = 0;
+      pendingUrlRestoreRef.current = null;
+      nativeRetryCountRef.current = 0;
+      prevVideoUrlRef.current = "";
+    }
+  }, [lectureId]);
+
+  // Attach HLS.js or native HTML5 video source, preserving position across URL renewals
   useEffect(() => {
     const v = videoRef.current;
     if (!v || isYouTube || !videoUrl) return;
     setStreamError(null);
+    if (nativeRetryTimerRef.current) {
+      clearTimeout(nativeRetryTimerRef.current);
+      nativeRetryTimerRef.current = null;
+    }
+
+    // If the URL changed for the SAME lecture (e.g. R2 presigned URL renewal or recovery),
+    // snapshot the current position & play state so we resume seamlessly instead of resetting to 0.
+    const isSameLectureUrlSwap =
+      Boolean(prevVideoUrlRef.current) &&
+      prevVideoUrlRef.current !== videoUrl &&
+      prevLectureIdRef.current === lectureId;
+    if (isSameLectureUrlSwap) {
+      const snapTime =
+        v.currentTime > 1 ? v.currentTime : lastKnownTimeRef.current;
+      if (snapTime > 1) {
+        pendingUrlRestoreRef.current = {
+          time: snapTime,
+          wasPlaying: !v.paused || isPlayingRef.current,
+          speed: settingsRef.current.playbackSpeed,
+        };
+      }
+      emitPlaybackDiagnostic({
+        videoId: lectureId,
+        mode,
+        event: "url_refresh",
+        positionSec: snapTime,
+        adapter: adapterKind,
+      });
+    } else if (!prevVideoUrlRef.current) {
+      emitPlaybackDiagnostic({
+        videoId: lectureId,
+        mode,
+        event: "init",
+        adapter: adapterKind,
+      });
+    }
+    prevVideoUrlRef.current = videoUrl;
+
     hlsHandleRef.current?.destroy();
     hlsHandleRef.current = null;
 
@@ -354,7 +415,28 @@ export function LectureVideoPlayer({
           setSelectedQuality("Auto");
         },
         onError: (msg) => {
-          if (!cancelled) setStreamError(msg);
+          if (cancelled) return;
+          emitPlaybackDiagnostic({
+            videoId: lectureId,
+            mode,
+            event: "error",
+            positionSec: lastKnownTimeRef.current,
+            adapter: "hls",
+            errorMessage: msg,
+          });
+          setStreamError(msg);
+          onVideoError?.();
+        },
+        onRecovered: () => {
+          if (cancelled) return;
+          setStreamError(null);
+          emitPlaybackDiagnostic({
+            videoId: lectureId,
+            mode,
+            event: "recovery_success",
+            positionSec: lastKnownTimeRef.current,
+            adapter: "hls",
+          });
         },
       }).then((handle) => {
         if (cancelled) {
@@ -375,7 +457,52 @@ export function LectureVideoPlayer({
       v.src = videoUrl;
     }
     return undefined;
-  }, [videoUrl, adapterKind, isYouTube, mode]);
+  }, [videoUrl, adapterKind, isYouTube, mode, lectureId, onVideoError]);
+
+  // Auto-recover when device comes back online
+  useEffect(() => {
+    if (isYouTube) return;
+    const onOnline = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (streamError || v.error) {
+        emitPlaybackDiagnostic({
+          videoId: lectureId,
+          mode,
+          event: "network_change",
+          positionSec: lastKnownTimeRef.current,
+          adapter: adapterKind,
+          errorMessage: "back_online",
+        });
+        setStreamError(null);
+        nativeRetryCountRef.current = 0;
+        if (onVideoError) {
+          onVideoError();
+        } else if (v.src) {
+          if (lastKnownTimeRef.current > 1) {
+            pendingUrlRestoreRef.current = {
+              time: lastKnownTimeRef.current,
+              wasPlaying: true,
+              speed: settingsRef.current.playbackSpeed,
+            };
+          }
+          v.load();
+        }
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      if (nativeRetryTimerRef.current) clearTimeout(nativeRetryTimerRef.current);
+      emitPlaybackDiagnostic({
+        videoId: lectureId,
+        mode,
+        event: "release",
+        positionSec: lastKnownTimeRef.current,
+        adapter: adapterKind,
+      });
+    };
+  }, [isYouTube, lectureId, mode, adapterKind, streamError, onVideoError]);
 
   // Picture-in-Picture feature detection & browser-driven state sync
   useEffect(() => {
@@ -479,7 +606,9 @@ export function LectureVideoPlayer({
   const markStarted = useCallback(() => {
     setHasStartedPlaying(true);
     setIsPlaying(true);
+    isPlayingRef.current = true;
     setIsBuffering(false);
+    nativeRetryCountRef.current = 0;
   }, []);
 
   const handleYtState = useCallback(
@@ -1037,10 +1166,32 @@ export function LectureVideoPlayer({
   }, [togglePlay, toggleMute, toggleFullscreen, skip, handleVolumeChange, volume, isPseudoFullscreen, resetControlsTimer]);
 
   // ---------- HTML5 video events ----------
+  const applyPendingRestore = useCallback((v: HTMLVideoElement) => {
+    const pending = pendingUrlRestoreRef.current;
+    if (!pending) return;
+    const dur = v.duration;
+    const target = Number.isFinite(dur) && dur > 0 ? Math.min(pending.time, Math.max(0, dur - 0.5)) : pending.time;
+    if (target > 0 && Math.abs(v.currentTime - target) > 1.5) {
+      try {
+        v.currentTime = target;
+      } catch {}
+    }
+    v.playbackRate = pending.speed || playbackSpeed;
+    if (pending.wasPlaying && v.paused) {
+      void v.play().catch(() => {});
+    }
+    if (v.readyState >= 2 && Math.abs(v.currentTime - target) <= 2) {
+      pendingUrlRestoreRef.current = null;
+    }
+  }, [playbackSpeed]);
+
   const handleTimeUpdate = () => {
     if (!videoRef.current || isYouTube) return;
     const cur = videoRef.current.currentTime;
     const dur = videoRef.current.duration || 0;
+    if (cur > 0 && !pendingUrlRestoreRef.current) {
+      lastKnownTimeRef.current = cur;
+    }
     if (!isScrubbing) setCurrentTime(cur);
     if (dur > 0) setDuration(dur);
     if (videoRef.current.buffered.length > 0) {
@@ -1444,6 +1595,7 @@ export function LectureVideoPlayer({
   return (
     <div
       ref={containerRef}
+      data-video-player="true"
       onPointerMove={(e) => {
         if (e.pointerType === "mouse") resetControlsTimer();
       }}
@@ -1512,7 +1664,54 @@ export function LectureVideoPlayer({
             if (videoElementRef) videoElementRef.current = el;
           }}
           controlsList="nodownload noremoteplayback"
-          onError={onVideoError}
+          onError={() => {
+            const v = videoRef.current;
+            const mediaCode = v?.error?.code ?? null;
+            const classified = classifyPlaybackError({
+              mediaErrorCode: mediaCode,
+              rawMessage: v?.error?.message,
+            });
+            emitPlaybackDiagnostic({
+              videoId: lectureId,
+              mode,
+              event: "error",
+              positionSec: lastKnownTimeRef.current,
+              durationSec: duration,
+              adapter: adapterKind,
+              errorCode: classified.code,
+              errorMessage: v?.error?.message || classified.userMessage,
+            });
+            if (onVideoError) {
+              onVideoError();
+              return;
+            }
+            if (classified.recoverable && nativeRetryCountRef.current < 3 && v?.src) {
+              const attempt = nativeRetryCountRef.current++;
+              const delay = exponentialBackoffDelay(attempt);
+              if (lastKnownTimeRef.current > 1) {
+                pendingUrlRestoreRef.current = {
+                  time: lastKnownTimeRef.current,
+                  wasPlaying: isPlayingRef.current,
+                  speed: settingsRef.current.playbackSpeed,
+                };
+              }
+              emitPlaybackDiagnostic({
+                videoId: lectureId,
+                mode,
+                event: "recovery_attempt",
+                positionSec: lastKnownTimeRef.current,
+                adapter: adapterKind,
+                errorCode: classified.code,
+              });
+              nativeRetryTimerRef.current = setTimeout(() => {
+                if (videoRef.current?.src) {
+                  videoRef.current.load();
+                }
+              }, delay);
+              return;
+            }
+            setStreamError(classified.userMessage);
+          }}
           poster={posterUrl || undefined}
           playsInline
           preload="metadata"
@@ -1521,17 +1720,27 @@ export function LectureVideoPlayer({
           onEnded={handleVideoEnded}
           onWaiting={() => setIsBuffering(true)}
           onPlaying={markStarted}
-          onPause={() => setIsPlaying(false)}
-          onCanPlay={() => setIsBuffering(false)}
+          onPause={() => {
+            setIsPlaying(false);
+            isPlayingRef.current = false;
+          }}
+          onCanPlay={() => {
+            setIsBuffering(false);
+            if (videoRef.current) applyPendingRestore(videoRef.current);
+          }}
           onLoadedMetadata={() => {
             if (videoRef.current) {
               setDuration(videoRef.current.duration || 0);
-              const resumeAt = miniResumeTimeRef.current ?? (initialTime > 0 ? initialTime : 0);
-              if (resumeAt > 0) {
-                videoRef.current.currentTime = resumeAt;
-                if (miniResumeTimeRef.current !== null) {
-                  miniResumeTimeRef.current = null;
-                  void videoRef.current.play().catch(() => {});
+              if (pendingUrlRestoreRef.current) {
+                applyPendingRestore(videoRef.current);
+              } else {
+                const resumeAt = miniResumeTimeRef.current ?? (initialTime > 0 ? initialTime : 0);
+                if (resumeAt > 0) {
+                  videoRef.current.currentTime = resumeAt;
+                  if (miniResumeTimeRef.current !== null) {
+                    miniResumeTimeRef.current = null;
+                    void videoRef.current.play().catch(() => {});
+                  }
                 }
               }
               videoRef.current.volume = isMuted ? 0 : volume;

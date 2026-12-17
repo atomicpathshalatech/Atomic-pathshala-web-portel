@@ -118,3 +118,51 @@ export async function generateQuestionsPptx(
 
   return { slideCount: slides.length, filename: safeName };
 }
+
+export async function generateQuestionsPdf(
+  questions: PptQuestionItem[],
+  settings: PptExportSettings,
+  filename = "Atomic_Pathshala_Practice_Questions.pdf"
+): Promise<{ filename: string }> {
+  const camDrawImages: Record<string, string> = {};
+  await Promise.all(
+    questions.map(async (q) => {
+      if (q.camDrawData) {
+        const png = await renderCamDrawToPngDataUrl(q.camDrawData);
+        if (png) camDrawImages[q.id] = png;
+      }
+    })
+  );
+
+  const safeName = filename.replace(/\.(pptx|pdf)$/i, "") + ".pdf";
+  const res = await fetch("/api/team/questions/export-ppt/pdf", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      questions,
+      settings,
+      filename: safeName,
+      camDrawImages,
+    }),
+  });
+
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson.error || "Failed to generate Practice PDF.");
+  }
+
+  const blob = await res.blob();
+  const downloadUrl = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement("a");
+    a.href = downloadUrl;
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(downloadUrl);
+  }
+
+  return { filename: safeName };
+}

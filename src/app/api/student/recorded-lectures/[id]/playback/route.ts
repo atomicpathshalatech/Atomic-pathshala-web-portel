@@ -12,8 +12,8 @@ import { RecordedStorageNotConfiguredError } from "@/lib/recorded-lectures/stora
 
 export const dynamic = "force-dynamic";
 
-// Short-lived signed URL: long enough to avoid mid-lecture stalls, short enough to prevent link sharing.
-const URL_TTL_SECONDS = 1800;
+// Long enough for an entire 60-90+ minute lecture without mid-playback URL renewal.
+const URL_TTL_SECONDS = 14400;
 
 /**
  * Playback authorisation for one recorded lecture: re-checks the student's

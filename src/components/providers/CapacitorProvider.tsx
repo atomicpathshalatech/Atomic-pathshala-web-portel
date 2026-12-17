@@ -72,13 +72,31 @@ export function CapacitorProvider({ children }: { children: React.ReactNode }) {
     });
 
     // Back in the app after a while: show what changed meanwhile (a class
-    // that ended, a new test) instead of the screen as it was.
+    // that ended, a new test) instead of the screen as it was — EXCEPT on
+    // active video playback, live class, or exam routes where refreshing the
+    // RSC tree would mint a new presigned URL or reset the player.
     let hiddenAt = 0;
+    const isProtectedPlaybackRoute = (p: string | null) =>
+      Boolean(
+        p &&
+          (p.startsWith('/watch') ||
+            p.startsWith('/recorded-lectures') ||
+            p.startsWith('/live-class') ||
+            p.startsWith('/classroom') ||
+            p.includes('/lectures/') ||
+            p.includes('/attempt'))
+      );
     const onBackground = () => {
       hiddenAt = Date.now();
     };
     const onForeground = () => {
-      if (hiddenAt && Date.now() - hiddenAt > 30_000) routerRef.current.refresh();
+      if (
+        hiddenAt &&
+        Date.now() - hiddenAt > 30_000 &&
+        !isProtectedPlaybackRoute(pathnameRef.current)
+      ) {
+        routerRef.current.refresh();
+      }
       hiddenAt = 0;
     };
     window.addEventListener('app:background', onBackground);

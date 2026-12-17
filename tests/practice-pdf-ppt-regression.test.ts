@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  FONT_ENGLISH,
+  FONT_HINDI,
+  containsDevanagari,
+  fontForText,
+  parseQuestionBlocks,
+} from "../src/lib/questions/question-layout";
+import {
+  buildSlidePlan,
+  DEFAULT_PPT_SETTINGS,
+  validateSlidesBeforeExport,
+} from "../src/lib/questions/question-ppt-plan";
+import type { PptQuestionItem } from "../src/app/api/team/questions/export-ppt/lookup/route";
+
+const ROOT = process.cwd();
+const readSrc = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+function makeSampleQuestion(overrides: Partial<PptQuestionItem> = {}): PptQuestionItem {
+  return {
+    id: overrides.id ?? "q_1",
+    questionCode: "AP-TEST-01",
+    subject: "CHEMISTRY",
+    chapter: "Chemical Kinetics",
+    topic: "Order of Reaction",
+    type: "MCQ_SINGLE",
+    difficulty: "MEDIUM",
+    sourceLabel: "NEET PYQ – 2023",
+    imageUrl: null,
+    camDrawData: null,
+    english: {
+      statement: "Consider the following statements about zero-order reactions:\n(a) Rate is independent of concentration.",
+      options: { A: "Only (a)", B: "Only (b)", C: "Both (a) and (b)", D: "Neither (a) nor (b)" },
+      correctOptionIds: ["A"],
+    },
+    hindi: {
+      statement: "शून्य क्रम अभिक्रियाओं के बारे में निम्नलिखित कथनों पर विचार करें:\n(a) दर सांद्रता पर निर्भर नहीं करती है।",
+      options: { A: "केवल (a)", B: "केवल (b)", C: "(a) और (b) दोनों", D: "न तो (a) और न ही (b)" },
+      correctOptionIds: ["A"],
+    },
+    warnings: [],
+    ...overrides,
+  };
+}
+
+test("Bundled Kokila and Times New Roman fonts exist in public/fonts", () => {
+  for (const f of ["kokila.ttf", "kokilab.ttf", "times.ttf", "timesbd.ttf"]) {
+    assert.ok(fs.existsSync(path.join(ROOT, "public", "fonts", f)), `Missing ${f}`);
+  }
+});
+
+test("Font selection strictly enforces Kokila for Hindi and Times New Roman for English", () => {
+  assert.equal(containsDevanagari("शून्य क्रम अभिक्रिया"), true);
+  assert.equal(containsDevanagari("Zero order reaction"), false);
+  assert.equal(fontForText("शून्य क्रम अभिक्रिया"), FONT_HINDI);
+  assert.equal(fontForText("Zero order reaction"), FONT_ENGLISH);
+});
+
+test("parseQuestionBlocks parses Markdown pipe tables and Match-the-Column HTML tables", () => {
+  const md = [
+    "For the reaction $A + B \\rightarrow C$, the data are:",
+    "| Exp | $[A]_0$ | $[B]_0$ | Initial Rate |",
+    "| :--- | :--- | :--- | :--- |",
+    "| 1 | 0.1 | 0.1 | $2 \\times 10^{-3}$ |",
+    "| 2 | 0.2 | 0.1 | $4 \\times 10^{-3}$ |",
+    "Find the rate law.",
+  ].join("\n");
+
+  const blocks = parseQuestionBlocks(md);
+  assert.equal(blocks.length, 3);
+  assert.equal(blocks[0]?.type, "text");
+  assert.equal(blocks[1]?.type, "table");
+  if (blocks[1]?.type === "table") {
+    assert.equal(blocks[1].headers.length, 4);
+    assert.equal(blocks[1].rows.length, 2);
+  }
+  assert.equal(blocks[2]?.type, "text");
+
+  const matchHtml = `Match Column I with Column II:<table><tr><th>Column I</th><th>Column II</th></tr><tr><td>A. Zero order</td><td>1. $t_{1/2} \\propto [R]_0$</td></tr><tr><td>B. First order</td><td>2. $t_{1/2}$ independent of $[R]_0$</td></tr></table>`;
+  const mBlocks = parseQuestionBlocks(matchHtml);
+  assert.equal(mBlocks.length, 2);
+  assert.equal(mBlocks[1]?.type, "table");
+  if (mBlocks[1]?.type === "table") {
+    assert.equal(mBlocks[1].isMatchColumn, true);
+    assert.equal(mBlocks[1].rows.length, 2);
+  }
+});
+
+test("buildSlidePlan never splits statements and options across slides and detects single-language questions", () => {
+  const longBilingual = makeSampleQuestion({
+    id: "q_long",
+    english: {
+      statement: "Long statement ".repeat(60),
+      options: { A: "Long option A ".repeat(8), B: "Long option B ".repeat(8), C: "Option C", D: "Option D" },
+      correctOptionIds: ["A"],
+    },
+    hindi: {
+      statement: "लंबा कथन ".repeat(60),
+      options: { A: "विकल्प A ".repeat(8), B: "विकल्प B ".repeat(8), C: "विकल्प C", D: "विकल्प D" },
+      correctOptionIds: ["A"],
+    },
+  });
+
+  const englishOnly = makeSampleQuestion({ id: "q_en", hindi: null });
+  const hindiOnly = makeSampleQuestion({ id: "q_hi", english: null });
+
+  const slides = buildSlidePlan([longBilingual, englishOnly, hindiOnly], {
+    ...DEFAULT_PPT_SETTINGS,
+    language: "BILINGUAL",
+    splitLongQuestions: true,
+  });
+
+  assert.equal(slides.length, 3);
+  assert.ok(slides.every((s) => s.kind === "FULL" && !s.isSplit));
+  assert.equal(slides[0]?.headerTitle, "Question No. 01");
+  assert.equal(slides[0]?.effectiveLanguage, "BILINGUAL");
+  assert.equal(slides[1]?.headerTitle, "Question No. 02");
+  assert.equal(slides[1]?.effectiveLanguage, "ENGLISH");
+  assert.equal(slides[2]?.headerTitle, "Question No. 03");
+  assert.equal(slides[2]?.effectiveLanguage, "HINDI");
+
+  const validation = validateSlidesBeforeExport(slides);
+  assert.equal(validation.valid, true);
+});
+
+test("PPTX and PDF renderers enforce header layout, fonts, and indivisible pagination", () => {
+  const pptRender = readSrc("src/lib/questions/ppt-render.ts");
+  assert.ok(pptRender.includes("FONT_ENGLISH"));
+  assert.ok(pptRender.includes("FONT_HINDI"));
+  assert.equal(pptRender.includes("Nirmala UI"), false);
+  assert.equal(pptRender.includes("Calibri"), false);
+
+  const pdfRender = readSrc("src/lib/questions/practice-pdf-render.ts");
+  assert.ok(pdfRender.includes("font-family: 'Times New Roman'"));
+  assert.ok(pdfRender.includes("font-family: 'Kokila'"));
+  assert.ok(pdfRender.includes("q-bilingual-grid"));
+  assert.ok(pdfRender.includes("break-inside: avoid"));
+  assert.ok(pdfRender.includes("MAX_PAGE_CONTENT_PX"));
+});

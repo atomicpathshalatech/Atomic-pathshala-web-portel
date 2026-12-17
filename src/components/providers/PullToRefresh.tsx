@@ -33,7 +33,12 @@ export function PullToRefresh() {
         typeof window !== "undefined" &&
         (window.location.pathname.includes("/attempt") ||
           window.location.pathname.includes("/tests/") ||
-          document.querySelector("[data-exam-runner='true']"))
+          window.location.pathname.startsWith("/watch") ||
+          window.location.pathname.startsWith("/recorded-lectures") ||
+          window.location.pathname.startsWith("/live-class") ||
+          window.location.pathname.startsWith("/classroom") ||
+          window.location.pathname.includes("/lectures/") ||
+          document.querySelector("[data-exam-runner='true'], [data-video-player='true']"))
       ) {
         return;
       }

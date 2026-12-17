@@ -78,8 +78,13 @@ export async function attachHlsStream(params: {
     const hls: Hls = new HlsModule({
       enableWorker: true,
       lowLatencyMode: mode === "live",
-      maxBufferLength: 30,
-      maxMaxBufferLength: 60,
+      // Bound buffer memory for 2-3 GB RAM Android devices during 60-90m lectures
+      backBufferLength: 30,
+      maxBufferLength: mode === "live" ? 20 : 25,
+      maxMaxBufferLength: mode === "live" ? 40 : 45,
+      maxBufferSize: 40 * 1000 * 1000,
+      capLevelToPlayerSize: true,
+      liveSyncDurationCount: mode === "live" ? 3 : undefined,
       fragLoadingMaxRetry: 4,
       manifestLoadingMaxRetry: 4,
       levelLoadingMaxRetry: 4,
@@ -113,12 +118,17 @@ export async function attachHlsStream(params: {
 
     hls.on(HlsModule.Events.ERROR, (_evt, data) => {
       if (!data.fatal || destroyed) return;
+      const httpCode = (data as unknown as { response?: { code?: number } }).response?.code;
       if (data.type === HlsModule.ErrorTypes.NETWORK_ERROR) {
+        if (httpCode === 403 || httpCode === 401) {
+          onError("Stream authorization expired. Refreshing stream…");
+          return;
+        }
         if (networkRetries < 4) {
           const delay = exponentialBackoffDelay(networkRetries++);
           retryTimer = setTimeout(() => {
             if (!destroyed) {
-              hls.startLoad();
+              hls.startLoad(mode === "live" ? -1 : undefined);
               onRecovered?.();
             }
           }, delay);
@@ -126,14 +136,17 @@ export async function attachHlsStream(params: {
         }
         onError("Network connection lost. Please check your internet and retry.");
       } else if (data.type === HlsModule.ErrorTypes.MEDIA_ERROR) {
-        if (mediaRetries < 2) {
+        if (mediaRetries < 3) {
           mediaRetries++;
+          if (mediaRetries === 2) {
+            hls.swapAudioCodec();
+          }
           hls.recoverMediaError();
           onRecovered?.();
           return;
         }
         hls.destroy();
-        onError("Media playback error. Please retry.");
+        onError("Media playback error on this device. Please retry.");
       } else {
         hls.destroy();
         onError("Unable to play this video stream.");

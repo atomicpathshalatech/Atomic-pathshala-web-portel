@@ -1,16 +1,21 @@
 package com.atomicpathshala.app;
 
 import android.app.DownloadManager;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
+import android.util.Log;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
+import android.webkit.WebSettings;
 import android.widget.Toast;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -62,8 +67,12 @@ public class MainActivity extends BridgeActivity {
     private static final long SPLASH_MIN_MS = 1200;
     private static final long SPLASH_MAX_MS = 5000;
 
+    private static final String TAG = "AtomicMainActivity";
     private static final String PREFS_NAME = "atomic_prefs";
     private static final String KEY_OVERLAY_ASKED = "overlay_permission_prompted";
+    private static final String STATE_LAST_URL = "state_last_url";
+    private static final String DEFAULT_LIVE_URL = "https://ap.atomicpathshala.in/dashboard";
+    private String lastLoadedUrl = DEFAULT_LIVE_URL;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -80,46 +89,75 @@ public class MainActivity extends BridgeActivity {
             return bridge == null || bridge.getWebView().getProgress() < 100;
         });
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            String savedUrl = savedInstanceState.getString(STATE_LAST_URL);
+            if (savedUrl != null && (savedUrl.startsWith("https://") || savedUrl.startsWith("http://"))) {
+                lastLoadedUrl = savedUrl;
+            }
+        }
         getOnBackPressedDispatcher().addCallback(this, exitFullscreenOnBack);
         // The page keeps its own text size: with the phone set to large text,
         // Android scaled every font up and headers, bottom bars and buttons
         // spilled off the screen. 90 %: a little smaller than designed, so
         // everything fits on small phones too.
-        bridge.getWebView().getSettings().setTextZoom(90);
+        WebSettings webSettings = bridge.getWebView().getSettings();
+        webSettings.setTextZoom(90);
+        webSettings.setMediaPlaybackRequiresUserGesture(false);
+        webSettings.setDomStorageEnabled(true);
         keepPageClearOfSystemBars();
         handleDownloads();
 
-        final String liveUrl = "https://ap.atomicpathshala.in/dashboard";
+        final String liveUrl = lastLoadedUrl;
         final String offlineUrl = "file:///android_asset/public/offline.html";
         bridge.getWebView().setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+                    lastLoadedUrl = url;
+                }
+                super.onPageStarted(view, url, favicon);
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     String failingUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     if (failingUrl.isEmpty() || failingUrl.equals("about:blank")) {
-                        view.post(() -> {
-                            view.clearCache(true);
-                            view.loadUrl(liveUrl);
-                        });
+                        view.post(() -> view.loadUrl(liveUrl));
                         return;
                     }
                     // The live site couldn't load (no network / server
                     // unreachable). Show a bundled offline screen that
-                    // reconnects automatically instead of the raw WebView
-                    // error page, so server mode never leaves a blank screen.
+                    // reconnects automatically to the exact failing URL
+                    // instead of resetting to /dashboard.
                     if (!failingUrl.startsWith("file://")) {
-                        view.post(() -> view.loadUrl(offlineUrl));
+                        lastLoadedUrl = failingUrl;
+                        String targetOffline = offlineUrl + "?retry=" + Uri.encode(failingUrl);
+                        view.post(() -> view.loadUrl(targetOffline));
                         return;
                     }
                 }
                 super.onReceivedError(view, request, error);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                boolean didCrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail != null && detail.didCrash();
+                Log.e(TAG, "WebView renderer process gone (didCrash=" + didCrash + "); recovering without killing app");
+                // Returning true prevents Android from terminating the entire application process.
+                // Recreate the Activity so Capacitor initializes a fresh WebView at lastLoadedUrl.
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        recreate();
+                    }
+                });
+                return true;
             }
         });
 
         bridge.getWebView().post(() -> {
             String current = bridge.getWebView().getUrl();
             if (current == null || current.equals("about:blank")) {
-                bridge.getWebView().clearCache(true);
                 bridge.getWebView().loadUrl(liveUrl);
             }
         });
@@ -292,6 +330,22 @@ public class MainActivity extends BridgeActivity {
         bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         exitFullscreenOnBack.setEnabled(true);
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (lastLoadedUrl != null && !lastLoadedUrl.isEmpty()) {
+            outState.putString(STATE_LAST_URL, lastLoadedUrl);
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            Log.w(TAG, "Low memory pressure reported (level=" + level + "); keeping active playback intact");
+        }
     }
 
     private void exitFullscreen() {
