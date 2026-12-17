@@ -8,6 +8,11 @@ import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { studioProviderRouter } from "@/lib/ai-studio/router";
 import { persistGeneratedStudioAsset } from "@/lib/ai-studio/storage";
 import { createStudioJob } from "@/lib/ai-studio/jobs";
+import {
+  resolveDefaultVoiceProfile,
+  synthesizeVoiceSegment,
+  isVoiceProviderConfigured,
+} from "@/lib/ai-studio/voice/providers";
 
 const assetActionSchema = z.object({
   action: z.enum(["IMAGE", "VOICE", "VIDEO", "DIAGRAM", "SLIDE", "MUSIC", "CAPTION"]),
@@ -51,23 +56,62 @@ export async function POST(
 
     if (body.action === "VOICE") {
       await requirePermission(session.user.id, PERMISSIONS.CONTENT_STUDIO_VOICE);
-      const voice = await studioProviderRouter.generateVoice({
-        text: body.sectionText.slice(0, 4000),
-        feature: "SCRIPT_TO_VOICE",
-        userId: session.user.id,
-        roleName: session.user.role ?? undefined,
-        projectId: params.id,
-      });
+      // Prefer the creator's default cloned voice; only fall back to the generic
+      // router voice when no cloned profile exists (never a silent swap).
+      const def = await resolveDefaultVoiceProfile();
+      let buffer: Buffer;
+      let mimeType: string;
+      let usedProvider: string;
+      let usedModel: string;
+      if (def && isVoiceProviderConfigured(def.provider)) {
+        const voModel =
+          def.provider === "ELEVENLABS"
+            ? "eleven_multilingual_v2"
+            : def.provider === "SARVAM"
+            ? "bulbul:v2"
+            : "tts-1";
+        const prefs = (def.preferredSettings as Record<string, unknown> | null) || null;
+        const res = await synthesizeVoiceSegment({
+          provider: def.provider,
+          model: voModel,
+          voiceId: def.externalVoiceId,
+          text: body.sectionText.slice(0, 4000),
+          format: "mp3",
+          stability: typeof prefs?.stability === "number" ? prefs.stability : undefined,
+          styleExaggeration: typeof prefs?.style === "number" ? prefs.style : undefined,
+          similarityBoost: typeof prefs?.similarityBoost === "number" ? prefs.similarityBoost : undefined,
+          useSpeakerBoost: typeof prefs?.useSpeakerBoost === "boolean" ? prefs.useSpeakerBoost : undefined,
+          userId: session.user.id,
+          roleName: session.user.role ?? undefined,
+          projectId: params.id,
+        });
+        buffer = res.buffer;
+        mimeType = res.mimeType;
+        usedProvider = def.provider;
+        usedModel = voModel;
+      } else {
+        const voice = await studioProviderRouter.generateVoice({
+          text: body.sectionText.slice(0, 4000),
+          feature: "SCRIPT_TO_VOICE",
+          userId: session.user.id,
+          roleName: session.user.role ?? undefined,
+          projectId: params.id,
+        });
+        buffer = voice.buffer;
+        mimeType = voice.mimeType;
+        usedProvider = voice.provider;
+        usedModel = voice.model;
+      }
       const { generatedAsset } = await persistGeneratedStudioAsset({
         userId: session.user.id,
         projectId: params.id,
         assetType: "VOICEOVER",
-        buffer: voice.buffer,
+        buffer,
         filename: `${body.sectionTitle.slice(0, 30).replace(/\s+/g, "-")}.mp3`,
-        mimeType: voice.mimeType,
+        mimeType,
         title: `Voiceover: ${body.sectionTitle}`,
-        provider: voice.provider,
-        model: voice.model,
+        provider: usedProvider,
+        model: usedModel,
       });
       return apiSuccess({ asset: generatedAsset }, 201);
     }

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission, requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { getStudioReadiness } from "@/lib/ai-studio/readiness";
 
 export async function GET() {
   try {
@@ -88,6 +89,7 @@ export async function GET() {
 
     return apiSuccess({
       canViewCosts,
+      readiness: getStudioReadiness(),
       recentProjects,
       recentAssets,
       savedIdeas,

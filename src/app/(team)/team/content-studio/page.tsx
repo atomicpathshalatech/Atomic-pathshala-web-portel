@@ -5,11 +5,9 @@ import Link from "next/link";
 import {
   Plus,
   Sparkles,
-  DollarSign,
   Sliders,
   FolderKanban,
   RefreshCw,
-  GitCompare,
   AlertCircle,
   Clock,
   RotateCcw,
@@ -17,21 +15,19 @@ import {
   ArrowRight,
   Lightbulb,
   TrendingUp,
+  Rocket,
+  Pencil,
+  Image as ImageIcon,
+  BarChart3,
 } from "lucide-react";
 
 interface ProjectItem {
   id: string;
   title: string;
-  description?: string | null;
   type: string;
   status: string;
   topic?: string | null;
-  subject?: string | null;
-  platform?: string | null;
-  language: string;
   updatedAt: string;
-  owner: { id: string; name: string | null; email: string | null };
-  manager?: { id: string; name: string | null; email: string | null } | null;
   _count: { scripts: number; assets: number; jobs: number };
 }
 
@@ -55,94 +51,49 @@ interface IdeaItem {
 interface JobItem {
   id: string;
   taskType: string;
-  provider: string | null;
-  model: string | null;
   status: string;
   progress: number;
   errorMessage: string | null;
   createdAt: string;
 }
 
-interface UsageLogItem {
-  id: string;
-  feature: string;
-  provider: string;
-  model: string;
-  ok: boolean;
-  costUsd: number | null;
-  durationMs: number | null;
-  createdAt: string;
+interface ModalityReadiness {
+  modality: string;
+  configured: boolean;
+}
+interface StudioReadiness {
+  textReady: boolean;
+  unconfiguredModalities: string[];
+  modalities: ModalityReadiness[];
 }
 
-interface ManagerOption {
-  id: string;
-  name: string | null;
-  email: string | null;
-}
+const PUBLISHED = new Set(["PUBLISHED"]);
+const DONE = new Set(["PUBLISHED", "ARCHIVED"]);
 
-const PROJECT_TYPES = [
-  { value: "YOUTUBE_VIDEO", label: "YouTube Video" },
-  { value: "YOUTUBE_SHORT", label: "YouTube Short" },
-  { value: "INSTAGRAM_REEL", label: "Instagram Reel" },
-  { value: "MOTIVATIONAL_VIDEO", label: "Motivational Video" },
-  { value: "BATCH_LAUNCH", label: "Batch Launch" },
-  { value: "LECTURE", label: "Lecture" },
-  { value: "THUMBNAIL", label: "Thumbnail" },
-  { value: "CINEMATIC_PROMO", label: "Cinematic Promotional Video" },
-  { value: "SLIDE_DECK", label: "Educational Slide Presentation" },
-];
-
-export default function ContentStudioDashboardPage() {
+export default function ContentStudioHome() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [ideas, setIdeas] = useState<IdeaItem[]>([]);
   const [activeJobs, setActiveJobs] = useState<JobItem[]>([]);
   const [failedJobs, setFailedJobs] = useState<JobItem[]>([]);
-  const [generations, setGenerations] = useState<UsageLogItem[]>([]);
-  const [managers, setManagers] = useState<ManagerOption[]>([]);
-  const [canViewCosts, setCanViewCosts] = useState(false);
-  const [monthUsage, setMonthUsage] = useState<{ calls: number; costUsd: number | null; costInr: number | null }>({
-    calls: 0,
-    costUsd: null,
-    costInr: null,
-  });
-
+  const [readiness, setReadiness] = useState<StudioReadiness | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Create form fields
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState("YOUTUBE_VIDEO");
-  const [topic, setTopic] = useState("");
-  const [subject, setSubject] = useState("");
-  const [chapter, setChapter] = useState("");
-  const [targetAudience, setTargetAudience] = useState("");
-  const [platform, setPlatform] = useState("YOUTUBE");
-  const [language, setLanguage] = useState("en");
-  const [objective, setObjective] = useState("");
-  const [managerId, setManagerId] = useState("");
 
   const loadOverview = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch("/api/team/content-studio/overview");
       const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Failed to load Content Studio");
-      }
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to load Content Studio");
       const d = json.data;
       setProjects(d.recentProjects || []);
       setAssets(d.recentAssets || []);
       setIdeas(d.savedIdeas || []);
       setActiveJobs(d.activeJobs || []);
       setFailedJobs(d.failedJobs || []);
-      setGenerations(d.recentGenerations || []);
-      setManagers(d.managers || []);
-      setCanViewCosts(Boolean(d.canViewCosts));
-      setMonthUsage(d.monthUsage || { calls: 0, costUsd: null, costInr: null });
+      setReadiness(d.readiness || null);
+      setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load Content Studio");
     } finally {
@@ -153,45 +104,6 @@ export default function ContentStudioDashboardPage() {
   useEffect(() => {
     loadOverview();
   }, []);
-
-  const handleCreateProject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/team/content-studio/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          type,
-          topic: topic || undefined,
-          subject: subject || undefined,
-          chapter: chapter || undefined,
-          targetAudience: targetAudience || undefined,
-          platform,
-          language,
-          objective: objective || undefined,
-          managerId: managerId || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || "Failed to create project");
-      setTitle("");
-      setTopic("");
-      setSubject("");
-      setChapter("");
-      setTargetAudience("");
-      setObjective("");
-      setShowCreate(false);
-      await loadOverview();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create project");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const handleJobAction = async (jobId: string, action: "retry" | "cancel") => {
     try {
@@ -206,6 +118,9 @@ export default function ContentStudioDashboardPage() {
     }
   };
 
+  const published = projects.filter((p) => PUBLISHED.has(p.status));
+  const editing = projects.filter((p) => !DONE.has(p.status));
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {/* Header */}
@@ -213,14 +128,13 @@ export default function ContentStudioDashboardPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
             <Sparkles className="h-4 w-4" />
-            Atomic AI Content Studio
+            Atomic Content Studio
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-on-surface">Studio Dashboard</h1>
+          <h1 className="mt-1 text-2xl font-bold text-on-surface">Your AI content workspace</h1>
           <p className="text-sm text-on-surface-variant">
-            Manage content projects, AI generations, assets, and multi-provider workflows.
+            One idea in — a complete, production-ready content package out.
           </p>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={loadOverview}
@@ -230,45 +144,19 @@ export default function ContentStudioDashboardPage() {
             Refresh
           </button>
           <Link
-            href="/team/content-studio/research"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container"
-          >
-            <TrendingUp className="h-4 w-4" />
-            Research
-          </Link>
-          <Link
-            href="/team/content-studio/analytics"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container"
-          >
-            Analytics AI
-          </Link>
-          <Link
-            href="/team/content-studio/assets"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container"
-          >
-            Asset Library
-          </Link>
-          <Link
-            href="/team/content-studio/compare"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container"
-          >
-            <GitCompare className="h-4 w-4" />
-            Compare AI
-          </Link>
-          <Link
             href="/team/content-studio/providers"
             className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container"
           >
             <Sliders className="h-4 w-4" />
             AI Router
           </Link>
-          <button
-            onClick={() => setShowCreate((v) => !v)}
+          <Link
+            href="/team/content-studio/create"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary/90"
           >
             <Plus className="h-4 w-4" />
-            Create New Project
-          </button>
+            Create New Content
+          </Link>
         </div>
       </div>
 
@@ -278,358 +166,293 @@ export default function ContentStudioDashboardPage() {
         </div>
       )}
 
-      {/* KPI Summary */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-on-surface-variant">
-            <span>Recent Projects</span>
-            <FolderKanban className="h-4 w-4 text-primary" />
+      {/* Provider readiness */}
+      {readiness && !readiness.textReady && (
+        <div className="rounded-lg border border-error/40 bg-error-container px-4 py-3 text-sm text-on-error-container">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">No text AI provider is configured.</p>
+              <p className="mt-0.5">
+                The Studio needs at least one text provider (Gemini, OpenAI, Grok, Groq or Claude).
+                Set an API key, then open{" "}
+                <Link href="/team/content-studio/providers" className="font-medium underline">
+                  AI Router
+                </Link>{" "}
+                to verify.
+              </p>
+            </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-on-surface">{projects.length}</p>
-          <p className="mt-1 text-xs text-on-surface-variant">{ideas.length} saved content ideas</p>
         </div>
-
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-on-surface-variant">
-            <span>Active / Failed Jobs</span>
-            <Clock className="h-4 w-4 text-secondary" />
+      )}
+      {readiness && readiness.textReady && readiness.unconfiguredModalities.length > 0 && (
+        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
+            <div>
+              <span className="font-medium text-on-surface">Some modules aren&apos;t configured yet:</span>{" "}
+              {readiness.unconfiguredModalities.join(", ")}. Add the matching API keys (see{" "}
+              <code className="rounded bg-surface-container-high px-1 py-0.5 text-[11px]">.env.example</code>) or
+              check the{" "}
+              <Link href="/team/content-studio/providers" className="font-medium text-primary underline">
+                AI Router
+              </Link>
+              .
+            </div>
           </div>
-          <p className="mt-2 text-2xl font-bold text-on-surface">
-            {activeJobs.length} <span className="text-sm font-normal text-error">/ {failedJobs.length} failed</span>
-          </p>
-          <p className="mt-1 text-xs text-on-surface-variant">Async generation queue</p>
         </div>
-
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-on-surface-variant">
-            <span>Recent Assets</span>
-            <Sparkles className="h-4 w-4 text-tertiary" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-on-surface">{assets.length}</p>
-          <Link href="/team/content-studio/assets" className="mt-1 inline-block text-xs text-primary hover:underline">
-            Open Asset Library →
-          </Link>
-        </div>
-
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-medium text-on-surface-variant">
-            <span>AI Usage (This Month)</span>
-            <DollarSign className="h-4 w-4 text-primary" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-on-surface">{monthUsage.calls} calls</p>
-          <p className="mt-1 text-xs text-on-surface-variant">
-            {canViewCosts && monthUsage.costUsd !== null
-              ? `Est. $${monthUsage.costUsd.toFixed(4)} (₹${(monthUsage.costInr ?? 0).toFixed(2)})`
-              : "Cost visibility restricted"}
-          </p>
-        </div>
-      </div>
-
-      {/* Create New Project Form */}
-      {showCreate && (
-        <form
-          onSubmit={handleCreateProject}
-          className="rounded-xl border border-primary/30 bg-surface-container-low p-5 shadow-sm space-y-4"
-        >
-          <h2 className="text-base font-semibold text-on-surface">Create New Content Project</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Project Name *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g., Organic Chemistry Aldol Condensation One-Shot"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Content Type</label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              >
-                {PROJECT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Topic</label>
-              <input
-                type="text"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder="Aldol Condensation"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Subject</label>
-              <input
-                type="text"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Chemistry / Physics / Bio"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Chapter</label>
-              <input
-                type="text"
-                value={chapter}
-                onChange={(e) => setChapter(e.target.value)}
-                placeholder="Aldehydes & Ketones"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Target Audience</label>
-              <input
-                type="text"
-                value={targetAudience}
-                onChange={(e) => setTargetAudience(e.target.value)}
-                placeholder="JEE / NEET 2027"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Platform</label>
-              <select
-                value={platform}
-                onChange={(e) => setPlatform(e.target.value)}
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              >
-                <option value="YOUTUBE">YouTube</option>
-                <option value="INSTAGRAM">Instagram</option>
-                <option value="APP">Atomic Pathshala App</option>
-                <option value="WEB">Website / Blog</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Language</label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              >
-                <option value="en">English</option>
-                <option value="hi">Hindi</option>
-                <option value="hinglish">Hinglish</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Assigned Manager</label>
-              <select
-                value={managerId}
-                onChange={(e) => setManagerId(e.target.value)}
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              >
-                <option value="">Default / Unassigned</option>
-                {managers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name || m.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-on-surface-variant mb-1">Content Objective</label>
-              <input
-                type="text"
-                value={objective}
-                onChange={(e) => setObjective(e.target.value)}
-                placeholder="Leads / Conceptual clarity"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCreate(false)}
-              className="rounded-lg border border-outline-variant bg-surface px-3 py-1.5 text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary disabled:opacity-50"
-            >
-              {creating ? "Creating..." : "Create Project"}
-            </button>
-          </div>
-        </form>
       )}
 
-      {/* Main Grid: Recent Projects + Jobs/Generations */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-xl border border-outline-variant/60 bg-surface shadow-sm overflow-hidden">
-          <div className="border-b border-outline-variant/50 px-5 py-3.5 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-on-surface">Recent Content Projects</h2>
-            <span className="text-xs text-on-surface-variant">Click a project to open Workspace</span>
-          </div>
-          {loading ? (
-            <div className="p-8 text-center text-sm text-on-surface-variant">Loading projects...</div>
-          ) : projects.length === 0 ? (
-            <div className="p-8 text-center text-sm text-on-surface-variant">
-              No projects yet. Create your first content project above.
-            </div>
-          ) : (
-            <div className="divide-y divide-outline-variant/40">
-              {projects.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/team/content-studio/projects/${p.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-container-low transition"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-on-surface truncate">{p.title}</span>
-                      <span className="rounded-full bg-primary-fixed px-2 py-0.5 text-[10px] font-semibold text-on-primary-fixed">
-                        {p.status}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs text-on-surface-variant">
-                      {p.type} · {p.platform || "YOUTUBE"} · {p.subject || p.topic || "General"} · Manager:{" "}
-                      {p.manager?.name || p.owner?.name || "—"}
-                    </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-on-surface-variant" />
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Jobs & Recent AI Generations */}
-        <div className="space-y-6">
-          <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-on-surface mb-3">Active & Failed Jobs</h2>
-            {activeJobs.length === 0 && failedJobs.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No active or failed generation jobs.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {[...activeJobs, ...failedJobs].slice(0, 6).map((j) => (
-                  <div
-                    key={j.id}
-                    className="rounded-lg border border-outline-variant/50 bg-surface-container-low p-2.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between font-medium">
-                      <span>{j.taskType}</span>
-                      <span className={j.status === "FAILED" ? "text-error" : "text-primary"}>
-                        {j.status} ({j.progress}%)
-                      </span>
-                    </div>
-                    {j.errorMessage && (
-                      <div className="mt-1 flex items-center gap-1 text-error line-clamp-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        {j.errorMessage}
-                      </div>
-                    )}
-                    <div className="mt-2 flex gap-2">
-                      {j.status === "FAILED" && (
-                        <button
-                          onClick={() => handleJobAction(j.id, "retry")}
-                          className="inline-flex items-center gap-1 text-primary hover:underline"
-                        >
-                          <RotateCcw className="h-3 w-3" /> Retry
-                        </button>
-                      )}
-                      {(j.status === "QUEUED" || j.status === "PROCESSING") && (
-                        <button
-                          onClick={() => handleJobAction(j.id, "cancel")}
-                          className="inline-flex items-center gap-1 text-error hover:underline"
-                        >
-                          <XCircle className="h-3 w-3" /> Cancel
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+      {/* 7-card workspace */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {/* A. Create New Content */}
+        <Link
+          href="/team/content-studio/create"
+          className="group flex flex-col justify-between rounded-xl border border-primary/30 bg-primary/5 p-5 transition hover:border-primary/60"
+        >
+          <div>
+            <div className="flex items-center gap-2 text-primary">
+              <div className="rounded-lg bg-primary/15 p-2">
+                <Rocket className="h-5 w-5" />
               </div>
-            )}
+              <span className="font-semibold text-on-surface">Create New Content</span>
+            </div>
+            <p className="mt-2 text-sm text-on-surface-variant">
+              Start from one line. Get strategy, script, voice, visuals, thumbnail, SEO and social — all
+              at once.
+            </p>
           </div>
+          <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
+            Start creating <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+          </span>
+        </Link>
 
-          <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-on-surface mb-3">Recent AI Generations</h2>
-            {generations.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No AI generations logged yet.</p>
-            ) : (
-              <div className="space-y-2">
-                {generations.slice(0, 5).map((g) => (
-                  <div key={g.id} className="flex items-center justify-between text-xs">
-                    <div className="min-w-0">
-                      <div className="font-medium text-on-surface truncate">
-                        {g.provider} · {g.model}
-                      </div>
-                      <div className="text-on-surface-variant truncate">{g.feature}</div>
-                    </div>
-                    <span className={g.ok ? "text-tertiary font-medium" : "text-error font-medium"}>
-                      {g.ok ? (g.costUsd !== null ? `$${g.costUsd.toFixed(4)}` : "OK") : "ERR"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Saved Ideas & Recent Assets */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-semibold text-on-surface mb-3">
-            <Lightbulb className="h-4 w-4 text-primary" /> Saved Content Ideas
-          </div>
+        {/* B. Trending Opportunities */}
+        <CardShell
+          icon={<TrendingUp className="h-5 w-5" />}
+          title="Trending Opportunities"
+          href="/team/content-studio/research"
+          hrefLabel="Open research"
+        >
           {ideas.length === 0 ? (
-            <p className="text-xs text-on-surface-variant">No saved ideas yet (Phase 02 Research will populate this).</p>
+            <EmptyHint>No saved ideas yet. Run research to discover topics.</EmptyHint>
           ) : (
-            <div className="space-y-2">
-              {ideas.map((i) => (
-                <div key={i.id} className="flex items-center justify-between text-xs border-b border-outline-variant/30 pb-2">
-                  <span className="font-medium text-on-surface">{i.title}</span>
-                  <span className="text-on-surface-variant">{i.source}</span>
-                </div>
+            <ul className="space-y-1.5">
+              {ideas.slice(0, 4).map((i) => (
+                <li key={i.id} className="flex items-center gap-1.5 text-sm text-on-surface">
+                  <Lightbulb className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                  <span className="truncate">{i.title || i.topic}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </CardShell>
 
-        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-semibold text-on-surface">Recent Assets</span>
-            <Link href="/team/content-studio/assets" className="text-xs text-primary hover:underline">
-              View All
-            </Link>
-          </div>
-          {assets.length === 0 ? (
-            <p className="text-xs text-on-surface-variant">No assets uploaded or generated yet.</p>
+        {/* C. My Projects */}
+        <CardShell
+          icon={<FolderKanban className="h-5 w-5" />}
+          title="My Projects"
+          href="/team/content-studio/projects"
+          hrefLabel="View all projects"
+          badge={`${projects.length}`}
+        >
+          {projects.length === 0 ? (
+            <EmptyHint>No projects yet.</EmptyHint>
           ) : (
-            <div className="space-y-2">
-              {assets.slice(0, 5).map((a) => (
-                <div key={a.id} className="flex items-center justify-between text-xs border-b border-outline-variant/30 pb-2">
-                  <span className="font-medium text-on-surface truncate">{a.title || "Untitled"}</span>
-                  <span className="rounded bg-surface-container-high px-1.5 py-0.5 text-[10px]">{a.assetType}</span>
-                </div>
+            <ul className="space-y-1.5">
+              {projects.slice(0, 4).map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/team/content-studio/projects/${p.id}`}
+                    className="flex items-center justify-between gap-2 text-sm text-on-surface hover:text-primary"
+                  >
+                    <span className="truncate">{p.title}</span>
+                    <span className="shrink-0 text-[11px] text-on-surface-variant">
+                      {p.status.replace(/_/g, " ")}
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </CardShell>
+
+        {/* D. Continue Editing */}
+        <CardShell
+          icon={<Pencil className="h-5 w-5" />}
+          title="Continue Editing"
+          badge={`${editing.length}`}
+        >
+          {editing.length === 0 ? (
+            <EmptyHint>Nothing in progress.</EmptyHint>
+          ) : (
+            <ul className="space-y-1.5">
+              {editing.slice(0, 4).map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/team/content-studio/projects/${p.id}`}
+                    className="flex items-center justify-between gap-2 text-sm text-on-surface hover:text-primary"
+                  >
+                    <span className="truncate">{p.title}</span>
+                    <span className="shrink-0 text-[11px] text-on-surface-variant">
+                      {new Date(p.updatedAt).toLocaleDateString()}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardShell>
+
+        {/* E. Published Content */}
+        <CardShell
+          icon={<Rocket className="h-5 w-5" />}
+          title="Published Content"
+          badge={`${published.length}`}
+        >
+          {published.length === 0 ? (
+            <EmptyHint>No published content yet.</EmptyHint>
+          ) : (
+            <ul className="space-y-1.5">
+              {published.slice(0, 4).map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/team/content-studio/projects/${p.id}`}
+                    className="truncate text-sm text-on-surface hover:text-primary"
+                  >
+                    {p.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardShell>
+
+        {/* F. Content Performance */}
+        <CardShell
+          icon={<BarChart3 className="h-5 w-5" />}
+          title="Content Performance"
+          href="/team/content-studio/analytics"
+          hrefLabel="Open analytics"
+        >
+          <EmptyHint>Track reach, retention and what to make next with Analytics AI.</EmptyHint>
+        </CardShell>
+
+        {/* G. Saved Brand Assets */}
+        <CardShell
+          icon={<ImageIcon className="h-5 w-5" />}
+          title="Saved Brand Assets"
+          href="/team/content-studio/assets"
+          hrefLabel="Open asset library"
+        >
+          {assets.length === 0 ? (
+            <EmptyHint>No saved assets yet.</EmptyHint>
+          ) : (
+            <ul className="space-y-1.5">
+              {assets.slice(0, 4).map((a) => (
+                <li key={a.id} className="truncate text-sm text-on-surface">
+                  {a.title || a.assetType}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link
+            href="/team/content-studio/voice"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            Creator Voice (clone &amp; test) <ArrowRight className="h-3 w-3" />
+          </Link>
+          <Link
+            href="/team/content-studio/authenticity"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            Brand voice &amp; style profiles <ArrowRight className="h-3 w-3" />
+          </Link>
+        </CardShell>
       </div>
+
+      {/* Jobs panel */}
+      {(activeJobs.length > 0 || failedJobs.length > 0) && (
+        <div className="rounded-xl border border-outline-variant/60 bg-surface p-4">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-on-surface">
+            <Clock className="h-4 w-4 text-secondary" />
+            Generation queue
+          </h2>
+          <div className="space-y-2">
+            {activeJobs.map((j) => (
+              <div key={j.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-on-surface">{j.taskType.replace(/_/g, " ")}</span>
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-container-high">
+                    <div className="h-full bg-primary" style={{ width: `${j.progress}%` }} />
+                  </div>
+                  <span className="text-xs text-on-surface-variant">{j.progress}%</span>
+                </div>
+              </div>
+            ))}
+            {failedJobs.map((j) => (
+              <div key={j.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="flex items-center gap-1.5 text-error">
+                  <XCircle className="h-3.5 w-3.5" />
+                  {j.taskType.replace(/_/g, " ")}
+                </span>
+                <button
+                  onClick={() => handleJobAction(j.id, "retry")}
+                  className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface px-2 py-0.5 text-xs text-on-surface hover:bg-surface-container"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Retry
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function CardShell({
+  icon,
+  title,
+  href,
+  hrefLabel,
+  badge,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  href?: string;
+  hrefLabel?: string;
+  badge?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col rounded-xl border border-outline-variant/60 bg-surface p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="rounded-lg bg-surface-container-high p-2 text-secondary">{icon}</div>
+          <span className="font-semibold text-on-surface">{title}</span>
+        </div>
+        {badge && (
+          <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-xs font-medium text-on-surface-variant">
+            {badge}
+          </span>
+        )}
+      </div>
+      <div className="flex-1">{children}</div>
+      {href && hrefLabel && (
+        <Link
+          href={href}
+          className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          {hrefLabel} <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function EmptyHint({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm text-on-surface-variant">{children}</p>;
 }

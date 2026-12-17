@@ -47,6 +47,14 @@
     {
       "path": "/api/cron/id-cards/send",
       "schedule": "30 5 * * *"
+    },
+    {
+      "path": "/api/cron/content-studio/research",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/cron/content-studio/jobs",
+      "schedule": "* * * * *"
     }
   ]
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import OpenAI from "openai";
+import { prisma } from "@/lib/prisma";
 import { assertStudioBudget, recordStudioUsage } from "../budget";
 import { StudioProviderError } from "../types";
 import { VOICE_PROVIDER_CAPABILITIES } from "./capabilities";
@@ -15,6 +16,23 @@ export function isVoiceProviderConfigured(provider: string): boolean {
   return Boolean(cleanEnvKey(cap.envKeyRef));
 }
 
+/**
+ * The creator's default voice: the profile explicitly marked default, else the
+ * most recently updated cloned + consented profile. Returns null if none exists
+ * (the caller then keeps its own provider — never a silent generic substitution
+ * for a profile the user actually picked).
+ */
+export async function resolveDefaultVoiceProfile() {
+  const explicit = await prisma.voiceProfile.findFirst({
+    where: { isDefault: true, isActive: true, isCloned: true },
+  });
+  if (explicit) return explicit;
+  return prisma.voiceProfile.findFirst({
+    where: { isCloned: true, isActive: true, consentStatus: { not: "NONE" } },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
 export async function synthesizeVoiceSegment(params: {
   provider: string;
   model: string;
@@ -24,6 +42,8 @@ export async function synthesizeVoiceSegment(params: {
   speed?: number;
   stability?: number;
   styleExaggeration?: number;
+  similarityBoost?: number;
+  useSpeakerBoost?: boolean;
   pitch?: number;
   instructions?: string;
   userId: string;
@@ -89,11 +109,13 @@ export async function synthesizeVoiceSegment(params: {
             body: JSON.stringify({
               text: params.text,
               model_id: params.model || "eleven_multilingual_v2",
+              // Clone-optimized defaults: high similarity_boost + speaker boost
+              // preserve the creator's identity. All overridable per profile.
               voice_settings: {
                 stability: params.stability ?? 0.5,
-                similarity_boost: 0.75,
+                similarity_boost: params.similarityBoost ?? 0.9,
                 style: params.styleExaggeration ?? 0.0,
-                speed: params.speed ?? 1.0,
+                use_speaker_boost: params.useSpeakerBoost ?? true,
               },
             }),
             signal: AbortSignal.timeout(45000),

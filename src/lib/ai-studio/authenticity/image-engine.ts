@@ -243,7 +243,8 @@ export async function analyzeImageAndThumbnail(params: {
     "",
     "Perform a detailed visual & design analysis BEFORE any edits are made.",
     "IMPORTANT: Every score MUST be an integer from 0 to 100 (e.g. 72, 85, 91 — NEVER use a 0-10 scale).",
-    "Never claim any thumbnail is guaranteed to achieve a specific CTR.",
+    "Never claim any thumbnail is guaranteed to achieve a specific CTR. Never claim or imply the image will avoid any AI-content label — that is not something you assess.",
+    "Flag any MISLEADING visual claims — text or imagery that overpromises (e.g. 'Rank 1 guaranteed', '100% selection', fake badges/ratings).",
     "",
     "Return strict JSON:",
     "{",
@@ -264,11 +265,13 @@ export async function analyzeImageAndThumbnail(params: {
     '    "mobileReadabilityNotes": "string",',
     '    "unnecessaryDecorativeElements": ["string"],',
     '    "genericVisualElements": ["string"],',
-    '    "designInconsistencies": ["string"]',
+    '    "designInconsistencies": ["string"],',
+    '    "misleadingVisualClaims": ["string"]',
     "  },",
     '  "thumbnailQualityReport": {',
     '    "overallScore": 0,',
     '    "scores": {',
+    '      "originality": { "score": 0, "reason": "string" },',
     '      "mobileReadability": { "score": 0, "reason": "string" },',
     '      "visualHierarchy": { "score": 0, "reason": "string" },',
     '      "contrast": { "score": 0, "reason": "string" },',
@@ -279,7 +282,9 @@ export async function analyzeImageAndThumbnail(params: {
     "    },",
     '    "actionableSuggestions": ["string"],',
     '    "excessiveTextWarning": false,',
-    '    "clutterWarning": false',
+    '    "clutterWarning": false,',
+    '    "repetitiveTemplateWarning": false,',
+    '    "misleadingClaimWarning": false',
     "  }",
     "}",
   ]
@@ -328,6 +333,7 @@ export async function analyzeImageAndThumbnail(params: {
     unnecessaryDecorativeElements: arr(a.unnecessaryDecorativeElements),
     genericVisualElements: arr(a.genericVisualElements),
     designInconsistencies: arr(a.designInconsistencies),
+    misleadingVisualClaims: arr(a.misleadingVisualClaims),
   };
 
   const qr = parsed.thumbnailQualityReport || {};
@@ -347,6 +353,7 @@ export async function analyzeImageAndThumbnail(params: {
   });
 
   const scores = {
+    originality: scoreItem("originality", "Evaluated for distinctiveness vs generic/templated design."),
     mobileReadability: scoreItem("mobileReadability", "Evaluated for small-screen legibility."),
     visualHierarchy: scoreItem("visualHierarchy", "Evaluated for focal point clarity."),
     contrast: scoreItem("contrast", "Evaluated for foreground-background separation."),
@@ -362,11 +369,17 @@ export async function analyzeImageAndThumbnail(params: {
   const thumbnailQualityReport: ThumbnailQualityReport = {
     overallScore: clamp(Number(qr.overallScore) * scaleMultiplier, avg),
     disclaimer:
-      "Quality scores reflect visual design, contrast, hierarchy, and mobile readability criteria. No specific CTR or view outcome is guaranteed.",
+      "Quality scores reflect visual design, originality, contrast, hierarchy, and mobile readability criteria. No specific CTR or view outcome is guaranteed, and this does not assess or influence any AI-content label.",
     scores,
     actionableSuggestions: arr(qr.actionableSuggestions),
     excessiveTextWarning: Boolean(qr.excessiveTextWarning),
     clutterWarning: Boolean(qr.clutterWarning),
+    repetitiveTemplateWarning: Boolean(
+      (qr as { repetitiveTemplateWarning?: unknown }).repetitiveTemplateWarning
+    ),
+    misleadingClaimWarning: Boolean(
+      (qr as { misleadingClaimWarning?: unknown }).misleadingClaimWarning
+    ) || analysis.misleadingVisualClaims.length > 0,
   };
 
   return {

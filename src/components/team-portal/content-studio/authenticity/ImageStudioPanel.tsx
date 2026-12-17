@@ -589,6 +589,19 @@ export function ImageStudioPanel({
                   </button>
                 </div>
               )}
+              {(qualityReport.misleadingClaimWarning || qualityReport.repetitiveTemplateWarning) && (
+                <div className="flex items-start gap-2 text-xs text-rose-800 bg-rose-50 dark:bg-rose-950/30 p-2.5 rounded-lg border border-rose-200">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {qualityReport.misleadingClaimWarning
+                      ? "Flagged: the image may contain misleading or overpromising claims — review before publishing. "
+                      : ""}
+                    {qualityReport.repetitiveTemplateWarning
+                      ? "Flagged: this looks like a repeated template — consider a fresher, more original layout."
+                      : ""}
+                  </span>
+                </div>
+              )}
               <div className="space-y-2">
                 {Object.entries(qualityReport.scores).map(([k, v]) => (
                   <div key={k} className="space-y-0.5">

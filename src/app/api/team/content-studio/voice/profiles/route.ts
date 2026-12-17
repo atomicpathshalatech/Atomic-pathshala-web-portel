@@ -136,19 +136,48 @@ export async function POST(req: NextRequest) {
   }
 }
 
+const patchProfileSchema = z.object({
+  id: z.string(),
+  isActive: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
+  preferredSettings: z
+    .object({
+      stability: z.number().min(0).max(1).optional(),
+      similarityBoost: z.number().min(0).max(1).optional(),
+      style: z.number().min(0).max(1).optional(),
+      speed: z.number().min(0.5).max(2).optional(),
+      useSpeakerBoost: z.boolean().optional(),
+    })
+    .optional(),
+  pronunciationJson: z.record(z.string()).optional(),
+  languagePreferences: z.array(z.string().max(40)).max(20).optional(),
+});
+
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.CONTENT_STUDIO_VOICE);
 
-    const { id, isActive } = z
-      .object({ id: z.string(), isActive: z.boolean() })
-      .parse(await req.json());
+    const body = patchProfileSchema.parse(await req.json());
+
+    // Only one profile can be the default creator voice at a time.
+    if (body.isDefault === true) {
+      await prisma.voiceProfile.updateMany({
+        where: { isDefault: true, id: { not: body.id } },
+        data: { isDefault: false },
+      });
+    }
 
     const profile = await prisma.voiceProfile.update({
-      where: { id },
-      data: { isActive },
+      where: { id: body.id },
+      data: {
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+        ...(body.isDefault !== undefined ? { isDefault: body.isDefault } : {}),
+        ...(body.preferredSettings !== undefined ? { preferredSettings: body.preferredSettings } : {}),
+        ...(body.pronunciationJson !== undefined ? { pronunciationJson: body.pronunciationJson } : {}),
+        ...(body.languagePreferences !== undefined ? { languagePreferences: body.languagePreferences } : {}),
+      },
     });
 
     return apiSuccess({ profile });

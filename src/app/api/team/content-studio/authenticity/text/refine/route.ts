@@ -176,6 +176,8 @@ export async function POST(req: Request) {
             stageAnalysis: result.stageAnalysis,
             qualityAssessment: result.qualityAssessment,
           } as unknown as Prisma.InputJsonValue,
+          detectionJson: result.detection as unknown as Prisma.InputJsonValue,
+          changeLedgerJson: result.changeLedger as unknown as Prisma.InputJsonValue,
           createdById: session.user.id,
         },
       });

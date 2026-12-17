@@ -79,21 +79,46 @@ export type TextQuickAction =
   | "FIX_GRAMMAR"
   | "PRESERVE_MEANING";
 
+// The nine quality axes required by the Atomic Authenticity & Content Quality
+// Engine spec (§3). `accuracy` and `sourceReliability` FLAG unsupported or
+// unverifiable claims — they are NOT a fact-check, and NONE of these is an
+// AI-detection measure (see `disclaimer`).
+export interface QualityMetric {
+  score: number;
+  reason: string;
+}
+
+export const QUALITY_METRIC_KEYS = [
+  "originality",
+  "clarity",
+  "accuracy",
+  "usefulness",
+  "readability",
+  "audienceRelevance",
+  "repetition",
+  "brandConsistency",
+  "sourceReliability",
+] as const;
+
+export type QualityMetricKey = (typeof QUALITY_METRIC_KEYS)[number];
+
+export const QUALITY_METRIC_LABELS: Record<QualityMetricKey, string> = {
+  originality: "Originality",
+  clarity: "Clarity",
+  accuracy: "Accuracy",
+  usefulness: "Usefulness",
+  readability: "Readability",
+  audienceRelevance: "Audience Relevance",
+  repetition: "Repetition (higher = less repetitive)",
+  brandConsistency: "Brand Consistency",
+  sourceReliability: "Source Reliability",
+};
+
 export interface ContentQualityScore {
   overallScore: number;
   label: "Content Quality Assessment";
   disclaimer: string;
-  metrics: {
-    clarity: { score: number; reason: string };
-    readability: { score: number; reason: string };
-    naturalFlow: { score: number; reason: string };
-    toneConsistency: { score: number; reason: string };
-    originalityOfExpression: { score: number; reason: string };
-    repetition: { score: number; reason: string };
-    brandConsistency: { score: number; reason: string };
-    seoRelevance: { score: number; reason: string };
-    audienceRelevance: { score: number; reason: string };
-  };
+  metrics: Record<QualityMetricKey, QualityMetric>;
   issues: Array<{
     category: string;
     severity: "high" | "medium" | "low";
@@ -103,6 +128,20 @@ export interface ContentQualityScore {
   }>;
   strengths: string[];
   summary: string;
+}
+
+// Pass A — a generic/repetitive/cliché span detected in the INPUT text.
+export interface DetectionEntry {
+  type: string; // e.g. "Generic AI expression", "Repetitive structure", "Unsupported claim"
+  excerpt: string;
+  why: string;
+}
+
+// Pass B — one line of the "what was checked / found / changed" ledger (§6).
+export interface ChangeLedgerEntry {
+  check: string; // what was checked
+  found: string; // what was found
+  changed: string; // what was changed (or "No change needed")
 }
 
 export interface TextStageAnalysis {
@@ -158,6 +197,9 @@ export interface TextRefinementResponse {
   refinedText: string;
   stageAnalysis: TextStageAnalysis;
   qualityAssessment: ContentQualityScore;
+  detection: DetectionEntry[];
+  changeLedger: ChangeLedgerEntry[];
+  multiPass: boolean;
   provider: string;
   model: string;
   isFallback: boolean;
@@ -207,12 +249,14 @@ export interface ImageAnalysisReport {
   unnecessaryDecorativeElements: string[];
   genericVisualElements: string[];
   designInconsistencies: string[];
+  misleadingVisualClaims: string[];
 }
 
 export interface ThumbnailQualityReport {
   overallScore: number;
   disclaimer: string;
   scores: {
+    originality: { score: number; reason: string };
     mobileReadability: { score: number; reason: string };
     visualHierarchy: { score: number; reason: string };
     contrast: { score: number; reason: string };
@@ -224,6 +268,8 @@ export interface ThumbnailQualityReport {
   actionableSuggestions: string[];
   excessiveTextWarning: boolean;
   clutterWarning: boolean;
+  repetitiveTemplateWarning: boolean;
+  misleadingClaimWarning: boolean;
 }
 
 export interface ImageMetadataInspection {

@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { getR2ObjectBuffer } from "@/lib/storage/r2-client";
 import { persistGeneratedStudioAsset } from "@/lib/ai-studio/storage";
+import { resolveDefaultVoiceProfile } from "@/lib/ai-studio/voice/providers";
 
 const createVoiceoverSchema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -94,15 +95,34 @@ export async function POST(
     const body = createVoiceoverSchema.parse(await req.json());
     const segmentsText = splitTextIntoSegments(body.rawText);
 
+    // Default to the creator's cloned voice unless a profile was explicitly
+    // chosen — so a voiceover is never silently produced in a generic AI voice.
+    let voiceProfileId = body.voiceProfileId ?? null;
+    let provider = body.provider;
+    let model = body.model;
+    if (!voiceProfileId) {
+      const def = await resolveDefaultVoiceProfile();
+      if (def) {
+        voiceProfileId = def.id;
+        provider = def.provider as "OPENAI" | "ELEVENLABS" | "SARVAM";
+        model =
+          def.provider === "ELEVENLABS"
+            ? "eleven_multilingual_v2"
+            : def.provider === "SARVAM"
+            ? "bulbul:v2"
+            : body.model;
+      }
+    }
+
     const voiceover = await prisma.voiceoverProject.create({
       data: {
         projectId: params.id,
         scriptId: body.scriptId ?? null,
         title: body.title,
         preset: body.preset,
-        provider: body.provider,
-        model: body.model,
-        voiceProfileId: body.voiceProfileId ?? null,
+        provider,
+        model,
+        voiceProfileId,
         format: body.format,
         createdById: session.user.id,
         segments: {

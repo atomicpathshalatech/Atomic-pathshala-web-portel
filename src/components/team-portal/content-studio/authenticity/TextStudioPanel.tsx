@@ -25,10 +25,17 @@ import {
   UserCheck,
   Check,
   X,
+  ScanSearch,
+  ListChecks,
+  BookmarkPlus,
 } from "lucide-react";
 import {
+  ChangeLedgerEntry,
   ContentQualityScore,
+  DetectionEntry,
   OUTPUT_LANGUAGES,
+  QUALITY_METRIC_LABELS,
+  QualityMetricKey,
   TEXT_CONTENT_TYPES,
   TEXT_LENGTH_OPTIONS,
   TEXT_PLATFORMS,
@@ -150,6 +157,12 @@ export function TextStudioPanel({
   const [stageAnalysis, setStageAnalysis] = useState<TextStageAnalysis | null>(
     latestVersion?.analysisResultJson?.stageAnalysis ?? null
   );
+  const [detection, setDetection] = useState<DetectionEntry[]>(latestVersion?.detectionJson ?? []);
+  const [changeLedger, setChangeLedger] = useState<ChangeLedgerEntry[]>(
+    latestVersion?.changeLedgerJson ?? []
+  );
+  const [showLedger, setShowLedger] = useState(false);
+  const [savingStyle, setSavingStyle] = useState(false);
   const [lastMeta, setLastMeta] = useState<{ provider?: string; model?: string } | null>(
     latestVersion?.provider ? { provider: latestVersion.provider, model: latestVersion.model || undefined } : null
   );
@@ -251,6 +264,9 @@ export function TextStudioPanel({
       const d = json.data;
       setQualityAssessment(d.qualityAssessment);
       setStageAnalysis(d.stageAnalysis);
+      if (Array.isArray(d.detection)) setDetection(d.detection);
+      if (Array.isArray(d.changeLedger)) setChangeLedger(d.changeLedger);
+      if ((d.detection?.length || d.changeLedger?.length) && !useSelection) setShowLedger(true);
       setLastMeta({ provider: d.provider, model: d.model });
 
       if (useSelection || opts?.previewMode) {
@@ -350,6 +366,46 @@ export function TextStudioPanel({
     }
   };
 
+  // §2: learn from an APPROVED output — append it to the selected Creator Voice
+  // profile's samples and refresh its fingerprint. Explicit action only.
+  const handleSaveApprovedStyle = async () => {
+    if (!creatorVoiceId) {
+      toast.error("Pick a Creator Voice profile (AI Tools tab) to save this style into.");
+      return;
+    }
+    const content = refinedText.trim();
+    if (content.length < 20) {
+      toast.error("Refine some text first, then save it as an approved style.");
+      return;
+    }
+    setSavingStyle(true);
+    try {
+      const res = await fetch(
+        `/api/team/content-studio/authenticity/voice-profiles/${creatorVoiceId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "ADD_APPROVED_SAMPLE",
+            approvedTitle: projectTitle.trim() || `${contentType} approved`,
+            approvedContent: content,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Could not save style");
+      toast.success(
+        json.data?.learned
+          ? "Saved as approved style — the creator voice learned from it."
+          : "Saved as an approved sample."
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save style");
+    } finally {
+      setSavingStyle(false);
+    }
+  };
+
   const handleRestoreVersion = async (versionId: string) => {
     if (!projectId) return;
     setRestoringVersionId(versionId);
@@ -432,6 +488,9 @@ export function TextStudioPanel({
     setRedoStack([]);
     setQualityAssessment(null);
     setStageAnalysis(null);
+    setDetection([]);
+    setChangeLedger([]);
+    setShowLedger(false);
     setPendingPreview(null);
     setSelectionState(null);
     setErrorMsg(null);
@@ -512,6 +571,29 @@ export function TextStudioPanel({
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               {qualityAssessment ? `Score: ${qualityAssessment.overallScore}` : "Quality"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLedger((v) => !v)}
+              disabled={detection.length === 0 && changeLedger.length === 0}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium disabled:opacity-40 ${
+                showLedger
+                  ? "border-[#0050cb] text-[#0050cb] bg-blue-50/40"
+                  : "border-slate-200 dark:border-slate-700"
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              What changed{changeLedger.length ? ` (${changeLedger.length})` : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSaveApprovedStyle()}
+              disabled={savingStyle || !refinedText.trim()}
+              title="Append this approved output to the selected Creator Voice profile and re-learn its style"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 px-2.5 py-1.5 text-xs font-medium disabled:opacity-40"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              {savingStyle ? "Saving..." : "Save as approved style"}
             </button>
           </div>
         </div>
@@ -827,6 +909,66 @@ export function TextStudioPanel({
         </div>
       )}
 
+      {/* Authenticity Report: what was checked / found / changed (§6) + detection (§1) */}
+      {showLedger && (detection.length > 0 || changeLedger.length > 0) && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold flex items-center gap-1.5">
+              <ListChecks className="w-3.5 h-3.5 text-[#0050cb]" />
+              Authenticity Report
+            </span>
+            <button type="button" onClick={() => setShowLedger(false)} className="text-xs text-slate-500">
+              Close
+            </button>
+          </div>
+
+          {detection.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-amber-600 flex items-center gap-1">
+                <ScanSearch className="w-3.5 h-3.5" /> Detected in your input ({detection.length})
+              </div>
+              <ul className="space-y-1">
+                {detection.map((d, i) => (
+                  <li key={i} className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">{d.type}:</span>{" "}
+                    {d.excerpt ? <em>“{d.excerpt}” — </em> : null}
+                    {d.why}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {changeLedger.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                What was checked → found → changed
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px] border-collapse">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="py-1 pr-2 font-medium">Checked</th>
+                      <th className="py-1 pr-2 font-medium">Found</th>
+                      <th className="py-1 font-medium">Changed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {changeLedger.map((l, i) => (
+                      <tr key={i} className="border-t border-slate-100 dark:border-slate-800 align-top">
+                        <td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{l.check}</td>
+                        <td className="py-1 pr-2 text-slate-500">{l.found}</td>
+                        <td className="py-1 text-slate-700 dark:text-slate-300">{l.changed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Inline Version History Drawer */}
       {showVersionsDrawer && currentProject && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
@@ -1014,9 +1156,11 @@ export function TextStudioPanel({
             ) : (
               <div className="space-y-2.5">
                 {Object.entries(qualityAssessment.metrics).map(([key, item]) => (
-                  <div key={key} className="space-y-1">
+                  <div key={key} className="space-y-1" title={item.reason}>
                     <div className="flex justify-between text-xs">
-                      <span className="font-medium capitalize">{key.replace(/([A-Z])/g, " $1")}</span>
+                      <span className="font-medium">
+                        {QUALITY_METRIC_LABELS[key as QualityMetricKey] ?? key}
+                      </span>
                       <span className="font-semibold">{item.score}/100</span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -1024,6 +1168,7 @@ export function TextStudioPanel({
                     </div>
                   </div>
                 ))}
+                <p className="pt-1 text-[10px] leading-snug text-slate-400">{qualityAssessment.disclaimer}</p>
                 {stageAnalysis?.languageValidation && (
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />

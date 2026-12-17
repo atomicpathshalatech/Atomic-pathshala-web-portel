@@ -1,6 +1,8 @@
 import type {
+  ChangeLedgerEntry,
   ContentQualityScore,
   CreatorVoiceSample,
+  DetectionEntry,
   ImageAnalysisReport,
   ImageMetadataInspection,
   TextStageAnalysis,
@@ -66,6 +68,8 @@ export interface RefinementVersionRow {
     stageAnalysis?: TextStageAnalysis;
     qualityAssessment?: ContentQualityScore;
   } | null;
+  detectionJson: DetectionEntry[] | null;
+  changeLedgerJson: ChangeLedgerEntry[] | null;
   imageAnalysisJson: {
     analysis?: ImageAnalysisReport;
     metadata?: ImageMetadataInspection;

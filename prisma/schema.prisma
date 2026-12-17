@@ -6677,25 +6677,47 @@ model QuizAttemptAnswer {
 }
 
 model GenerationJob {
-  id                      String    @id @default(cuid())
-  userId                  String
-  sourceModule            String    // "NEET_QUIZ" | "TOPIC_WISE_QUIZ" | "NCERT_QUIZ"
-  subject                 String
-  chapter                 String?
-  topic                   String?
-  requestedQuestionCount  Int
-  successfulQuestionCount Int       @default(0)
-  failedQuestionCount     Int       @default(0)
-  status                  String    @default("COMPLETED") // QUEUED | PROCESSING | COMPLETED | PARTIAL | FAILED
-  errorDetails            String?
-  startedAt               DateTime  @default(now())
-  completedAt             DateTime?
-  createdAt               DateTime  @default(now())
+  id                       String    @id @default(cuid())
+  userId                   String
+  requestId                String?
+  idempotencyKey           String?
+  sourceModule             String    // "NEET_QUIZ" | "TOPIC_WISE_QUIZ" | "NCERT_QUIZ"
+  subject                  String
+  chapter                  String?
+  topic                    String?
+  language                 String?
+  requestedQuestionCount   Int
+  successfulQuestionCount  Int       @default(0)
+  failedQuestionCount      Int       @default(0)
+  dbRetrievedCount         Int       @default(0)
+  aiGeneratedCount         Int       @default(0)
+  bilingualValidatedCount  Int       @default(0)
+  status                   String    @default("COMPLETED") // QUEUED | VALIDATING | RETRIEVING | GENERATING | TRANSLATING | VERIFYING | SAVING | PROCESSING | COMPLETED | PARTIAL | FAILED
+  provider                 String?
+  model                    String?
+  promptVersion            String?
+  systemPromptVersion      String?
+  translationPromptVersion String?
+  schemaVersion            String?
+  retryCount               Int       @default(0)
+  errorCode                String?
+  failureStage             String?
+  errorDetails             String?
+  durationMs               Int?
+  tokenUsage               Json?
+  estimatedCostUsd         Float?
+  quizId                   String?
+  startedAt                DateTime  @default(now())
+  completedAt              DateTime?
+  createdAt                DateTime  @default(now())
 
-  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
-  @@index([sourceModule])
+  @@index([idempotencyKey])
+  @@index([sourceModule, status])
+  @@index([subject, createdAt])
+  @@index([errorCode])
   @@map("generation_jobs")
 }
 
@@ -10178,6 +10200,7 @@ model ContentProject {
   seoPackages       SeoPackage[]
   jobs              AiGenerationJob[]
   histories         ContentHistory[]
+  packageSections   ContentPackageSection[]
 
   @@index([ownerId])
   @@index([managerId])
@@ -10353,13 +10376,66 @@ model VoiceProfile {
   usageRestrictions String?  @db.Text
   isActive          Boolean  @default(true)
   allowedRoles      String[] @default([])
+  // --- Creator Voice Memory (Prompt 02) ---
+  preferredSettings Json?    // { stability, similarityBoost, style, speed, useSpeakerBoost }
+  pronunciationJson Json?    // per-profile term -> phonetic overrides
+  languagePreferences String[] @default([])
+  isDefault         Boolean  @default(false)
+  trainingNote      String?  @db.Text
   createdById       String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
+  samples     VoiceProfileSample[]
+  testSamples VoiceTestSample[]
+
   @@unique([provider, externalVoiceId])
   @@index([isActive])
+  @@index([isDefault])
   @@map("voice_profiles")
+}
+
+// Reference / training audio uploaded or recorded for a cloned voice.
+// The ORIGINAL recording is preserved here and never overwritten; only
+// `included` samples are sent to the provider's cloning endpoint.
+model VoiceProfileSample {
+  id             String       @id @default(cuid())
+  voiceProfileId String
+  voiceProfile   VoiceProfile @relation(fields: [voiceProfileId], references: [id], onDelete: Cascade)
+  url            String?
+  storageKey     String?
+  assetId        String?
+  durationSec    Float?
+  sizeBytes      Int?
+  mimeType       String?
+  included       Boolean      @default(true)
+  qualityNote    String?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([voiceProfileId])
+  @@map("voice_profile_samples")
+}
+
+// Short A/B test outputs for a voice profile; the approved one's settings
+// are written back into VoiceProfile.preferredSettings.
+model VoiceTestSample {
+  id             String       @id @default(cuid())
+  voiceProfileId String
+  voiceProfile   VoiceProfile @relation(fields: [voiceProfileId], references: [id], onDelete: Cascade)
+  label          String       @default("Sample")
+  text           String       @db.Text
+  provider       String
+  model          String?
+  settingsJson   Json?
+  assetId        String?
+  audioUrl       String?
+  approved       Boolean      @default(false)
+  createdById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([voiceProfileId, approved])
+  @@map("voice_test_samples")
 }
 
 model MusicGeneration {
@@ -10432,6 +10508,7 @@ model VideoGeneration {
 
   @@index([projectId])
   @@index([jobId])
+  @@index([status, externalTaskId])
   @@map("video_generations")
 }
 
@@ -10552,6 +10629,7 @@ model AiGenerationJob {
   @@index([projectId])
   @@index([userId, createdAt])
   @@index([status, retryAt])
+  @@index([status, lockedUntil])
   @@index([externalJobId])
   @@map("ai_generation_jobs")
 }
@@ -11239,7 +11317,9 @@ model ContentRefinementVersion {
   settingsJson        Json?
   creatorVoiceId      String?
   brandProfileId      String?
-  analysisResultJson  Json?    // Stage 1-5 analysis + Content Quality Assessment
+  analysisResultJson  Json?    // Stage analysis + Content Quality Assessment (9-metric)
+  detectionJson       Json?    // Pass A: detected generic/repetitive/cliché spans
+  changeLedgerJson    Json?    // Pass B: what was checked / found / changed
   imageAnalysisJson   Json?    // Image analysis + metadata inspection
   qualityReportJson   Json?    // Thumbnail Quality Report
   createdById         String
@@ -11249,6 +11329,77 @@ model ContentRefinementVersion {
 
   @@index([projectId, versionNumber])
   @@map("content_refinement_versions")
+}
+
+// ---------------------------------------------------------------------------
+// Unified Content Package (Prompt 01): one ContentProject == one package.
+// A ContentPackageSection is the per-section STATE/manifest layer. Text-only
+// sections store their content in payloadJson; media-backed sections store
+// references (scriptId / storyboardId / seoPackageId / assetIds) in payloadJson
+// and point at the existing per-module tables.
+// ---------------------------------------------------------------------------
+enum ContentPackageSectionKey {
+  STRATEGY
+  RESEARCH
+  SCRIPT
+  VOICE
+  VISUALS
+  MUSIC
+  THUMBNAIL
+  SEO
+  SOCIAL
+  PUBLISHING
+}
+
+enum ContentPackageSectionStatus {
+  PENDING
+  GENERATING
+  READY
+  STALE
+  APPROVED
+  FAILED
+}
+
+model ContentPackageSection {
+  id           String                      @id @default(cuid())
+  projectId    String
+  project      ContentProject              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sectionKey   ContentPackageSectionKey
+  status       ContentPackageSectionStatus @default(PENDING)
+  version      Int                         @default(0)
+  payloadJson  Json?
+  sourceHash   String? // hash of the inputs this section was generated from (staleness)
+  provider     String?
+  model        String?
+  errorMessage String?                     @db.Text
+  jobId        String?
+  approvedAt   DateTime?
+  approvedById String?
+  createdById  String
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+
+  versions ContentPackageSectionVersion[]
+
+  @@unique([projectId, sectionKey])
+  @@index([projectId, status])
+  @@map("content_package_sections")
+}
+
+model ContentPackageSectionVersion {
+  id            String                @id @default(cuid())
+  sectionId     String
+  section       ContentPackageSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  label         String                @default("Version")
+  payloadJson   Json?
+  provider      String?
+  model         String?
+  createdById   String
+  createdAt     DateTime              @default(now())
+
+  @@index([sectionId, versionNumber])
+  @@map("content_package_section_versions")
 }
 
 // ==========================================================================

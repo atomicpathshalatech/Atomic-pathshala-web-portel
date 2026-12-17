@@ -11,7 +11,11 @@ import { runTextRefinementPipeline } from "@/lib/ai-studio/authenticity/text-eng
 import { CreatorVoiceSample } from "@/lib/ai-studio/authenticity/types";
 
 const patchSchema = z.object({
-  action: z.enum(["UPDATE", "ANALYZE_SAMPLES", "TEST_PROFILE", "RESET"]).default("UPDATE"),
+  action: z
+    .enum(["UPDATE", "ANALYZE_SAMPLES", "TEST_PROFILE", "RESET", "ADD_APPROVED_SAMPLE"])
+    .default("UPDATE"),
+  approvedTitle: z.string().max(180).optional(),
+  approvedContent: z.string().max(40000).optional(),
   name: z.string().min(2).max(120).optional(),
   description: z.string().max(1000).optional().nullable(),
   preferredLanguage: z.string().optional(),
@@ -81,6 +85,54 @@ export async function PATCH(
         roleName: session.user.role ?? undefined,
       });
       return apiSuccess({ testOutput: res.refinedText, qualityAssessment: res.qualityAssessment });
+    }
+
+    // §2 learning loop: append a USER-APPROVED output as a new style sample,
+    // then refresh the learned fingerprint. Learn only from approved content.
+    if (body.action === "ADD_APPROVED_SAMPLE") {
+      const content = body.approvedContent?.trim();
+      if (!content || content.length < 20) {
+        return apiError("Approved sample is too short to learn from.", 400);
+      }
+      const prior = (existing.sampleTexts as unknown as CreatorVoiceSample[]) || [];
+      const nextSamples: CreatorVoiceSample[] = [
+        ...prior,
+        {
+          title: body.approvedTitle?.trim() || `Approved output ${new Date().toLocaleDateString()}`,
+          category: "approved-output",
+          content: content.slice(0, 8000),
+          addedAt: new Date().toISOString(),
+        },
+      ].slice(-24);
+
+      let analyzed: Awaited<ReturnType<typeof analyzeCreatorVoiceSamples>> | null = null;
+      try {
+        analyzed = await analyzeCreatorVoiceSamples({
+          profileName: existing.name,
+          samples: nextSamples,
+          userId: session.user.id,
+          roleName: session.user.role ?? undefined,
+        });
+      } catch {
+        analyzed = null;
+      }
+
+      const updated = await prisma.creatorVoiceProfile.update({
+        where: { id },
+        data: {
+          sampleTexts: nextSamples as unknown as Prisma.InputJsonValue,
+          ...(analyzed
+            ? {
+                preferredVocabulary: analyzed.preferredVocabulary,
+                avoidedVocabulary: analyzed.avoidedVocabulary,
+                commonExpressions: analyzed.commonExpressions,
+                writingRhythm: analyzed.writingRhythm,
+                analyzedSummary: analyzed as unknown as Prisma.InputJsonValue,
+              }
+            : {}),
+        },
+      });
+      return apiSuccess({ profile: updated, learned: Boolean(analyzed), sampleCount: nextSamples.length });
     }
 
     if (body.action === "ANALYZE_SAMPLES") {

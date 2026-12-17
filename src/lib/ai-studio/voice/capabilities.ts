@@ -73,18 +73,35 @@ export const VOICE_PROVIDER_CAPABILITIES: Record<string, VoiceProviderCapabiliti
   },
 };
 
-export const DELIVERY_PRESETS = [
-  { id: "MOTIVATIONAL", label: "Motivational", speed: 1.05, instruction: "Speak with inspiring conviction and uplifting energy." },
-  { id: "CINEMATIC", label: "Cinematic", speed: 0.92, instruction: "Speak in a deep, dramatic, measured cinematic narrator tone." },
-  { id: "EDUCATIONAL", label: "Educational", speed: 1.0, instruction: "Speak clearly, warmly, and articulately like a master educator." },
-  { id: "CALM", label: "Calm", speed: 0.94, instruction: "Speak calmly, gently, and reassuringly." },
-  { id: "EMOTIONAL", label: "Emotional", speed: 0.95, instruction: "Speak with heartfelt empathy and emotional warmth." },
-  { id: "ENERGETIC", label: "Energetic", speed: 1.12, instruction: "Speak with high enthusiasm and crisp pacing." },
-  { id: "SERIOUS", label: "Serious", speed: 0.96, instruction: "Speak in a focused, authoritative, serious tone." },
-  { id: "ANNOUNCEMENT", label: "Announcement", speed: 1.04, instruction: "Speak like an official, crisp platform announcement." },
-  { id: "TRAILER", label: "Trailer", speed: 0.9, instruction: "Speak with intense trailer-style pauses and gravitas." },
-  { id: "TEACHER_EXPLANATION", label: "Teacher Explanation", speed: 0.98, instruction: "Explain step-by-step like a classroom teacher emphasizing key concepts." },
-] as const;
+export interface DeliveryPreset {
+  id: string;
+  label: string;
+  speed: number;
+  instruction: string;
+  /** Suggested ElevenLabs stability for this style (lower = more expressive). */
+  stability?: number;
+  /** Suggested ElevenLabs style exaggeration for this style. */
+  style?: number;
+}
+
+// The 7 core styles required by the product come first, then extended presets.
+// stability/style are suggestions used when a profile has no saved preference;
+// the creator's cloned identity (voice id + similarity_boost) stays constant.
+export const DELIVERY_PRESETS: DeliveryPreset[] = [
+  { id: "NATURAL", label: "Natural", speed: 1.0, instruction: "Speak in a relaxed, natural, true-to-self way, exactly as the creator normally talks.", stability: 0.5, style: 0.0 },
+  { id: "CONVERSATIONAL", label: "Conversational", speed: 1.0, instruction: "Speak casually and conversationally, like talking to a friend.", stability: 0.45, style: 0.15 },
+  { id: "EDUCATIONAL", label: "Educational", speed: 1.0, instruction: "Speak clearly, warmly, and articulately like a master educator.", stability: 0.5, style: 0.1 },
+  { id: "MOTIVATIONAL", label: "Motivational", speed: 1.05, instruction: "Speak with inspiring conviction and uplifting energy.", stability: 0.4, style: 0.3 },
+  { id: "SERIOUS", label: "Serious", speed: 0.96, instruction: "Speak in a focused, authoritative, serious tone.", stability: 0.6, style: 0.0 },
+  { id: "ENERGETIC", label: "Energetic", speed: 1.12, instruction: "Speak with high enthusiasm and crisp pacing.", stability: 0.35, style: 0.35 },
+  { id: "STORYTELLING", label: "Storytelling", speed: 0.95, instruction: "Narrate like an engaging storyteller with natural rhythm and meaningful pauses.", stability: 0.45, style: 0.25 },
+  { id: "CINEMATIC", label: "Cinematic", speed: 0.92, instruction: "Speak in a deep, dramatic, measured cinematic narrator tone.", stability: 0.5, style: 0.3 },
+  { id: "CALM", label: "Calm", speed: 0.94, instruction: "Speak calmly, gently, and reassuringly.", stability: 0.6, style: 0.0 },
+  { id: "EMOTIONAL", label: "Emotional", speed: 0.95, instruction: "Speak with heartfelt empathy and emotional warmth.", stability: 0.4, style: 0.3 },
+  { id: "ANNOUNCEMENT", label: "Announcement", speed: 1.04, instruction: "Speak like an official, crisp platform announcement.", stability: 0.6, style: 0.0 },
+  { id: "TRAILER", label: "Trailer", speed: 0.9, instruction: "Speak with intense trailer-style pauses and gravitas.", stability: 0.5, style: 0.4 },
+  { id: "TEACHER_EXPLANATION", label: "Teacher Explanation", speed: 0.98, instruction: "Explain step-by-step like a classroom teacher emphasizing key concepts.", stability: 0.55, style: 0.1 },
+];
 
 export const DEFAULT_OPENAI_VOICES = [
   { externalVoiceId: "nova", name: "Nova (Clear Educator)", gender: "Female", tone: "Warm & Clear", accent: "Neutral", language: "en" },

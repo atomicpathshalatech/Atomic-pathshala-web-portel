@@ -26,6 +26,108 @@ export function isVideoProviderConfigured(provider: string): boolean {
   return Boolean(cleanKey(cap.envKeyRef));
 }
 
+/**
+ * Fire a single provider's video-generation request and return its external
+ * task id. Extracted so both the initial submit and the worker re-dispatch
+ * (retry / resumed QUEUED jobs) share one code path.
+ */
+async function fireVideoProviderRequest(p: {
+  provider: string;
+  model: string;
+  apiKey: string;
+  enrichedPrompt: string;
+  aspectRatio: string;
+  durationSec: number;
+  referenceImageUrl?: string | null;
+}): Promise<string> {
+  if (p.provider === "RUNWAY") {
+    const endpoint = p.referenceImageUrl
+      ? "https://api.dev.runwayml.com/v1/image_to_video"
+      : "https://api.dev.runwayml.com/v1/text_to_video";
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${p.apiKey}`,
+        "X-Runway-Version": "2024-11-06",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: p.model,
+        promptText: p.enrichedPrompt,
+        ...(p.referenceImageUrl ? { promptImage: p.referenceImageUrl } : {}),
+        ratio: p.aspectRatio === "9:16" ? "720:1280" : p.aspectRatio === "1:1" ? "960:960" : "1280:720",
+        duration: p.durationSec,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`Runway API ${res.status}: ${await res.text()}`);
+    const data = (await res.json()) as { id?: string };
+    return data.id || "";
+  }
+
+  if (p.provider === "REPLICATE_VIDEO") {
+    const res = await fetch("https://api.replicate.com/v1/predictions", {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${p.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: p.model,
+        input: {
+          prompt: p.enrichedPrompt,
+          ...(p.referenceImageUrl ? { first_frame_image: p.referenceImageUrl } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`Replicate API ${res.status}: ${await res.text()}`);
+    const data = (await res.json()) as { id?: string };
+    return data.id || "";
+  }
+
+  if (p.provider === "GOOGLE_VEO") {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${p.model}:predictLongRunning?key=${p.apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instances: [{ prompt: p.enrichedPrompt }],
+          parameters: { aspectRatio: p.aspectRatio, durationSeconds: p.durationSec },
+        }),
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+    if (!res.ok) throw new Error(`Google Veo API ${res.status}: ${await res.text()}`);
+    const data = (await res.json()) as { name?: string };
+    return data.name || "";
+  }
+
+  if (p.provider === "KLING") {
+    const baseUrl = process.env.KLING_BASE_URL || "https://api.klingai.com/v1";
+    const res = await fetch(`${baseUrl}/videos/text2video`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${p.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model_name: p.model,
+        prompt: p.enrichedPrompt,
+        aspect_ratio: p.aspectRatio,
+        duration: String(p.durationSec),
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`Kling API ${res.status}: ${await res.text()}`);
+    const data = (await res.json()) as { data?: { task_id?: string } };
+    return data.data?.task_id || "";
+  }
+
+  return "";
+}
+
 export async function submitVideoGenerationJob(params: {
   projectId: string;
   sceneId?: string;
@@ -116,86 +218,15 @@ export async function submitVideoGenerationJob(params: {
   });
 
   try {
-    let externalTaskId = "";
-
-    if (params.provider === "RUNWAY") {
-      const endpoint = params.referenceImageUrl
-        ? "https://api.dev.runwayml.com/v1/image_to_video"
-        : "https://api.dev.runwayml.com/v1/text_to_video";
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "X-Runway-Version": "2024-11-06",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: params.model,
-          promptText: enrichedPrompt,
-          ...(params.referenceImageUrl ? { promptImage: params.referenceImageUrl } : {}),
-          ratio: params.aspectRatio === "9:16" ? "720:1280" : params.aspectRatio === "1:1" ? "960:960" : "1280:720",
-          duration: params.durationSec,
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!res.ok) throw new Error(`Runway API ${res.status}: ${await res.text()}`);
-      const data = (await res.json()) as { id?: string };
-      externalTaskId = data.id || "";
-    } else if (params.provider === "REPLICATE_VIDEO") {
-      const res = await fetch("https://api.replicate.com/v1/predictions", {
-        method: "POST",
-        headers: {
-          Authorization: `Token ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: params.model,
-          input: {
-            prompt: enrichedPrompt,
-            ...(params.referenceImageUrl ? { first_frame_image: params.referenceImageUrl } : {}),
-          },
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!res.ok) throw new Error(`Replicate API ${res.status}: ${await res.text()}`);
-      const data = (await res.json()) as { id?: string };
-      externalTaskId = data.id || "";
-    } else if (params.provider === "GOOGLE_VEO") {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:predictLongRunning?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            instances: [{ prompt: enrichedPrompt }],
-            parameters: { aspectRatio: params.aspectRatio, durationSeconds: params.durationSec },
-          }),
-          signal: AbortSignal.timeout(20000),
-        }
-      );
-      if (!res.ok) throw new Error(`Google Veo API ${res.status}: ${await res.text()}`);
-      const data = (await res.json()) as { name?: string };
-      externalTaskId = data.name || "";
-    } else if (params.provider === "KLING") {
-      const baseUrl = process.env.KLING_BASE_URL || "https://api.klingai.com/v1";
-      const res = await fetch(`${baseUrl}/videos/text2video`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model_name: params.model,
-          prompt: enrichedPrompt,
-          aspect_ratio: params.aspectRatio,
-          duration: String(params.durationSec),
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!res.ok) throw new Error(`Kling API ${res.status}: ${await res.text()}`);
-      const data = (await res.json()) as { data?: { task_id?: string } };
-      externalTaskId = data.data?.task_id || "";
-    }
+    const externalTaskId = await fireVideoProviderRequest({
+      provider: params.provider,
+      model: params.model,
+      apiKey,
+      enrichedPrompt,
+      aspectRatio: params.aspectRatio,
+      durationSec: params.durationSec,
+      referenceImageUrl: params.referenceImageUrl,
+    });
 
     await prisma.videoGeneration.update({
       where: { id: videoGen.id },
@@ -366,4 +397,66 @@ export async function pollVideoGenerationStatus(videoGenId: string, userId: stri
   }
 
   return vg;
+}
+
+/**
+ * Re-fire the provider request for an EXISTING VideoGeneration row and relink
+ * its external task. Used by the job worker to action a QUEUED job — i.e. a
+ * dashboard "Retry" (which resets the AiGenerationJob to QUEUED) or a resumed
+ * generation whose original request died before it reached the provider.
+ */
+export async function redispatchVideoGeneration(videoGenId: string) {
+  const vg = await prisma.videoGeneration.findUnique({ where: { id: videoGenId } });
+  if (!vg) throw new Error("Video generation not found");
+
+  const cap = VIDEO_PROVIDER_CAPABILITIES[vg.provider];
+  if (!cap) {
+    throw new StudioProviderError(`Unsupported video provider: ${vg.provider}`, "NOT_CONFIGURED", vg.provider, false);
+  }
+  const apiKey = cleanKey(cap.envKeyRef);
+  if (!apiKey) {
+    throw new StudioProviderError(
+      `${cap.label} is not configured (${cap.envKeyRef} missing in environment).`,
+      "NOT_CONFIGURED",
+      vg.provider,
+      false
+    );
+  }
+
+  try {
+    const externalTaskId = await fireVideoProviderRequest({
+      provider: vg.provider,
+      model: vg.model,
+      apiKey,
+      enrichedPrompt: vg.prompt,
+      aspectRatio: vg.aspectRatio,
+      durationSec: vg.durationSec,
+      referenceImageUrl: vg.referenceImageUrl,
+    });
+
+    await prisma.videoGeneration.update({
+      where: { id: vg.id },
+      data: { externalTaskId, status: "PROCESSING", progress: 25, errorMessage: null },
+    });
+    if (vg.jobId) {
+      await updateStudioJobProgress({
+        jobId: vg.jobId,
+        status: "PROCESSING",
+        progress: 25,
+        externalJobId: externalTaskId,
+      });
+    }
+    return { ok: true, externalTaskId };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const msg = rawMsg.replace(/([?&]key=)[^&\s"']+/gi, "$1REDACTED");
+    await prisma.videoGeneration.update({
+      where: { id: vg.id },
+      data: { status: "FAILED", errorMessage: msg },
+    });
+    if (vg.jobId) {
+      await updateStudioJobProgress({ jobId: vg.jobId, status: "FAILED", progress: 0, errorMessage: msg });
+    }
+    throw new Error(msg);
+  }
 }

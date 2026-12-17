@@ -89,6 +89,18 @@ export async function POST(
         : defaultVoiceForProvider;
 
     const presetMeta = DELIVERY_PRESETS.find((p) => p.id === vo.preset);
+    const prefs = (profile?.preferredSettings as Record<string, unknown> | null) || null;
+    const prefNum = (k: string): number | undefined => {
+      const v = prefs?.[k];
+      return typeof v === "number" ? v : undefined;
+    };
+    // Per-request slider > saved profile preference > preset default.
+    const effStability = body.stability ?? prefNum("stability") ?? presetMeta?.stability;
+    const effStyle = body.styleExaggeration ?? prefNum("style") ?? presetMeta?.style;
+    const effSimilarity = prefNum("similarityBoost");
+    const effSpeakerBoost =
+      typeof prefs?.useSpeakerBoost === "boolean" ? (prefs.useSpeakerBoost as boolean) : undefined;
+
     const targets = body.segmentId
       ? vo.segments.filter((s) => s.id === body.segmentId)
       : vo.segments.filter((s) => s.status !== "READY");
@@ -104,8 +116,10 @@ export async function POST(
           text: normalized,
           format: vo.format === "wav" ? "wav" : "mp3",
           speed: seg.speed || presetMeta?.speed || 1.0,
-          stability: body.stability,
-          styleExaggeration: body.styleExaggeration,
+          stability: effStability,
+          styleExaggeration: effStyle,
+          similarityBoost: effSimilarity,
+          useSpeakerBoost: effSpeakerBoost,
           pitch: body.pitch,
           instructions: presetMeta?.instruction,
           userId: session.user.id,
