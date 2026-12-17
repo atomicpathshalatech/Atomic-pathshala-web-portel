@@ -6,11 +6,15 @@ import { FormulaText } from "@/components/test-portal/FormulaText";
 import { CamDrawRenderer } from "@/components/camdraw/CamDrawRenderer";
 import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup/route";
 import {
+  buildDeckPlan,
   buildSlidePlan,
   DEFAULT_PPT_SETTINGS,
   generateQuestionsPdf,
+  generateQuestionsPdfBlob,
   generateQuestionsPptx,
   validateSlidesBeforeExport,
+  type CustomPageItem,
+  type CustomPagePlacement,
   type PptExportSettings,
   type PptFontMode,
   type PptLanguageMode,
@@ -35,6 +39,8 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [previewingPdf, setPreviewingPdf] = useState(false);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   const [questions, setQuestions] = useState<PptQuestionItem[]>([]);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
@@ -44,6 +50,8 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
 
   const [settings, setSettings] = useState<PptExportSettings>(DEFAULT_PPT_SETTINGS);
+  const [customPages, setCustomPages] = useState<CustomPageItem[]>([]);
+  const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [filename, setFilename] = useState("Atomic_Pathshala_Practice_Slides");
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   const [zoomPercent, setZoomPercent] = useState<75 | 100 | 125>(100);
@@ -62,30 +70,95 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    };
+  }, [pdfPreviewUrl]);
+
   const activeQuestions = useMemo(
     () => questions.filter((q) => !excludedIds.has(q.id)),
     [questions, excludedIds]
   );
 
-  const slides = useMemo(
+  const questionSlides = useMemo(
     () => buildSlidePlan(activeQuestions, settings),
     [activeQuestions, settings]
   );
 
+  const deck = useMemo(
+    () => buildDeckPlan(activeQuestions, settings, customPages),
+    [activeQuestions, settings, customPages]
+  );
+
   const validation = useMemo(
-    () => validateSlidesBeforeExport(slides),
-    [slides]
+    () => validateSlidesBeforeExport(questionSlides, customPages, settings),
+    [questionSlides, customPages, settings]
   );
 
   useEffect(() => {
-    if (previewSlideIdx >= slides.length && slides.length > 0) {
-      setPreviewSlideIdx(slides.length - 1);
-    } else if (slides.length === 0) {
+    if (previewSlideIdx >= deck.length && deck.length > 0) {
+      setPreviewSlideIdx(deck.length - 1);
+    } else if (deck.length === 0) {
       setPreviewSlideIdx(0);
     }
-  }, [slides.length, previewSlideIdx]);
+  }, [deck.length, previewSlideIdx]);
 
-  const currentSlide = slides[previewSlideIdx] ?? null;
+  const currentDeckSlide = deck[previewSlideIdx] ?? null;
+
+  const addCustomPage = (placement: CustomPagePlacement) => {
+    const id = `cp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const defaults: Record<CustomPagePlacement, Partial<CustomPageItem>> = {
+      FRONT: {
+        title: "Atomic Pathshala Practice Paper",
+        subtitle: "NEET / JEE Target Batch",
+        examName: "NEET Practice Test",
+        batchName: "Target 2026",
+        subject: "Chemistry / Physics / Biology",
+        dateLabel: new Date().toLocaleDateString("en-IN"),
+        bodyText: "",
+      },
+      SECOND: {
+        title: "General Instructions & Marking Scheme",
+        subtitle: "Read carefully before attempting the questions",
+        bodyText:
+          "1. Each question carries +4 marks for correct answer and -1 mark for incorrect answer.\n2. All questions are compulsory.\n3. Use the Answer Key at the end for self-evaluation.",
+      },
+      LAST: {
+        title: "Important Formulas & Notes",
+        subtitle: "Quick revision sheet",
+        bodyText: "Add key formulas, reaction summaries, or exam notes here.",
+      },
+    };
+    const next: CustomPageItem = {
+      id,
+      placement,
+      enabled: true,
+      layoutMode: "DESIGNED",
+      title: defaults[placement].title || "Custom Page",
+      ...defaults[placement],
+    };
+    setCustomPages((prev) => [...prev, next]);
+    setEditingPageId(id);
+  };
+
+  const duplicateCustomPage = (page: CustomPageItem) => {
+    const id = `cp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setCustomPages((prev) => [...prev, { ...page, id, title: `${page.title} (Copy)` }]);
+  };
+
+  const moveCustomPage = (id: string, dir: -1 | 1) => {
+    setCustomPages((prev) => {
+      const idx = prev.findIndex((p) => p.id === id);
+      if (idx === -1) return prev;
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      if (item) copy.splice(target, 0, item);
+      return copy;
+    });
+  };
 
   const warningCount = useMemo(
     () => activeQuestions.filter((q) => q.warnings.length > 0).length,
@@ -165,6 +238,29 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
     });
   };
 
+  const handlePreviewPdf = async () => {
+    if (activeQuestions.length === 0) {
+      toast.error("No active questions selected to preview.");
+      return;
+    }
+    setPreviewingPdf(true);
+    try {
+      const { blob } = await generateQuestionsPdfBlob(
+        activeQuestions,
+        settings,
+        filename,
+        customPages
+      );
+      if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+      setPdfPreviewUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      console.error("PDF preview failed:", err);
+      toast.error("Failed to render PDF preview.");
+    } finally {
+      setPreviewingPdf(false);
+    }
+  };
+
   const handleDownloadPdf = async () => {
     if (activeQuestions.length === 0) {
       toast.error("No active questions selected to export.");
@@ -176,8 +272,13 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
     }
     setExportingPdf(true);
     try {
-      const result = await generateQuestionsPdf(activeQuestions, settings, filename);
-      toast.success(`Downloaded ${result.filename}`);
+      const result = await generateQuestionsPdf(
+        activeQuestions,
+        settings,
+        filename,
+        customPages
+      );
+      toast.success(`Downloaded ${result.filename} (${result.pageCount} pages)`);
     } catch (err) {
       console.error("PDF export failed:", err);
       toast.error("Failed to generate Practice PDF. Please retry.");
@@ -197,7 +298,12 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
     }
     setExporting(true);
     try {
-      const result = await generateQuestionsPptx(activeQuestions, settings, filename);
+      const result = await generateQuestionsPptx(
+        activeQuestions,
+        settings,
+        filename,
+        customPages
+      );
       toast.success(`Downloaded ${result.filename} (${result.slideCount} slides)`);
 
       const entry: ExportHistoryEntry = {
@@ -540,15 +646,245 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={settings.splitLongQuestions}
-                  onChange={(e) => setSettings({ ...settings, splitLongQuestions: e.target.checked })}
+                  checked={settings.includeAnswerKey !== false}
+                  onChange={(e) => setSettings({ ...settings, includeAnswerKey: e.target.checked })}
                 />
-                <span>Auto-split very long questions to preserve solution space</span>
+                <span>Include automatic Answer Key slides at the end</span>
               </label>
             </div>
             <p className="text-[10px] text-slate-400">
-              Pure Black (#000000) + Orange (#F97316) editable PPTX with blank lower area for live pen-tab solutions.
+              Pure Black (#000000) + Orange (#F97316) 16:9 slides. PDF export matches PPT slides 1:1.
             </p>
+          </div>
+
+          {/* Custom Pages / Additional Pages Manager */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 text-[11px]">
+                Custom Pages / Additional Pages ({customPages.length})
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => addCustomPage("FRONT")}
+                className="px-2.5 py-1 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300 text-[11px] font-bold hover:bg-orange-100 cursor-pointer"
+              >
+                + Front Page
+              </button>
+              <button
+                type="button"
+                onClick={() => addCustomPage("SECOND")}
+                className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 text-[11px] font-bold hover:bg-blue-100 cursor-pointer"
+              >
+                + Second Page
+              </button>
+              <button
+                type="button"
+                onClick={() => addCustomPage("LAST")}
+                className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
+              >
+                + Last Page
+              </button>
+            </div>
+
+            {customPages.length > 0 && (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {customPages.map((pg, idx) => {
+                  const isEditing = editingPageId === pg.id;
+                  return (
+                    <div
+                      key={pg.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-2 bg-slate-50/70 dark:bg-slate-950/60"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-1.5 min-w-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={pg.enabled}
+                            onChange={(e) =>
+                              setCustomPages((prev) =>
+                                prev.map((x) => (x.id === pg.id ? { ...x, enabled: e.target.checked } : x))
+                              )
+                            }
+                          />
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-black uppercase">
+                            {pg.placement}
+                          </span>
+                          <span className="font-bold truncate text-[11px]">{pg.title}</span>
+                        </label>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => moveCustomPage(pg.id, -1)}
+                            disabled={idx === 0}
+                            className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] disabled:opacity-30 cursor-pointer"
+                            title="Move Up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveCustomPage(pg.id, 1)}
+                            disabled={idx === customPages.length - 1}
+                            className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] disabled:opacity-30 cursor-pointer"
+                            title="Move Down"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPageId(isEditing ? null : pg.id)}
+                            className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold cursor-pointer"
+                          >
+                            {isEditing ? "Done" : "Edit"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => duplicateCustomPage(pg)}
+                            className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] cursor-pointer"
+                            title="Duplicate"
+                          >
+                            Dup
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCustomPages((prev) => prev.filter((x) => x.id !== pg.id))}
+                            className="px-1.5 py-0.5 rounded border border-red-200 text-red-600 text-[10px] cursor-pointer"
+                            title="Delete"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditing && (
+                        <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <input
+                            type="text"
+                            placeholder="Title"
+                            value={pg.title}
+                            onChange={(e) =>
+                              setCustomPages((prev) =>
+                                prev.map((x) => (x.id === pg.id ? { ...x, title: e.target.value } : x))
+                              )
+                            }
+                            className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Subtitle"
+                            value={pg.subtitle ?? ""}
+                            onChange={(e) =>
+                              setCustomPages((prev) =>
+                                prev.map((x) => (x.id === pg.id ? { ...x, subtitle: e.target.value } : x))
+                              )
+                            }
+                            className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                          />
+                          {pg.placement === "FRONT" && (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                placeholder="Exam Name"
+                                value={pg.examName ?? ""}
+                                onChange={(e) =>
+                                  setCustomPages((prev) =>
+                                    prev.map((x) => (x.id === pg.id ? { ...x, examName: e.target.value } : x))
+                                  )
+                                }
+                                className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Batch Name"
+                                value={pg.batchName ?? ""}
+                                onChange={(e) =>
+                                  setCustomPages((prev) =>
+                                    prev.map((x) => (x.id === pg.id ? { ...x, batchName: e.target.value } : x))
+                                  )
+                                }
+                                className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Subject"
+                                value={pg.subject ?? ""}
+                                onChange={(e) =>
+                                  setCustomPages((prev) =>
+                                    prev.map((x) => (x.id === pg.id ? { ...x, subject: e.target.value } : x))
+                                  )
+                                }
+                                className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Date"
+                                value={pg.dateLabel ?? ""}
+                                onChange={(e) =>
+                                  setCustomPages((prev) =>
+                                    prev.map((x) => (x.id === pg.id ? { ...x, dateLabel: e.target.value } : x))
+                                  )
+                                }
+                                className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                              />
+                            </div>
+                          )}
+                          <textarea
+                            rows={3}
+                            placeholder="Body text or Markdown pipe table..."
+                            value={pg.bodyText ?? ""}
+                            onChange={(e) =>
+                              setCustomPages((prev) =>
+                                prev.map((x) => (x.id === pg.id ? { ...x, bodyText: e.target.value } : x))
+                              )
+                            }
+                            className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px]"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  const dataUrl = typeof reader.result === "string" ? reader.result : null;
+                                  setCustomPages((prev) =>
+                                    prev.map((x) => (x.id === pg.id ? { ...x, imageDataUrl: dataUrl } : x))
+                                  );
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                              className="text-[10px] w-full"
+                            />
+                            {pg.imageDataUrl && (
+                              <select
+                                value={pg.layoutMode ?? "DESIGNED"}
+                                onChange={(e) =>
+                                  setCustomPages((prev) =>
+                                    prev.map((x) =>
+                                      x.id === pg.id
+                                        ? { ...x, layoutMode: e.target.value as "DESIGNED" | "FULL_IMAGE" }
+                                        : x
+                                    )
+                                  )
+                                }
+                                className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[10px]"
+                              >
+                                <option value="DESIGNED">Side Image</option>
+                                <option value="FULL_IMAGE">Full Slide</option>
+                              </select>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -566,12 +902,12 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                 ← Prev
               </button>
               <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 px-2">
-                {slides.length > 0 ? `Slide ${previewSlideIdx + 1} / ${slides.length}` : "0 Slides"}
+                {deck.length > 0 ? `Slide ${previewSlideIdx + 1} / ${deck.length}` : "0 Slides"}
               </span>
               <button
                 type="button"
-                disabled={previewSlideIdx >= slides.length - 1}
-                onClick={() => setPreviewSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
+                disabled={previewSlideIdx >= deck.length - 1}
+                onClick={() => setPreviewSlideIdx((i) => Math.min(deck.length - 1, i + 1))}
                 className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold disabled:opacity-40 cursor-pointer"
               >
                 Next →
@@ -606,7 +942,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
 
           {/* 16:9 Pure Black + Orange Slide Canvas */}
           <div className="bg-slate-200/70 dark:bg-slate-950 rounded-2xl p-3 sm:p-6 border border-slate-300 dark:border-slate-800 overflow-x-auto flex justify-center">
-            {!currentSlide ? (
+            {!currentDeckSlide ? (
               <div className="w-full aspect-video bg-black rounded-xl border border-dashed border-zinc-700 flex flex-col items-center justify-center text-center p-8 space-y-2">
                 <span className="material-symbols-outlined text-4xl text-orange-500">slideshow</span>
                 <p className="text-sm font-bold text-white">
@@ -616,46 +952,115 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                   Paste Question IDs on the left and click &ldquo;Fetch &amp; Preview Slides&rdquo; to inspect the exact 16:9 Atomic Pathshala Black &amp; Orange slides.
                 </p>
               </div>
+            ) : currentDeckSlide.kind === "CUSTOM" ? (
+              <div style={{ width: `${zoomPercent}%`, maxWidth: "100%" }} className="transition-all">
+                <div className="w-full aspect-video bg-black text-white rounded-xl shadow-2xl border border-zinc-800 p-5 flex flex-col justify-between overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <span className="px-3 py-1 rounded-md bg-orange-500 text-black font-bold text-xs">
+                      {currentDeckSlide.page.placement === "FRONT"
+                        ? "Front Page"
+                        : currentDeckSlide.page.placement === "SECOND"
+                        ? "Instructions"
+                        : "Notes & Info"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-zinc-200">ATOMIC PATHSHALA</span>
+                      <img src="/brand/logo.png" alt="Logo" className="h-7 w-auto object-contain" />
+                    </div>
+                  </div>
+                  <div className="flex-1 py-4 space-y-2 overflow-hidden">
+                    <h2 className="text-xl font-bold text-white">{currentDeckSlide.page.title}</h2>
+                    {currentDeckSlide.page.subtitle && (
+                      <p className="text-sm text-zinc-400">{currentDeckSlide.page.subtitle}</p>
+                    )}
+                    {currentDeckSlide.page.bodyText && (
+                      <p className="text-xs text-zinc-200 whitespace-pre-line">{currentDeckSlide.page.bodyText}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : currentDeckSlide.kind === "ANSWER_KEY" ? (
+              <div style={{ width: `${zoomPercent}%`, maxWidth: "100%" }} className="transition-all">
+                <div className="w-full aspect-video bg-black text-white rounded-xl shadow-2xl border border-zinc-800 p-5 flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2 mb-3">
+                    <span className="px-3 py-1 rounded-md bg-orange-500 text-black font-bold text-xs">
+                      Answer Key ({currentDeckSlide.pageIndex + 1}/{currentDeckSlide.totalAnswerPages})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-zinc-200">ATOMIC PATHSHALA</span>
+                      <img src="/brand/logo.png" alt="Logo" className="h-7 w-auto object-contain" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-xs">
+                    {[0, 1, 2].map((c) => {
+                      const slice = currentDeckSlide.entries.slice(c * 8, (c + 1) * 8);
+                      if (slice.length === 0) return null;
+                      return (
+                        <table key={c} className="w-full border-collapse">
+                          <thead>
+                            <tr className="bg-orange-500 text-black">
+                              <th className="border border-orange-500 px-2 py-1">Q. No.</th>
+                              <th className="border border-orange-500 px-2 py-1">Answer</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {slice.map((e) => (
+                              <tr key={e.questionNumber}>
+                                <td className="border border-zinc-700 px-2 py-1 text-center font-bold">{e.displayNo}</td>
+                                <td className={`border border-zinc-700 px-2 py-1 text-center font-bold ${e.verified ? "text-yellow-400" : "text-red-400"}`}>
+                                  {e.correctAnswer}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             ) : (
               <div
                 style={{ width: `${zoomPercent}%`, maxWidth: "100%" }}
                 className="transition-all"
               >
                 <div className="w-full aspect-video bg-black text-white rounded-xl shadow-2xl border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between overflow-hidden relative">
-                  {/* UPPER PORTION: Compact Header (Logo Top-Left, Q.No Top-Right) + Two-Column Bilingual / Full-Width Single Language */}
+                  {/* UPPER PORTION: Swapped Header (Question No. Top-Left, Logo Top-Right) */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-4 pb-2 border-b border-zinc-800">
                       <div className="flex items-center gap-2">
+                        <div
+                          className="inline-flex items-center px-3 py-1 rounded-md bg-orange-500 text-black font-bold text-xs tracking-tight shrink-0"
+                          style={{ fontFamily: "'Times New Roman', serif" }}
+                        >
+                          {currentDeckSlide.headerTitle}
+                        </div>
+                        {currentDeckSlide.sourceLabel && (
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-black border border-yellow-400 text-yellow-400 text-[10px] font-bold">
+                            {currentDeckSlide.sourceLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-bold tracking-wide text-zinc-200" style={{ fontFamily: "'Times New Roman', serif" }}>
+                          ATOMIC PATHSHALA
+                        </span>
                         <img
                           src="/brand/logo.png"
                           alt="Atomic Pathshala Logo"
                           className="h-8 w-auto object-contain shrink-0"
                         />
-                        <span className="text-xs font-bold tracking-wide text-zinc-200" style={{ fontFamily: "'Times New Roman', serif" }}>
-                          ATOMIC PATHSHALA
-                        </span>
-                        {currentSlide.sourceLabel && (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-black border border-yellow-400 text-yellow-400 text-[10px] font-bold">
-                            {currentSlide.sourceLabel}
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className="inline-flex items-center px-3 py-1 rounded-md bg-orange-500 text-black font-bold text-xs tracking-tight shrink-0"
-                        style={{ fontFamily: "'Times New Roman', serif" }}
-                      >
-                        {currentSlide.headerTitle}
                       </div>
                     </div>
 
                     {/* Question Statement + Tables + Options + Right-side Diagram */}
                     <div className="flex flex-col sm:flex-row gap-3 items-start">
                       <div className="flex-1 min-w-0">
-                        {currentSlide.effectiveLanguage === "BILINGUAL" && currentSlide.statementHi ? (
+                        {currentDeckSlide.effectiveLanguage === "BILINGUAL" && currentDeckSlide.statementHi ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="sm:border-r sm:border-zinc-800 sm:pr-3 space-y-1.5 text-xs text-white leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
-                              {parseQuestionBlocks(currentSlide.statementEn).map((b, bi) =>
+                              {parseQuestionBlocks(currentDeckSlide.statementEn).map((b, bi) =>
                                 b.type === "table" ? (
                                   <table key={bi} className="w-full border-collapse text-[11px] my-1">
                                     {b.headers.length > 0 && (
@@ -682,7 +1087,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                                 )
                               )}
                               <div className="space-y-1 pt-1">
-                                {currentSlide.optionsEn.map((opt) => (
+                                {currentDeckSlide.optionsEn.map((opt) => (
                                   <div key={opt.marker} className="flex items-start gap-1.5 text-xs text-white">
                                     <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                                       {opt.marker}
@@ -694,7 +1099,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                             </div>
 
                             <div className="space-y-1.5 text-sm text-zinc-100 leading-snug" style={{ fontFamily: "'Kokila', 'Noto Serif Devanagari', serif" }}>
-                              {parseQuestionBlocks(currentSlide.statementHi).map((b, bi) =>
+                              {parseQuestionBlocks(currentDeckSlide.statementHi).map((b, bi) =>
                                 b.type === "table" ? (
                                   <table key={bi} className="w-full border-collapse text-xs my-1">
                                     {b.headers.length > 0 && (
@@ -721,7 +1126,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                                 )
                               )}
                               <div className="space-y-1 pt-1">
-                                {(currentSlide.optionsHi.length > 0 ? currentSlide.optionsHi : currentSlide.optionsEn).map((opt) => (
+                                {(currentDeckSlide.optionsHi.length > 0 ? currentDeckSlide.optionsHi : currentDeckSlide.optionsEn).map((opt) => (
                                   <div key={opt.marker} className="flex items-start gap-1.5 text-sm text-zinc-100">
                                     <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5" style={{ fontFamily: "'Times New Roman', serif" }}>
                                       {opt.marker}
@@ -737,15 +1142,15 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                             className="space-y-1.5 text-xs sm:text-sm text-white leading-snug"
                             style={{
                               fontFamily:
-                                currentSlide.effectiveLanguage === "HINDI"
+                                currentDeckSlide.effectiveLanguage === "HINDI"
                                   ? "'Kokila', 'Noto Serif Devanagari', serif"
                                   : "'Times New Roman', serif",
                             }}
                           >
                             {parseQuestionBlocks(
-                              currentSlide.effectiveLanguage === "HINDI"
-                                ? currentSlide.statementHi ?? ""
-                                : currentSlide.statementEn
+                              currentDeckSlide.effectiveLanguage === "HINDI"
+                                ? currentDeckSlide.statementHi ?? ""
+                                : currentDeckSlide.statementEn
                             ).map((b, bi) =>
                               b.type === "table" ? (
                                 <table key={bi} className="w-full border-collapse text-xs my-1">
@@ -773,9 +1178,9 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                               )
                             )}
                             <div className="space-y-1 pt-1">
-                              {(currentSlide.effectiveLanguage === "HINDI"
-                                ? currentSlide.optionsHi
-                                : currentSlide.optionsEn
+                              {(currentDeckSlide.effectiveLanguage === "HINDI"
+                                ? currentDeckSlide.optionsHi
+                                : currentDeckSlide.optionsEn
                               ).map((opt) => (
                                 <div key={opt.marker} className="flex items-start gap-2 text-xs sm:text-sm text-white">
                                   <span className="w-4 h-4 rounded-full bg-orange-500 text-black font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5" style={{ fontFamily: "'Times New Roman', serif" }}>
@@ -789,19 +1194,19 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                         )}
                       </div>
 
-                      {currentSlide.question.camDrawData ? (
+                      {currentDeckSlide.question.camDrawData ? (
                         <div className="w-full sm:w-44 shrink-0 p-1.5 rounded bg-white flex justify-center">
                           <CamDrawRenderer
-                            document={currentSlide.question.camDrawData as Parameters<typeof CamDrawRenderer>[0]["document"]}
+                            document={currentDeckSlide.question.camDrawData as Parameters<typeof CamDrawRenderer>[0]["document"]}
                             theme="light"
                             maxWidth={176}
                             className="w-full max-w-full"
                           />
                         </div>
-                      ) : currentSlide.question.imageUrl ? (
+                      ) : currentDeckSlide.question.imageUrl ? (
                         <div className="w-full sm:w-44 shrink-0 flex justify-center">
                           <img
-                            src={currentSlide.question.imageUrl}
+                            src={currentDeckSlide.question.imageUrl}
                             alt="Question Diagram"
                             className="max-h-32 max-w-full object-contain"
                           />
@@ -815,11 +1220,11 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
           </div>
 
           {/* Automatic Pre-Export Validation Checklist */}
-          {slides.length > 0 && (
+          {deck.length > 0 && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 shadow-sm">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Pre-Export Validation
+                  Pre-Export Validation ({deck.length} total slides/pages)
                 </h4>
                 <span className={`text-[11px] font-bold ${validation.valid ? "text-emerald-600" : "text-red-600"}`}>
                   {validation.valid ? "All checks passed" : "Action required"}
@@ -835,11 +1240,18 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                   </div>
                 ))}
               </div>
+              {validation.warnings.length > 0 && (
+                <div className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-2 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                  {validation.warnings.map((w) => (
+                    <p key={w}>⚠ {w}</p>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* Preview Confirmation & Download Bar */}
-          {slides.length > 0 && (
+          {deck.length > 0 && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
               <label className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
@@ -849,11 +1261,20 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                   className="w-4 h-4 accent-orange-500"
                 />
                 <span>
-                  I have verified the slide preview ({activeQuestions.length} questions, {slides.length} slides)
+                  I have verified the slide preview ({activeQuestions.length} questions, {deck.length} slides/pages)
                 </span>
               </label>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={previewingPdf || activeQuestions.length === 0}
+                  onClick={() => void handlePreviewPdf()}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-base">visibility</span>
+                  <span>{previewingPdf ? "Rendering PDF..." : "Preview PDF"}</span>
+                </button>
                 <button
                   type="button"
                   disabled={exportingPdf || !previewConfirmed || !validation.valid || activeQuestions.length === 0}
@@ -861,7 +1282,7 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                   className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
                 >
                   <span className="material-symbols-outlined text-base">picture_as_pdf</span>
-                  <span>{exportingPdf ? "Generating Practice PDF..." : "Download Practice PDF"}</span>
+                  <span>{exportingPdf ? "Generating 16:9 PDF..." : "Download PDF"}</span>
                 </button>
                 <button
                   type="button"
@@ -870,8 +1291,30 @@ export function QuestionPptExporterClient({ userName }: { userName: string }) {
                   className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-black text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer flex items-center gap-2"
                 >
                   <span className="material-symbols-outlined text-base">download</span>
-                  <span>{exporting ? "Generating Editable .pptx..." : "Download Editable PPTX"}</span>
+                  <span>{exporting ? "Generating Editable .pptx..." : "Download PPT"}</span>
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* Inline 16:9 PDF Preview Modal */}
+          {pdfPreviewUrl && (
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+              <div className="w-full max-w-5xl h-[85vh] bg-slate-950 rounded-2xl border border-slate-800 flex flex-col overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 text-white text-xs font-bold">
+                  <span>16:9 PDF Preview ({deck.length} pages — exact PPT replica)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      URL.revokeObjectURL(pdfPreviewUrl);
+                      setPdfPreviewUrl(null);
+                    }}
+                    className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+                <iframe src={pdfPreviewUrl} className="flex-1 w-full border-0 bg-black" title="16:9 PDF Preview" />
               </div>
             </div>
           )}

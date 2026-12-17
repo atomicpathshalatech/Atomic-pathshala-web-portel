@@ -10,9 +10,11 @@ import {
   parseQuestionBlocks,
 } from "../src/lib/questions/question-layout";
 import {
+  buildDeckPlan,
   buildSlidePlan,
   DEFAULT_PPT_SETTINGS,
   validateSlidesBeforeExport,
+  type CustomPageItem,
 } from "../src/lib/questions/question-ppt-plan";
 import type { PptQuestionItem } from "../src/app/api/team/questions/export-ppt/lookup/route";
 
@@ -136,7 +138,49 @@ test("PPTX and PDF renderers enforce header layout, fonts, and indivisible pagin
   const pdfRender = readSrc("src/lib/questions/practice-pdf-render.ts");
   assert.ok(pdfRender.includes("font-family: 'Times New Roman'"));
   assert.ok(pdfRender.includes("font-family: 'Kokila'"));
-  assert.ok(pdfRender.includes("q-bilingual-grid"));
-  assert.ok(pdfRender.includes("break-inside: avoid"));
-  assert.ok(pdfRender.includes("MAX_PAGE_CONTENT_PX"));
+  assert.ok(pdfRender.includes("ppt-bilingual"));
+  assert.ok(pdfRender.includes("size: ${SLIDE_WIDTH_IN}in ${SLIDE_HEIGHT_IN}in"));
+  assert.equal(pdfRender.includes("A4 portrait"), false);
+});
+
+test("buildDeckPlan orders Front, Second, 40 Questions, 3 Last Pages, and multi-page Answer Key at the very end", () => {
+  const qs = Array.from({ length: 40 }, (_, i) =>
+    makeSampleQuestion({
+      id: `q_${i + 1}`,
+      questionCode: `DB-${100 + i}`,
+      english: {
+        statement: `Question ${i + 1}`,
+        options: { A: "Opt A", B: "Opt B", C: "Opt C", D: "Opt D" },
+        correctOptionIds: [i === 39 ? "" : (["A", "B", "C", "D"][i % 4] as string)],
+      },
+    })
+  );
+
+  const customPages: CustomPageItem[] = [
+    { id: "c1", placement: "FRONT", enabled: true, title: "Cover" },
+    { id: "c2", placement: "SECOND", enabled: true, title: "Instructions" },
+    { id: "c3", placement: "LAST", enabled: true, title: "Formula Sheet 1" },
+    { id: "c4", placement: "LAST", enabled: true, title: "Formula Sheet 2" },
+    { id: "c5", placement: "LAST", enabled: true, title: "Notes 3" },
+    { id: "c6", placement: "LAST", enabled: false, title: "Disabled Page" },
+  ];
+
+  const deck = buildDeckPlan(qs, DEFAULT_PPT_SETTINGS, customPages);
+  // 1 Front + 1 Second + 40 Questions + 3 Last + 2 Answer Key (24 + 16) = 47
+  assert.equal(deck.length, 47);
+  assert.equal(deck[0]?.kind, "CUSTOM");
+  assert.equal(deck[1]?.kind, "CUSTOM");
+  assert.equal(deck[2]?.kind, "QUESTION");
+  assert.equal(deck[41]?.kind, "QUESTION");
+  assert.equal(deck[42]?.kind, "CUSTOM");
+  assert.equal(deck[44]?.kind, "CUSTOM");
+  assert.equal(deck[45]?.kind, "ANSWER_KEY");
+  assert.equal(deck[46]?.kind, "ANSWER_KEY");
+
+  if (deck[46]?.kind === "ANSWER_KEY") {
+    const lastEntry = deck[46].entries[deck[46].entries.length - 1];
+    assert.equal(lastEntry?.displayNo, "40");
+    assert.equal(lastEntry?.verified, false);
+    assert.equal(lastEntry?.correctAnswer, "REVIEW");
+  }
 });

@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, handleApiError } from "@/lib/api/response";
 import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup/route";
-import type { PptExportSettings } from "@/lib/questions/question-ppt-plan";
+import type { CustomPageItem, PptExportSettings } from "@/lib/questions/question-ppt-plan";
 import { renderQuestionsToPptx } from "@/lib/questions/ppt-render";
 
 /**
@@ -30,11 +30,13 @@ export async function POST(req: NextRequest) {
       settings?: PptExportSettings;
       filename?: string;
       camDrawImages?: Record<string, string>;
+      customPages?: CustomPageItem[];
     };
 
     const questions = Array.isArray(body.questions) ? body.questions : [];
     const settings = body.settings;
     const camDrawImages = body.camDrawImages ?? {};
+    const customPages = Array.isArray(body.customPages) ? body.customPages : [];
 
     if (questions.length === 0 || !settings) {
       return apiError("Questions and export settings are required.", 400);
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
 
     let buffer: Buffer;
     try {
-      ({ buffer } = await renderQuestionsToPptx(questions, settings, { camDrawImages }));
+      ({ buffer } = await renderQuestionsToPptx(questions, settings, { camDrawImages, customPages }));
     } catch {
       return apiError("Slide validation failed before export.", 422);
     }

@@ -3,24 +3,32 @@
 import { exportCamDrawToSvgString } from "@/lib/camdraw/renderer";
 import type { PptQuestionItem } from "@/app/api/team/questions/export-ppt/lookup/route";
 import {
+  buildDeckPlan,
   buildSlidePlan,
   DEFAULT_PPT_SETTINGS,
   validateSlidesBeforeExport,
+  type CustomPageItem,
+  type CustomPagePlacement,
   type PptExportSettings,
   type PptFontMode,
   type PptLanguageMode,
+  type PlannedDeckSlide,
   type PlannedOption,
   type PlannedSlide,
   type SlideValidationResult,
 } from "./question-ppt-plan";
 
 export {
+  buildDeckPlan,
   buildSlidePlan,
   DEFAULT_PPT_SETTINGS,
   validateSlidesBeforeExport,
+  type CustomPageItem,
+  type CustomPagePlacement,
   type PptExportSettings,
   type PptFontMode,
   type PptLanguageMode,
+  type PlannedDeckSlide,
   type PlannedOption,
   type PlannedSlide,
   type SlideValidationResult,
@@ -70,9 +78,10 @@ async function renderCamDrawToPngDataUrl(camDrawData: unknown): Promise<string |
 export async function generateQuestionsPptx(
   questions: PptQuestionItem[],
   settings: PptExportSettings,
-  filename = "Atomic_Pathshala_Questions.pptx"
+  filename = "Atomic_Pathshala_Questions.pptx",
+  customPages: CustomPageItem[] = []
 ): Promise<{ slideCount: number; filename: string }> {
-  const slides = buildSlidePlan(questions, settings);
+  const deck = buildDeckPlan(questions, settings, customPages);
 
   // Pre-render any CamDraw vector chemical structures in the browser to 2x PNG data URLs
   const camDrawImages: Record<string, string> = {};
@@ -95,6 +104,7 @@ export async function generateQuestionsPptx(
       settings,
       filename: safeName,
       camDrawImages,
+      customPages,
     }),
   });
 
@@ -116,14 +126,16 @@ export async function generateQuestionsPptx(
     URL.revokeObjectURL(downloadUrl);
   }
 
-  return { slideCount: slides.length, filename: safeName };
+  return { slideCount: deck.length, filename: safeName };
 }
 
-export async function generateQuestionsPdf(
+export async function generateQuestionsPdfBlob(
   questions: PptQuestionItem[],
   settings: PptExportSettings,
-  filename = "Atomic_Pathshala_Practice_Questions.pdf"
-): Promise<{ filename: string }> {
+  filename = "Atomic_Pathshala_Practice_Questions.pdf",
+  customPages: CustomPageItem[] = []
+): Promise<{ blob: Blob; filename: string; pageCount: number }> {
+  const deck = buildDeckPlan(questions, settings, customPages);
   const camDrawImages: Record<string, string> = {};
   await Promise.all(
     questions.map(async (q) => {
@@ -143,6 +155,7 @@ export async function generateQuestionsPdf(
       settings,
       filename: safeName,
       camDrawImages,
+      customPages,
     }),
   });
 
@@ -152,6 +165,21 @@ export async function generateQuestionsPdf(
   }
 
   const blob = await res.blob();
+  return { blob, filename: safeName, pageCount: deck.length };
+}
+
+export async function generateQuestionsPdf(
+  questions: PptQuestionItem[],
+  settings: PptExportSettings,
+  filename = "Atomic_Pathshala_Practice_Questions.pdf",
+  customPages: CustomPageItem[] = []
+): Promise<{ filename: string; pageCount: number }> {
+  const { blob, filename: safeName, pageCount } = await generateQuestionsPdfBlob(
+    questions,
+    settings,
+    filename,
+    customPages
+  );
   const downloadUrl = URL.createObjectURL(blob);
   try {
     const a = document.createElement("a");
@@ -164,5 +192,5 @@ export async function generateQuestionsPdf(
     URL.revokeObjectURL(downloadUrl);
   }
 
-  return { filename: safeName };
+  return { filename: safeName, pageCount };
 }
