@@ -5,6 +5,7 @@ import { ForbiddenError, UnauthorizedError } from "@/lib/rbac/guard";
 import { SubscriptionError } from "@/server/services/subscription-service";
 import { BatchOrderError } from "@/server/services/batch-order-service";
 import { PaymentGatewayError } from "@/lib/payments/razorpay";
+import { StudioProviderError } from "@/lib/ai-studio/types";
 
 type ApiSuccess<T> = { success: true; data: T };
 type ApiFailure = {
@@ -69,6 +70,23 @@ export function handleApiError(error: unknown) {
 
   if (error instanceof PaymentGatewayError) {
     return apiError(error.message, 503, { code: "PAYMENT_GATEWAY_NOT_CONFIGURED" });
+  }
+
+  if (error instanceof StudioProviderError) {
+    const statusMap: Record<string, number> = {
+      NOT_CONFIGURED: 400,
+      INVALID_INPUT: 400,
+      AUTH_ERROR: 401,
+      BUDGET_EXCEEDED: 402,
+      RATE_LIMIT: 429,
+      QUOTA_EXCEEDED: 429,
+      TIMEOUT: 504,
+      PROVIDER_UNAVAILABLE: 502,
+    };
+    return apiError(error.message, statusMap[error.code] ?? 502, {
+      code: error.code,
+      details: { provider: error.provider, retryable: error.retryable },
+    });
   }
 
   // A raw foreign-key-constraint violation (P2003) used to fall through to

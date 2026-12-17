@@ -336,8 +336,19 @@ export function VoiceStudioTab({
         await loadAll();
         throw new Error(genJson.error || "Voice generation failed");
       }
-      setMsg("1-Click Voiceover generated! Play or download below.");
+      const updatedSegs: SegmentRow[] = genJson.data?.updatedSegments || [];
+      const failedSegs = updatedSegs.filter((s) => s.status === "FAILED");
       await loadAll();
+      if (failedSegs.length > 0) {
+        const firstErr = failedSegs[0]?.errorMessage || "Voice generation failed for one or more segments.";
+        setErr(
+          failedSegs.length === updatedSegs.length
+            ? firstErr
+            : `${failedSegs.length} of ${updatedSegs.length} segments failed: ${firstErr}`
+        );
+      } else {
+        setMsg("1-Click Voiceover generated! Play or download below.");
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "1-Click voiceover failed");
     } finally {
@@ -363,8 +374,19 @@ export function VoiceStudioTab({
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Voice generation failed");
-      setMsg(segmentId ? "Segment generated." : "All pending segments generated.");
+      const updatedSegs: SegmentRow[] = json.data?.updatedSegments || [];
+      const failedSegs = updatedSegs.filter((s) => s.status === "FAILED");
       await loadAll();
+      if (failedSegs.length > 0) {
+        const firstErr = failedSegs[0]?.errorMessage || "Voice generation failed.";
+        setErr(
+          failedSegs.length === updatedSegs.length
+            ? firstErr
+            : `${failedSegs.length} of ${updatedSegs.length} segments failed: ${firstErr}`
+        );
+      } else {
+        setMsg(segmentId ? "Segment generated." : "All pending segments generated.");
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Voice generation failed");
     } finally {

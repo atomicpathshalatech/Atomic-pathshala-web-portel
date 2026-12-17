@@ -6,18 +6,13 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { persistGeneratedStudioAsset } from "@/lib/ai-studio/storage";
+import {
+  classifyElevenLabsHttpError,
+  classifyElevenLabsNetworkError,
+  cleanEnvKey,
+} from "@/lib/ai-studio/voice/elevenlabs-errors";
 
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024; // 20MB
-
-function cleanKey(envRef: string): string | null {
-  const raw = process.env[envRef];
-  if (!raw) return null;
-  let k = raw.trim();
-  if ((k.startsWith('"') && k.endsWith('"')) || (k.startsWith("'") && k.endsWith("'"))) {
-    k = k.slice(1, -1).trim();
-  }
-  return k.length > 0 ? k : null;
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,15 +35,31 @@ export async function POST(req: NextRequest) {
       return apiError("Please confirm voice ownership or explicit authorization before creating a personal voice.", 403);
     }
 
-    const elevenLabsKey = cleanKey("ELEVENLABS_API_KEY");
+    const elevenLabsKey = cleanEnvKey("ELEVENLABS_API_KEY");
     let externalVoiceId = existingVoiceId;
     let sampleUrl: string | null = null;
 
     if (audioFile instanceof File) {
+      if (audioFile.size === 0) {
+        return apiError(
+          "Audio sample is empty. Please record or upload a valid audio file.",
+          400,
+          { code: "ELEVENLABS_INVALID_AUDIO_SAMPLE" }
+        );
+      }
       if (audioFile.size > MAX_AUDIO_BYTES) {
-        return apiError("Audio sample exceeds 20MB limit.", 400);
+        return apiError("Audio sample exceeds 20MB limit.", 400, {
+          code: "ELEVENLABS_INVALID_AUDIO_SAMPLE",
+        });
       }
       const buf = Buffer.from(await audioFile.arrayBuffer());
+      if (buf.length === 0) {
+        return apiError(
+          "Audio sample is empty. Please record or upload a valid audio file.",
+          400,
+          { code: "ELEVENLABS_INVALID_AUDIO_SAMPLE" }
+        );
+      }
       const mimeType = audioFile.type || "audio/webm";
       const filename = audioFile.name || `voice-sample-${Date.now()}.webm`;
 
@@ -67,8 +78,9 @@ export async function POST(req: NextRequest) {
       if (!externalVoiceId) {
         if (!elevenLabsKey) {
           return apiError(
-            "ElevenLabs API key (ELEVENLABS_API_KEY) is required to clone a personal voice from an audio sample. Configure ELEVENLABS_API_KEY or provide an existing ElevenLabs Voice ID.",
-            400
+            "ElevenLabs API key (ELEVENLABS_API_KEY) is not configured on the server. Configure ELEVENLABS_API_KEY or provide an existing ElevenLabs Voice ID.",
+            400,
+            { code: "ELEVENLABS_KEY_MISSING" }
           );
         }
 
@@ -77,28 +89,39 @@ export async function POST(req: NextRequest) {
         elForm.append("description", description);
         elForm.append("files", new Blob([buf], { type: mimeType }), filename);
 
-        const elRes = await fetch("https://api.elevenlabs.io/v1/voices/add", {
-          method: "POST",
-          headers: {
-            "xi-api-key": elevenLabsKey,
-          },
-          body: elForm,
-          signal: AbortSignal.timeout(45000),
-        });
+        let elRes: Response;
+        try {
+          elRes = await fetch("https://api.elevenlabs.io/v1/voices/add", {
+            method: "POST",
+            headers: {
+              "xi-api-key": elevenLabsKey,
+            },
+            body: elForm,
+            signal: AbortSignal.timeout(45000),
+          });
+        } catch (fetchErr) {
+          const failure = classifyElevenLabsNetworkError(fetchErr);
+          return apiError(failure.message, failure.httpStatus, { code: failure.code });
+        }
 
         if (!elRes.ok) {
           const errText = await elRes.text().catch(() => "");
-          return apiError(`ElevenLabs voice cloning failed (${elRes.status}): ${errText.slice(0, 240)}`, 502);
+          const failure = classifyElevenLabsHttpError(elRes.status, errText, "clone");
+          return apiError(failure.message, failure.httpStatus, { code: failure.code });
         }
 
         const elJson = (await elRes.json()) as { voice_id?: string };
         if (!elJson.voice_id) {
-          return apiError("ElevenLabs did not return a voice_id.", 502);
+          return apiError("ElevenLabs did not return a voice_id.", 502, {
+            code: "ELEVENLABS_NETWORK_ERROR",
+          });
         }
         externalVoiceId = elJson.voice_id;
       }
     } else if (!externalVoiceId) {
-      return apiError("Please record/upload a voice sample or enter an existing ElevenLabs Voice ID.", 400);
+      return apiError("Please record/upload a voice sample or enter an existing ElevenLabs Voice ID.", 400, {
+        code: "ELEVENLABS_INVALID_AUDIO_SAMPLE",
+      });
     }
 
     const profile = await prisma.voiceProfile.upsert({

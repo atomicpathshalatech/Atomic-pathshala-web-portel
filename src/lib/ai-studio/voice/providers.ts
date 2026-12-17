@@ -3,21 +3,16 @@ import OpenAI from "openai";
 import { assertStudioBudget, recordStudioUsage } from "../budget";
 import { StudioProviderError } from "../types";
 import { VOICE_PROVIDER_CAPABILITIES } from "./capabilities";
-
-function cleanKey(envRef: string): string | null {
-  const raw = process.env[envRef];
-  if (!raw) return null;
-  let k = raw.trim();
-  if ((k.startsWith('"') && k.endsWith('"')) || (k.startsWith("'") && k.endsWith("'"))) {
-    k = k.slice(1, -1).trim();
-  }
-  return k.length > 0 ? k : null;
-}
+import {
+  classifyElevenLabsHttpError,
+  classifyElevenLabsNetworkError,
+  cleanEnvKey,
+} from "./elevenlabs-errors";
 
 export function isVoiceProviderConfigured(provider: string): boolean {
   const cap = VOICE_PROVIDER_CAPABILITIES[provider];
   if (!cap) return false;
-  return Boolean(cleanKey(cap.envKeyRef));
+  return Boolean(cleanEnvKey(cap.envKeyRef));
 }
 
 export async function synthesizeVoiceSegment(params: {
@@ -51,10 +46,10 @@ export async function synthesizeVoiceSegment(params: {
     estimatedCostUsd: costUsd,
   });
 
-  const apiKey = cleanKey(cap.envKeyRef);
+  const apiKey = cleanEnvKey(cap.envKeyRef);
   if (!apiKey) {
     throw new StudioProviderError(
-      `${cap.label} is not configured (${cap.envKeyRef} missing).`,
+      `${cap.label} API key (${cap.envKeyRef}) is missing in the server environment.`,
       "NOT_CONFIGURED",
       params.provider,
       false
@@ -80,30 +75,38 @@ export async function synthesizeVoiceSegment(params: {
       });
       buffer = Buffer.from(await speech.arrayBuffer());
     } else if (params.provider === "ELEVENLABS") {
-      const res = await fetch(
-        `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(params.voiceId)}`,
-        {
-          method: "POST",
-          headers: {
-            "xi-api-key": apiKey,
-            "Content-Type": "application/json",
-            Accept: mimeType,
-          },
-          body: JSON.stringify({
-            text: params.text,
-            model_id: params.model || "eleven_multilingual_v2",
-            voice_settings: {
-              stability: params.stability ?? 0.5,
-              similarity_boost: 0.75,
-              style: params.styleExaggeration ?? 0.0,
-              speed: params.speed ?? 1.0,
+      let res: Response;
+      try {
+        res = await fetch(
+          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(params.voiceId)}`,
+          {
+            method: "POST",
+            headers: {
+              "xi-api-key": apiKey,
+              "Content-Type": "application/json",
+              Accept: mimeType,
             },
-          }),
-          signal: AbortSignal.timeout(45000),
-        }
-      );
+            body: JSON.stringify({
+              text: params.text,
+              model_id: params.model || "eleven_multilingual_v2",
+              voice_settings: {
+                stability: params.stability ?? 0.5,
+                similarity_boost: 0.75,
+                style: params.styleExaggeration ?? 0.0,
+                speed: params.speed ?? 1.0,
+              },
+            }),
+            signal: AbortSignal.timeout(45000),
+          }
+        );
+      } catch (fetchErr) {
+        const failure = classifyElevenLabsNetworkError(fetchErr);
+        throw new StudioProviderError(failure.message, failure.studioCode, params.provider, failure.retryable);
+      }
       if (!res.ok) {
-        throw new Error(`ElevenLabs returned ${res.status}: ${await res.text()}`);
+        const errText = await res.text().catch(() => "");
+        const failure = classifyElevenLabsHttpError(res.status, errText, "tts");
+        throw new StudioProviderError(failure.message, failure.studioCode, params.provider, failure.retryable);
       }
       buffer = Buffer.from(await res.arrayBuffer());
     } else if (params.provider === "SARVAM") {
