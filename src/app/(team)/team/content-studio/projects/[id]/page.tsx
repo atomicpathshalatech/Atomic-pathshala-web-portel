@@ -28,6 +28,7 @@ import {
   SECTION_ON_DEMAND_MEDIA,
   PackageSectionKey,
 } from "@/lib/ai-studio/production/package-sections";
+import YoutubePackagePanel from "./YoutubePackagePanel";
 
 type SectionStatus = "PENDING" | "GENERATING" | "READY" | "STALE" | "APPROVED" | "FAILED";
 
@@ -401,6 +402,9 @@ export default function PackageDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Complete YouTube Package (Prompt 04) — consolidates SEO + thumbnail + intent + gap */}
+      {projectId && <YoutubePackagePanel projectId={projectId} />}
 
       {/* Sections */}
       <div className="space-y-3">

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { studioProviderRouter } from "../router";
+import { fetchYouTubeSearchSuggestions } from "../research/sources";
 import { formatBrandContextForPrompt } from "./brand-context";
 
 export interface SeoTitleOption {
@@ -54,6 +55,13 @@ export async function generateCompleteSeoPackage(params: {
   userId: string;
   roleName?: string;
 }) {
+  // Real public YouTube search autocomplete (phrasing/intent evidence, NOT volumes).
+  const suggestions = await fetchYouTubeSearchSuggestions(
+    params.topic,
+    params.language === "en" ? "en" : "hi",
+    "IN"
+  ).catch(() => [] as string[]);
+
   const prompt = [
     formatBrandContextForPrompt(),
     "",
@@ -63,6 +71,9 @@ export async function generateCompleteSeoPackage(params: {
     `- Language: ${params.language} | Video Type: ${params.videoType} | Channel: ${params.channel}`,
     `- Target Audience: ${params.targetAudience || "NEET UG 2026/2027 & Board students"}`,
     params.scriptText ? `\nSCRIPT EXCERPT:\n${params.scriptText.slice(0, 3500)}` : "",
+    suggestions.length > 0
+      ? `\nREAL YOUTUBE SEARCH SUGGESTIONS (actual phrasing students type — use to shape titles/keywords; these are NOT search volumes):\n${JSON.stringify(suggestions)}`
+      : "",
     "",
     "YOUTUBE POLICY & QUALITY RULES:",
     "1. Do NOT keyword stuff, invent fake search volumes, promise guaranteed viral reach, or write misleading clickbait.",

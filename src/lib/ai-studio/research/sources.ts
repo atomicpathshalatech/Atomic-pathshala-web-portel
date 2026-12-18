@@ -276,6 +276,39 @@ export async function fetchGoogleTrendsIndia(): Promise<FetchedSourceItem[]> {
 }
 
 /**
+ * Fetches real public YouTube search autocomplete suggestions for a query (0 auth, 0 API quota).
+ * These are actual "what people type" completions — NOT search volumes. We never derive or
+ * invent volume numbers from them; they are evidence of phrasing/intent only.
+ */
+export async function fetchYouTubeSearchSuggestions(
+  query: string,
+  hl = "hi",
+  gl = "IN"
+): Promise<string[]> {
+  try {
+    const qs = new URLSearchParams({
+      client: "firefox",
+      ds: "yt",
+      hl,
+      gl,
+      q: query,
+    });
+    const res = await fetch(`https://suggestqueries.google.com/complete/search?${qs.toString()}`, {
+      headers: { "User-Agent": "AtomicPathshalaStudio/1.0" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as [string, string[]] | unknown;
+    if (Array.isArray(data) && Array.isArray(data[1])) {
+      return (data[1] as string[]).map((s) => String(s).trim()).filter(Boolean).slice(0, 20);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Fetches legitimate public news RSS for Indian education / NTA / NCERT / NEET / JEE updates.
  */
 export async function fetchEducationNewsRss(query: string): Promise<FetchedSourceItem[]> {

@@ -10,6 +10,11 @@ import { generateFullScript } from "./script-studio";
 import { generateStoryboardFromScript } from "./storyboard";
 import { generateThumbnailConcepts } from "../thumbnail/engine";
 import { generateCompleteSeoPackage } from "../seo/engine";
+import {
+  searchYouTubeTrends,
+  fetchEducationNewsRss,
+  fetchYouTubeSearchSuggestions,
+} from "../research/sources";
 import { runTextRefinementPipeline, degenericizeWithCreatorStyle } from "../authenticity/text-engine";
 import {
   PACKAGE_SECTION_KEYS,
@@ -164,6 +169,9 @@ async function genStrategyResearch(
       segmentStructure: d.segmentStructure ?? [],
     },
   };
+  // Evidence anchoring (§Prompt 04): attach REAL fetched sources so the package's
+  // research is grounded, not only plan-derived. Best-effort — never blocks.
+  const evidence = await gatherResearchEvidence(project.topic || project.title, project.id);
   const research: SectionResult = {
     provider: providerUsed,
     model: modelUsed,
@@ -176,9 +184,42 @@ async function genStrategyResearch(
       diagramRequirements: d.diagramRequirements ?? [],
       animationRequirements: d.animationRequirements ?? [],
       shortsOpportunities: d.shortsOpportunities ?? [],
+      realSources: evidence.sources,
+      searchSuggestions: evidence.suggestions,
+      linkedOpportunity: evidence.opportunity,
+      evidenceNote:
+        evidence.sources.length > 0
+          ? "Grounded in real fetched YouTube/News sources below (no invented metrics)."
+          : "No external sources fetched (check YouTube API key / network). Research is plan-derived only.",
     },
   };
   return { strategy, research };
+}
+
+/** Best-effort real-evidence fetch for the package RESEARCH section (§Prompt 04). */
+async function gatherResearchEvidence(topic: string, projectId: string) {
+  try {
+    const [trends, news, suggestions, opportunity] = await Promise.all([
+      searchYouTubeTrends(topic, 6).catch(() => []),
+      fetchEducationNewsRss(`${topic} NEET JEE NCERT`).catch(() => []),
+      fetchYouTubeSearchSuggestions(topic, "hi", "IN").catch(() => []),
+      prisma.contentOpportunity
+        .findFirst({ where: { projectId }, orderBy: { researchedAt: "desc" } })
+        .catch(() => null),
+    ]);
+    const sources = [...trends, ...news]
+      .slice(0, 16)
+      .map((s) => ({ title: s.title, url: s.url, sourceType: s.sourceType, publishedAt: s.publishedAt }));
+    return {
+      sources,
+      suggestions: suggestions.slice(0, 15),
+      opportunity: opportunity
+        ? { id: opportunity.id, topic: opportunity.topic, opportunityScore: opportunity.opportunityScore }
+        : null,
+    };
+  } catch {
+    return { sources: [], suggestions: [] as string[], opportunity: null };
+  }
 }
 
 async function genScript(projectId: string, userId: string, roleName?: string): Promise<SectionResult> {

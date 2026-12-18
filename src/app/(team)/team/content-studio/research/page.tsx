@@ -16,7 +16,10 @@ import {
   FileText,
   Zap,
   X,
+  Search,
+  MapPin,
 } from "lucide-react";
+import { SearchIntentPanel, RegionalPanel } from "./IntelligencePanels";
 
 interface SourceItem {
   title: string;
@@ -86,7 +89,7 @@ const GROUPS = [
 ] as const;
 
 export default function ContentStudioResearchPage() {
-  const [tab, setTab] = useState<"opportunities" | "competitors" | "automation">("opportunities");
+  const [tab, setTab] = useState<"opportunities" | "competitors" | "automation" | "intent" | "regional">("opportunities");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("NEET");
   const [opportunities, setOpportunities] = useState<OpportunityRow[]>([]);
   const [latestResearchedAt, setLatestResearchedAt] = useState<string | null>(null);
@@ -334,6 +337,22 @@ export default function ContentStudioResearchPage() {
             }`}
           >
             <Clock className="h-3.5 w-3.5" /> Daily Automation
+          </button>
+          <button
+            onClick={() => setTab("intent")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              tab === "intent" ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface-variant"
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" /> Search Intent
+          </button>
+          <button
+            onClick={() => setTab("regional")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              tab === "regional" ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface-variant"
+            }`}
+          >
+            <MapPin className="h-3.5 w-3.5" /> Regional
           </button>
         </div>
 
@@ -635,6 +654,20 @@ export default function ContentStudioResearchPage() {
             Save Automation Settings
           </button>
         </form>
+      )}
+
+      {/* TAB 4: SEARCH INTENT (§4) */}
+      {tab === "intent" && (
+        <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low p-4">
+          <SearchIntentPanel />
+        </div>
+      )}
+
+      {/* TAB 5: REGIONAL INTELLIGENCE (§2) */}
+      {tab === "regional" && (
+        <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low p-4">
+          <RegionalPanel />
+        </div>
       )}
 
       {/* TOPIC DETAIL MODAL */}
