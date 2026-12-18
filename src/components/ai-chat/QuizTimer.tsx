@@ -18,17 +18,20 @@ export function QuizTimer({ initialSeconds }: QuizTimerProps) {
 
   useEffect(() => {
     setRemaining(initialSeconds);
-  }, [initialSeconds]);
-
-  useEffect(() => {
-    if (remaining <= 0) return;
+    if (initialSeconds <= 0) return;
 
     const interval = window.setInterval(() => {
-      setRemaining((current) => Math.max(0, current - 1));
+      setRemaining((current) => {
+        if (current <= 1) {
+          window.clearInterval(interval);
+          return 0;
+        }
+        return current - 1;
+      });
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [remaining]);
+  }, [initialSeconds]);
 
   const expired = remaining === 0;
   const urgent = remaining > 0 && remaining <= 10;

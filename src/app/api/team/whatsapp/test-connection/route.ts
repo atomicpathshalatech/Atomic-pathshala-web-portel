@@ -161,9 +161,9 @@ export async function POST(req: NextRequest) {
               ? await prisma.whatsAppInboundMessage.findFirst({
                   where: {
                     fromPhone: { contains: phoneDigits },
-                    receivedAt: { gte: since24h },
+                    createdAt: { gte: since24h },
                   },
-                  orderBy: { receivedAt: "desc" },
+                  orderBy: { createdAt: "desc" },
                   select: { id: true },
                 })
               : null;

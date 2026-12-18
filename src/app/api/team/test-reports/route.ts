@@ -23,8 +23,8 @@ export async function GET(request: NextRequest) {
         test: {
           select: {
             id: true,
-            title: true,
-            testCode: true,
+            name: true,
+            code: true,
             status: true,
             auditStatus: true,
             updatedAt: true,

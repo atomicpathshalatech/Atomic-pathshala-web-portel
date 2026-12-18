@@ -35,14 +35,7 @@ export default async function ChapterPage({
     notFound();
   }
 
-  const enrolled =
-    (await isEnrolledInCourse(student.id, chapter.subject.courseId)) ||
-    (await prisma.batchEnrollment.count({
-      where: {
-        studentId: student.id,
-        status: "ACTIVE",
-      },
-    })) > 0;
+  const enrolled = await isEnrolledInCourse(student.id, chapter.subject.courseId);
   if (!enrolled) redirect("/courses");
 
   // This chapter's recorded lectures: only for students chosen for it in this batch.

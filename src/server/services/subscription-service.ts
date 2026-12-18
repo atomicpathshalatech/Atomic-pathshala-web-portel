@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import {
   razorpay,
@@ -171,7 +172,8 @@ async function generateInvoiceNumber(): Promise<string> {
   const count = await prisma.subscriptionPayment.count({
     where: { invoiceNumber: { not: null }, createdAt: { gte: yearStart, lt: yearEnd } },
   });
-  return `INV-${year}-${String(count + 1).padStart(6, "0")}`;
+  const suffix = randomBytes(2).toString("hex").toUpperCase();
+  return `INV-${year}-${String(count + 1).padStart(6, "0")}-${suffix}`;
 }
 
 /**

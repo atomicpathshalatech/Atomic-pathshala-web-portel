@@ -52,6 +52,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const input = requestSchema.parse(body);
 
+    const BLOCKED_MIME_TYPES = new Set([
+      "text/html",
+      "application/xhtml+xml",
+      "image/svg+xml",
+      "application/javascript",
+      "text/javascript",
+    ]);
+    if (BLOCKED_MIME_TYPES.has(input.mimeType.toLowerCase().split(";")[0]!.trim())) {
+      return apiError("This file type is not permitted for security reasons.", 400);
+    }
+
     const storageKey = buildR2StorageKey({
       prefix: input.prefix as R2FolderPrefix,
       subPath: input.subPath,

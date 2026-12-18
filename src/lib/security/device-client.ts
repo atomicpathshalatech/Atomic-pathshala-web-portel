@@ -21,34 +21,36 @@ const COOKIE_NAME = "atomic_device_id";
 export function getOrCreateDeviceId(): string {
   if (typeof window === "undefined") return "";
 
+  let id: string | null = null;
   try {
-    let id = localStorage.getItem(STORAGE_KEY);
-    if (id && id.length >= 16) {
-      return id;
-    }
+    id = localStorage.getItem(STORAGE_KEY);
+    if (id && id.length >= 16) return id;
+  } catch {}
 
-    // Check cookie fallback
+  try {
     const match = document.cookie.match(new RegExp("(^|; )" + COOKIE_NAME + "=([^;]+)"));
     if (match && match[2] && match[2].length >= 16) {
-      localStorage.setItem(STORAGE_KEY, match[2]);
+      try {
+        localStorage.setItem(STORAGE_KEY, match[2]);
+      } catch {}
       return match[2];
     }
+  } catch {}
 
-    // Generate new secure UUID
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-      id = crypto.randomUUID();
-    } else {
-      id = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
-    }
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    id = crypto.randomUUID();
+  } else {
+    id = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
+  }
 
+  try {
     localStorage.setItem(STORAGE_KEY, id);
-    // Write persistent cookie (1 year)
+  } catch {}
+  try {
     const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
     document.cookie = `${COOKIE_NAME}=${id}; expires=${expires}; path=/; SameSite=Lax`;
-    return id;
-  } catch {
-    return "dev_fallback_" + Date.now();
-  }
+  } catch {}
+  return id;
 }
 
 /**
@@ -106,7 +108,7 @@ export function detectDeviceMeta(): ClientDeviceMeta {
     deviceCategory = "TABLET";
   } else if (os === "iOS" || /iphone|mobile/i.test(ua) || (os === "Android" && /mobile/i.test(ua))) {
     deviceCategory = "MOBILE";
-  } else if (maxTouch > 1 && width >= 600 && width <= 1024) {
+  } else if (os !== "Windows" && os !== "macOS" && os !== "Linux" && maxTouch > 1 && width >= 600 && width <= 1024) {
     deviceCategory = "TABLET";
   } else if (width <= 500) {
     deviceCategory = "MOBILE";

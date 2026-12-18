@@ -35,6 +35,7 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
 
   const refundedAmount = order.refunds.reduce((sum, r) => sum + r.amount, 0);
   const gst = calculateGstBreakdown(order.amount, null);
+  const totalTax = Math.round((gst.cgstAmount + gst.sgstAmount + gst.igstAmount) * 100) / 100;
 
   const verificationPayload = JSON.stringify({
     invoiceNumber: order.invoiceNumber,
@@ -133,7 +134,7 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
               <b>Method:</b> {order.gatewayProvider || "ONLINE"}
             </p>
             <p className="text-slate-600">
-              <b>Place of Supply:</b> {COMPANY_GST_DETAILS.state} ({COMPANY_GST_DETAILS.stateCode})
+              <b>Place of Supply:</b> {COMPANY_GST_DETAILS.stateName} ({COMPANY_GST_DETAILS.stateCode})
             </p>
             <p className="text-emerald-700 font-bold">Status: PAID / CONFIRMED</p>
           </div>
@@ -164,7 +165,7 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
                 </td>
                 <td className="py-4 font-mono text-slate-500">{COMPANY_GST_DETAILS.sacCode}</td>
                 <td className="py-4 text-right font-mono">₹{gst.taxableAmount.toLocaleString("en-IN")}</td>
-                <td className="py-4 text-right font-mono">₹{gst.totalTax.toLocaleString("en-IN")}</td>
+                <td className="py-4 text-right font-mono">₹{totalTax.toLocaleString("en-IN")}</td>
                 <td className="py-4 text-right font-mono font-bold text-[#031635]">
                   ₹{order.amount.toLocaleString("en-IN")}
                 </td>
@@ -193,7 +194,7 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
               </div>
               <div className="flex justify-between text-slate-500">
                 <span>Total GST (18%):</span>
-                <span className="font-mono">₹{gst.totalTax.toLocaleString("en-IN")}</span>
+                <span className="font-mono">₹{totalTax.toLocaleString("en-IN")}</span>
               </div>
               <div className="flex justify-between text-sm font-black text-[#031635] pt-2 border-t border-slate-200">
                 <span>Total Paid:</span>

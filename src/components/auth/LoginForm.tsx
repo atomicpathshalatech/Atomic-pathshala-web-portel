@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn, getSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { loginSchema, normaliseLoginIdentifier, type LoginInput } from "@/lib/validation/auth";
@@ -21,6 +21,7 @@ interface ConflictingSession {
 
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -46,11 +47,17 @@ export function LoginForm() {
 
   async function handleLoginSuccess() {
     toast.success("Welcome back!");
-    const session = await getSession();
-    const userRole = (session?.user as any)?.role;
-    const destination =
+    let session = await getSession();
+    if (!session?.user) {
+      await new Promise((r) => setTimeout(r, 150));
+      session = await getSession();
+    }
+    const rawCb = searchParams?.get("callbackUrl");
+    const safeCallback = rawCb && rawCb.startsWith("/") && !rawCb.startsWith("//") ? rawCb : null;
+    const userRole = (session?.user as { role?: string | null } | undefined)?.role;
+    const defaultDest =
       !userRole || userRole === "STUDENT" || userRole === "PARENT" ? "/dashboard" : "/team";
-    router.push(destination);
+    router.push(safeCallback || defaultDest);
     router.refresh();
   }
 
@@ -70,10 +77,19 @@ export function LoginForm() {
     if (!result || result.error) {
       const err = result?.error || "";
 
+      if (err.startsWith("ACCOUNT_LOCKED:")) {
+        toast.error(err.replace("ACCOUNT_LOCKED:", ""));
+        return false;
+      }
+      if (err.startsWith("ACCOUNT_SUSPENDED:")) {
+        toast.error(err.replace("ACCOUNT_SUSPENDED:", ""));
+        return false;
+      }
+
       if (err.startsWith("DEVICE_RESTRICTION:")) {
         try {
           const payload = JSON.parse(err.replace("DEVICE_RESTRICTION:", ""));
-          if (payload.code === "CATEGORY_LIMIT_REACHED" && payload.conflictingSession) {
+          if ((payload.code === "CATEGORY_LIMIT_REACHED" || payload.code === "TOTAL_LIMIT_REACHED") && payload.conflictingSession) {
             setReplacementModal({
               conflictingSession: payload.conflictingSession,
               provider,

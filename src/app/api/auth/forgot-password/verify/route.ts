@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { passwordResetVerificationSchema } from "@/lib/validation/student";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -22,6 +23,12 @@ export async function POST(req: NextRequest) {
   try {
     const json = await req.json();
     const input = passwordResetVerificationSchema.parse(json);
+
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(req, "AUTH", `fp-verify:${ip}:${input.email.toLowerCase()}`);
+    if (!rl.success) {
+      return rateLimitExceededResponse(rl);
+    }
 
     const user = await prisma.user.findUnique({
       where: { email: input.email.toLowerCase() },

@@ -16,6 +16,30 @@ import { checkLoginEmailCode, msg91TokenIsForPhone, consumeLoginEmailCode } from
 
 const CAN_SIGN_IN: string[] = ["ACTIVE", "PENDING_VERIFICATION", "APPROVAL_PENDING", "INVITED", "NO_ROLE"];
 
+// Sliding-window brute-force guard for password login (per identifier + IP)
+const PASSWORD_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const PASSWORD_MAX_FAILS = 8;
+const passwordFailTracker = new Map<string, number[]>();
+
+function isPasswordRateLimited(key: string): boolean {
+  const now = Date.now();
+  const recent = (passwordFailTracker.get(key) ?? []).filter((t) => now - t < PASSWORD_FAIL_WINDOW_MS);
+  if (recent.length === 0) passwordFailTracker.delete(key);
+  else passwordFailTracker.set(key, recent);
+  return recent.length >= PASSWORD_MAX_FAILS;
+}
+
+function recordPasswordFailure(key: string): void {
+  const now = Date.now();
+  const recent = (passwordFailTracker.get(key) ?? []).filter((t) => now - t < PASSWORD_FAIL_WINDOW_MS);
+  recent.push(now);
+  passwordFailTracker.set(key, recent);
+}
+
+function clearPasswordFailures(key: string): void {
+  passwordFailTracker.delete(key);
+}
+
 const DEVICE_FIELDS = {
   deviceId: { label: "Device ID", type: "text" },
   deviceName: { label: "Device Name", type: "text" },
@@ -25,11 +49,10 @@ const DEVICE_FIELDS = {
 
 async function findSignInUser(identifier: string) {
   const id = normaliseLoginIdentifier(identifier);
-  const user = await prisma.user.findFirst({
+  return prisma.user.findFirst({
     where: id.kind === "phone" ? { phone: id.value } : { email: id.value },
     include: { role: true },
   });
-  return user && CAN_SIGN_IN.includes(user.status) ? user : null;
 }
 
 /**
@@ -54,10 +77,14 @@ async function completeSignIn(
   };
   const replaceSessionId = credentials.replaceSessionId || undefined;
 
-  // Verify device allowance and category limits
-  if (!replaceSessionId) {
-    const check = await checkDeviceLoginAllowed(user.id, meta);
-    if (!check.allowed) {
+  // Verify device allowance and category limits — replaceSessionId can only
+  // resolve a category/total limit conflict, never bypass DEVICE_BLOCKED or CATEGORY_NOT_ALLOWED.
+  const check = await checkDeviceLoginAllowed(user.id, meta);
+  if (!check.allowed) {
+    const canReplace =
+      Boolean(replaceSessionId) &&
+      (check.reason === "CATEGORY_LIMIT_REACHED" || check.reason === "TOTAL_LIMIT_REACHED");
+    if (!canReplace) {
       const payload = JSON.stringify({ code: check.reason, message: check.message, conflictingSession: check.conflictingSession });
       throw new Error(`DEVICE_RESTRICTION:${payload}`);
     }
@@ -124,27 +151,40 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
+        const meta = extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>);
+        const normId = normaliseLoginIdentifier(credentials.email);
+        const rlKey = `${normId.value}::${meta.ip}`;
+        if (isPasswordRateLimited(rlKey)) {
+          throw new Error("ACCOUNT_LOCKED:Too many failed login attempts. Please wait 15 minutes or sign in with OTP.");
+        }
+
         const user = await findSignInUser(credentials.email);
         if (!user) {
+          recordPasswordFailure(rlKey);
           const { recordFailedLogin } = await import("@/lib/analytics/session-tracking");
           await recordFailedLogin({
             identifier: credentials.email,
             reason: "USER_NOT_FOUND_OR_INACTIVE",
-            meta: extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>),
+            meta,
           });
           return null;
         }
         const isValid = await bcrypt.compare(credentials.password, user.passwordHash);
         if (!isValid) {
+          recordPasswordFailure(rlKey);
           const { recordFailedLogin } = await import("@/lib/analytics/session-tracking");
           await recordFailedLogin({
             userId: user.id,
             identifier: credentials.email,
             reason: "INVALID_PASSWORD",
-            meta: extractRequestMeta(req?.headers as Record<string, string | string[] | undefined>),
+            meta,
           });
           return null;
         }
+        if (!CAN_SIGN_IN.includes(user.status)) {
+          throw new Error("ACCOUNT_SUSPENDED:Your account is currently suspended or inactive. Please contact support.");
+        }
+        clearPasswordFailures(rlKey);
         return completeSignIn(user, credentials, req);
       },
     }),
@@ -163,6 +203,9 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.identifier) return null;
         const user = await findSignInUser(credentials.identifier);
         if (!user) return null;
+        if (!CAN_SIGN_IN.includes(user.status)) {
+          throw new Error("ACCOUNT_SUSPENDED:Your account is currently suspended or inactive. Please contact support.");
+        }
         const bySms = Boolean(credentials.smsToken && user.phone && (await msg91TokenIsForPhone(credentials.smsToken, user.phone)));
         const emailChallenge = !bySms && credentials.code ? await checkLoginEmailCode(user.id, credentials.code) : null;
         if (!bySms && !emailChallenge) return null;
@@ -189,9 +232,10 @@ export const authOptions: NextAuthOptions = {
       if (Date.now() - checkedAt > DEVICE_CHECK_TTL_MS) {
         try {
           token.deviceValid = await isDeviceSessionValid(token.deviceSessionId ?? undefined);
-        } catch {
-          // Never lock everyone out on a transient DB error
-          token.deviceValid = true;
+        } catch (err) {
+          console.error("[auth] isDeviceSessionValid check failed:", err);
+          // Preserve existing validity state rather than forcing revoked sessions back to true
+          token.deviceValid = token.deviceValid ?? false;
         }
         token.deviceCheckedAt = Date.now();
       }

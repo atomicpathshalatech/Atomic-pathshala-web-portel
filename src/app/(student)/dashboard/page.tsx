@@ -184,7 +184,7 @@ export default async function StudentDashboardPage() {
     prisma.test.findMany({
       where: {
         archived: false,
-        status: { in: ["PUBLISHED", "DRAFT", "APPROVED"] },
+        status: { in: ["PUBLISHED", "APPROVED"] },
         OR: [
           { batchSchedule: { batchId: { in: enrolledBatchIds } } },
           { testSeries: { isNot: null } },

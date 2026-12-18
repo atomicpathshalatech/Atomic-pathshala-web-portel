@@ -68,7 +68,15 @@ export function extractRequestMeta(
   const ip = forwardedFor.split(",")[0]?.trim() || get("x-real-ip") || "unknown";
 
   const clientDeviceId = get("x-device-id") || undefined;
-  const clientDeviceName = get("x-device-name") ? decodeURIComponent(get("x-device-name")) : undefined;
+  const rawDeviceName = get("x-device-name");
+  let clientDeviceName: string | undefined;
+  if (rawDeviceName) {
+    try {
+      clientDeviceName = decodeURIComponent(rawDeviceName);
+    } catch {
+      clientDeviceName = rawDeviceName;
+    }
+  }
   const rawCat = get("x-device-category").toUpperCase();
   const clientCategory: DeviceCategory | undefined =
     rawCat === "DESKTOP" || rawCat === "TABLET" || rawCat === "MOBILE" ? (rawCat as DeviceCategory) : undefined;
@@ -217,10 +225,22 @@ export async function checkDeviceLoginAllowed(
     });
 
     if (totalActive >= maxTotal) {
+      const oldestActive = await prisma.deviceSession.findFirst({
+        where: { userId, revokedAt: null },
+        select: {
+          id: true,
+          deviceName: true,
+          deviceCategory: true,
+          createdAt: true,
+          lastActiveAt: true,
+        },
+        orderBy: { lastActiveAt: "asc" },
+      });
       return {
         allowed: false,
         reason: "TOTAL_LIMIT_REACHED",
         message: `Maximum active device limit (${maxTotal}) reached across all devices.`,
+        ...(oldestActive ? { conflictingSession: oldestActive } : {}),
       };
     }
 
@@ -275,9 +295,10 @@ export async function createDeviceSession(
           userId,
           deviceId: meta.deviceId,
         },
+        orderBy: { createdAt: "desc" },
       });
 
-      if (existing) {
+      if (existing && !existing.isBlocked) {
         const updated = await prisma.deviceSession.update({
           where: { id: existing.id },
           data: {
@@ -341,7 +362,7 @@ export async function isDeviceSessionValid(deviceSessionId: string | undefined):
       where: { id: deviceSessionId },
       select: { revokedAt: true, isBlocked: true, lastActiveAt: true },
     });
-    if (!session) return true; // pre-existing token issued before this row existed
+    if (!session) return false;
     if (session.revokedAt !== null || session.isBlocked) return false;
 
     // Asynchronously throttle lastActiveAt update (at most once every 15 minutes)

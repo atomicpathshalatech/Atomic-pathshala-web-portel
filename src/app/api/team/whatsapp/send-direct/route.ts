@@ -81,10 +81,10 @@ export async function POST(request: NextRequest) {
       const recentInbound = await prisma.whatsAppInboundMessage.findFirst({
         where: {
           fromPhone: { contains: sanitized.cleanPhone },
-          receivedAt: { gte: since24h },
+          createdAt: { gte: since24h },
         },
-        orderBy: { receivedAt: "desc" },
-        select: { id: true, receivedAt: true },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, createdAt: true },
       });
       if (!recentInbound) {
         return apiError(
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
     const { queueItem } = await queueWhatsAppMessage({
       recipientPhone: sanitized.formattedE164,
       recipientName,
-      messageType: WhatsAppMessageType.GENERAL_ANNOUNCEMENT,
+      messageType: WhatsAppMessageType.CUSTOM,
       templateName: parsed.templateName || null,
       templateData: personalizedParams || null,
       bodyText: personalizedBody,

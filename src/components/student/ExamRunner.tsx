@@ -424,14 +424,22 @@ export function ExamRunner({
       lastViolationAtRef.current[type] = now;
 
       setViolationsCount((prev) => prev + 1);
+      const payload = JSON.stringify({ type });
       try {
-        await fetch(`${base}/violations`, {
+        const res = await fetch(`${base}/violations`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type }),
+          body: payload,
         });
+        if (!res.ok) throw new Error("violation_post_failed");
       } catch {
-        // Silently log
+        setTimeout(() => {
+          void fetch(`${base}/violations`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+          }).catch(() => {});
+        }, 2000);
       }
     },
     [base, phase]
@@ -795,11 +803,10 @@ export function ExamRunner({
   const handleProceedToFullscreenExam = async () => {
     try {
       await requestFullscreenSafe();
-    } catch {
-      toast.error("Please allow fullscreen mode to start the exam.");
-    } finally {
       void tryLockPortrait();
       setPhase("RUNNING");
+    } catch {
+      toast.error("Please allow fullscreen mode to start the exam.");
     }
   };
 

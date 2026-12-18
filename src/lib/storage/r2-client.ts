@@ -129,12 +129,17 @@ export function buildR2StorageKey(params: {
   const parts: string[] = [params.prefix];
 
   if (params.subPath) {
-    const cleanSubPath = params.subPath.replace(/^\/+|\/+$/g, "");
+    const cleanSubPath = params.subPath
+      .split("/")
+      .map((s) => s.trim())
+      .filter((s) => s && s !== "." && s !== "..")
+      .join("/");
     if (cleanSubPath) parts.push(cleanSubPath);
   }
 
   if (params.entityId) {
-    parts.push(params.entityId);
+    const cleanEntity = params.entityId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    if (cleanEntity) parts.push(cleanEntity);
   }
 
   parts.push(`${uniqueId}-${sanitizedFilename}`);

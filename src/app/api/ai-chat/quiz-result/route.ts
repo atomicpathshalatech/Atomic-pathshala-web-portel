@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCurrentUser, UnauthorizedError } from "@/lib/ai-chat/auth";
 import { getPrisma } from "@/lib/ai-chat/prisma";
 import { awardXp, registerDailyActivity, xpForQuizResult } from "@/lib/ai-chat/gamification";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -17,16 +18,34 @@ interface SubjectResult {
 export async function POST(request: Request) {
   try {
     const user = await requireCurrentUser();
+    const rl = await checkRateLimit(request, "AUTH", `quiz-result:${user.id}`);
+    if (!rl.success) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const body = (await request.json()) as { testName?: string; results?: SubjectResult[] };
 
-    if (!body.testName || !Array.isArray(body.results) || body.results.length === 0) {
+    if (!body.testName || !Array.isArray(body.results) || body.results.length === 0 || body.results.length > 10) {
       return NextResponse.json({ error: "Invalid quiz result payload." }, { status: 400 });
     }
 
     const prisma = getPrisma();
 
     for (const result of body.results) {
-      if (!result.subject || typeof result.maxScore !== "number" || result.maxScore <= 0) continue;
+      if (
+        !result.subject ||
+        typeof result.maxScore !== "number" ||
+        result.maxScore <= 0 ||
+        result.maxScore > 1000 ||
+        typeof result.score !== "number" ||
+        result.score < 0 ||
+        result.score > result.maxScore ||
+        result.correct < 0 ||
+        result.wrong < 0 ||
+        result.correct + result.wrong > 250
+      ) {
+        return NextResponse.json({ error: "Invalid score bounds in quiz result." }, { status: 400 });
+      }
 
       const attempt = await prisma.testAttempt.create({
         data: {

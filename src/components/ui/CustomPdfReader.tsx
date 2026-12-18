@@ -135,29 +135,31 @@ export function CustomPdfReader({
           </button>
         </div>
 
-        {/* Right: Actions (Open New Tab, Download if permitted, Fullscreen, Close) */}
+        {/* Right: Actions (Open New Tab & Download if permitted, Fullscreen, Close) */}
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href={pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold transition flex items-center gap-1.5 border border-slate-700/60"
-            title="Open in new browser tab"
-          >
-            <span className="material-symbols-outlined text-base">open_in_new</span>
-            <span className="hidden sm:inline">Open in Tab</span>
-          </a>
-
           {allowDownload ? (
-            <a
-              href={pdfUrl}
-              download={fileName || "document.pdf"}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-              title="Download PDF"
-            >
-              <span className="material-symbols-outlined text-base">download</span>
-              <span className="hidden sm:inline">Download</span>
-            </a>
+            <>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold transition flex items-center gap-1.5 border border-slate-700/60"
+                title="Open in new browser tab"
+              >
+                <span className="material-symbols-outlined text-base">open_in_new</span>
+                <span className="hidden sm:inline">Open in Tab</span>
+              </a>
+
+              <a
+                href={pdfUrl}
+                download={fileName || "document.pdf"}
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                title="Download PDF"
+              >
+                <span className="material-symbols-outlined text-base">download</span>
+                <span className="hidden sm:inline">Download</span>
+              </a>
+            </>
           ) : (
             <span
               className="px-2.5 py-1 rounded-xl bg-slate-800/60 border border-slate-700/40 text-slate-400 text-[10px] font-semibold flex items-center gap-1"

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { apiSuccess, apiError } from "@/lib/api/response";
 import { registerDeviceFromApp } from "@/lib/calling/calling-service";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/security/rate-limit";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,12 @@ const registerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(req, "AUTH", `calling-pair:${ip}`);
+    if (!rl.success) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const body = await req.json();
     const data = registerSchema.parse(body);
 
@@ -29,6 +36,6 @@ export async function POST(req: NextRequest) {
     return apiSuccess(result, 200);
   } catch (error: any) {
     console.error("[calling/register] Failed:", error?.message || error);
-    return apiError(error?.message || "Device pairing failed. Check PIN and try again.", 400);
+    return apiError("Device pairing failed. Check PIN and try again.", 400);
   }
 }

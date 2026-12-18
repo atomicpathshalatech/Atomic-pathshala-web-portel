@@ -83,11 +83,7 @@ export default async function LecturePlayerPage({
     redirect(`/live-class/${activeLiveSchedule.id}`);
   }
 
-  const enrolled =
-    (await isEnrolledInCourse(student.id, lecture.chapter.subject.courseId)) ||
-    (await prisma.batchEnrollment.count({
-      where: { studentId: student.id, status: "ACTIVE" },
-    })) > 0;
+  const enrolled = await isEnrolledInCourse(student.id, lecture.chapter.subject.courseId);
 
   if (!enrolled) redirect("/courses");
 

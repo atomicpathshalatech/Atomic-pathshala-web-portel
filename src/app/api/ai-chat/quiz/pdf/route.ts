@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/ai-chat/auth";
+import { requireCurrentUser, UnauthorizedError } from "@/lib/ai-chat/auth";
 import { persistQuizPdf } from "@/lib/ai-chat/atomicGuruPipeline";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await requireCurrentUser();
     const body = (await request.json()) as {
       quizId?: string;
       fileName?: string;
@@ -22,11 +22,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required quiz or file information." }, { status: 400 });
     }
 
-    const userId = user?.id || "anonymous-student";
-
     const pdfRecord = await persistQuizPdf({
       quizId,
-      userId,
+      userId: user.id,
       fileName,
       fileSizeBytes,
       publicUrl,
@@ -36,6 +34,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, pdf: pdfRecord });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    }
     console.error("[Quiz PDF API]", error);
     return NextResponse.json({ error: "Failed to persist PDF record." }, { status: 500 });
   }

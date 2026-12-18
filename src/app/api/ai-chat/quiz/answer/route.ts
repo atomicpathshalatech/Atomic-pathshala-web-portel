@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/ai-chat/auth";
+import { requireCurrentUser, UnauthorizedError } from "@/lib/ai-chat/auth";
+import { getPrisma } from "@/lib/ai-chat/prisma";
 import { recordQuizAnswer } from "@/lib/ai-chat/atomicGuruPipeline";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    // Allow answering even if unauthenticated by fallback guest attempt, but record user if present
+    const user = await requireCurrentUser();
     const body = (await request.json()) as {
       attemptId?: string;
       quizId?: string;
@@ -42,7 +42,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required answer fields." }, { status: 400 });
     }
 
-    const effectiveAttemptId = attemptId || `guest-attempt-${user?.id || "anon"}-${quizId || Date.now()}`;
+    if (attemptId) {
+      const prisma = getPrisma();
+      const attempt = await prisma.quizAttempt.findUnique({
+        where: { id: attemptId },
+        select: { userId: true },
+      });
+      if (!attempt || attempt.userId !== user.id) {
+        return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      }
+    }
+
+    const effectiveAttemptId = attemptId || `attempt-${user.id}-${quizId || Date.now()}`;
 
     const result = await recordQuizAnswer({
       attemptId: effectiveAttemptId,
@@ -66,6 +77,9 @@ export async function POST(request: NextRequest) {
       solution: result.solution,
     });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    }
     console.error("[Quiz Answer API]", error);
     return NextResponse.json({ error: "Could not evaluate or record answer." }, { status: 500 });
   }

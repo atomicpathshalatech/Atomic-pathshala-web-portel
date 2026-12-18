@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateBoardExamContent } from "@/lib/ai-chat/gemini";
 import { buildBoardExamPrompt, parseBoardExamJson, BOARDS, type BoardClass, type BoardLanguage, type BoardMode } from "@/lib/ai-chat/boardExam";
-import { getCurrentUser } from "@/lib/ai-chat/auth";
+import { requireCurrentUser, UnauthorizedError } from "@/lib/ai-chat/auth";
 import {
   hasActiveSubscription,
   getDailyQuestionsUsed,
@@ -43,20 +43,18 @@ export async function POST(request: NextRequest) {
     const className = body.className as BoardClass;
     const year = body.year?.trim() || undefined;
 
-    const user = await getCurrentUser();
-    if (user) {
-      const isSubscribed = await hasActiveSubscription(user.id);
-      if (!isSubscribed) {
-        const used = await getDailyQuestionsUsed(user.id, "BOARD_EXAM_GENERATED");
-        if (used >= DAILY_FREE_LIMIT) {
-          return NextResponse.json(
-            {
-              error: "Aaj ke free sawaal khatam ho gaye. Subscribe karke unlimited access paayein.",
-              code: "DAILY_LIMIT_REACHED",
-            },
-            { status: 403 }
-          );
-        }
+    const user = await requireCurrentUser();
+    const isSubscribed = await hasActiveSubscription(user.id);
+    if (!isSubscribed) {
+      const used = await getDailyQuestionsUsed(user.id, "BOARD_EXAM_GENERATED");
+      if (used >= DAILY_FREE_LIMIT) {
+        return NextResponse.json(
+          {
+            error: "Aaj ke free sawaal khatam ho gaye. Subscribe karke unlimited access paayein.",
+            code: "DAILY_LIMIT_REACHED",
+          },
+          { status: 403 }
+        );
       }
     }
 
@@ -86,6 +84,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ paper });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    }
     console.error("[Board Exam API]", error);
     return NextResponse.json({ error: "Could not generate the paper." }, { status: 500 });
   }

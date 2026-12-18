@@ -1,7 +1,13 @@
 import { z } from "zod";
 
-/** A 10-digit Indian mobile (optionally +91-prefixed) OR an email. */
-const IDENTIFIER_RE = /^(?:\+?91)?[6-9]\d{9}$|^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A 10-digit Indian mobile (optionally +91 / 0 / spaces / dashes) OR an email. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isValidLoginIdentifier(v: string): boolean {
+  const t = v.trim();
+  if (EMAIL_RE.test(t)) return true;
+  return normaliseLoginIdentifier(t).kind === "phone";
+}
 
 /**
  * Login — role-agnostic. Every role (Student, Teacher, Admin, etc.) signs in
@@ -18,7 +24,7 @@ export const loginSchema = z.object({
     .string()
     .trim()
     .min(1, "Enter your mobile number or email")
-    .refine((v) => IDENTIFIER_RE.test(v), "Enter a valid mobile number or email"),
+    .refine(isValidLoginIdentifier, "Enter a valid mobile number or email"),
   password: z.string().min(1, "Password is required"),
 });
 
@@ -31,7 +37,7 @@ export const forgotPasswordSchema = z.object({
     .string()
     .trim()
     .min(1, "Enter your mobile number or email")
-    .refine((v) => IDENTIFIER_RE.test(v), "Enter a valid mobile number or email"),
+    .refine(isValidLoginIdentifier, "Enter a valid mobile number or email"),
 });
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 

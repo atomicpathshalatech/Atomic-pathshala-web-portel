@@ -84,7 +84,7 @@ async function scoresForWindow(
   const total = rawList.length;
   const result: ScoreRow[] = [];
 
-  // Consistent Standard Competition Ranking
+  // Consistent Standard Competition Ranking (O(N) single pass)
   let currentRank = 1;
   for (let i = 0; i < rawList.length; i++) {
     const row = rawList[i];
@@ -93,17 +93,28 @@ async function scoresForWindow(
     if (prev && row.xp < prev.xp) {
       currentRank = i + 1;
     }
-    const belowMe = rawList.filter((x) => x.xp < row.xp).length;
+    // Find last index with equal xp to compute strictly-below count in O(1) amortized
+    let lastSame = i;
+    while (lastSame + 1 < rawList.length && rawList[lastSame + 1]?.xp === row.xp) {
+      lastSame++;
+    }
+    const belowMe = total - 1 - lastSame;
     const percentile = total <= 1 ? 100 : Math.round((belowMe / (total - 1)) * 100);
 
-    result.push({
-      studentId: row.studentId,
-      xp: row.xp,
-      lastActivityDate: row.lastActivityDate,
-      createdAt: row.createdAt,
-      rank: currentRank,
-      percentile,
-    });
+    // Fill all rows in this equal-xp tie group at once so each element is visited once
+    for (let k = i; k <= lastSame; k++) {
+      const tiedRow = rawList[k];
+      if (!tiedRow) continue;
+      result.push({
+        studentId: tiedRow.studentId,
+        xp: tiedRow.xp,
+        lastActivityDate: tiedRow.lastActivityDate,
+        createdAt: tiedRow.createdAt,
+        rank: currentRank,
+        percentile,
+      });
+    }
+    i = lastSame;
   }
 
   return result;

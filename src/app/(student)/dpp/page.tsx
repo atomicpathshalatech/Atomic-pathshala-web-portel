@@ -79,7 +79,10 @@ export default async function DppPortalPage() {
             attempts: { where: { studentId: student.id }, select: { status: true, score: true }, take: 1 },
           },
         })
-        .catch(() => [])
+        .catch((err) => {
+          console.error("[dpp] Failed to load backing tests:", err);
+          return [];
+        })
     : [];
   const backingByDpp = new Map(backingTests.map((t) => [String(t.code).slice(5), t]));
 

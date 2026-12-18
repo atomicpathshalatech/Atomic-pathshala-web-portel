@@ -16,7 +16,6 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
-  "image/svg+xml": "svg",
   "audio/webm": "webm",
   "audio/mp4": "mp4",
   "audio/m4a": "m4a",
@@ -29,7 +28,7 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
   "audio/aac": "aac",
 };
 
-const IMAGE_EXTS = new Set(["jpg", "png", "webp", "gif", "svg"]);
+const IMAGE_EXTS = new Set(["jpg", "png", "webp", "gif"]);
 const AUDIO_EXTS = new Set(["webm", "mp4", "m4a", "ogg", "wav", "mp3", "aac"]);
 
 /**
@@ -156,12 +155,7 @@ export async function POST(request: NextRequest) {
           endpointHost: info.endpointHost,
           error: cloudErr instanceof Error ? cloudErr.message : String(cloudErr),
         });
-        return apiError(
-          `Upload to object storage failed (bucket "${info.bucket}" @ ${info.endpointHost}). ` +
-            `Check the STORAGE_* credentials — if .env has more than one STORAGE_* block the last one wins. ` +
-            `Details: ${cloudErr instanceof Error ? cloudErr.message : String(cloudErr)}`,
-          502
-        );
+        return apiError("Upload to object storage failed. Please try again later.", 502);
       }
     }
 

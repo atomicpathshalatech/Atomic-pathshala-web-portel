@@ -10,11 +10,9 @@
  */
 const fromEnv = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
 
-if (!fromEnv && process.env.NODE_ENV === "production") {
-  // eslint-disable-next-line no-console
-  console.error(
-    "[auth] SECURITY: NEXTAUTH_SECRET / AUTH_SECRET is not set in production — " +
-      "JWTs are being signed with a public fallback value. Set it now."
+if (!fromEnv && process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
+  throw new Error(
+    "[auth] SECURITY: NEXTAUTH_SECRET / AUTH_SECRET must be set in production."
   );
 }
 

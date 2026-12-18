@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/ai-chat/auth";
 import { getPrisma } from "@/lib/ai-chat/prisma";
 import { awardXp, registerDailyActivity } from "@/lib/ai-chat/gamification";
 import { finalizeQuizAttempt } from "@/lib/ai-chat/atomicGuruPipeline";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/security/rate-limit";
 import { Prisma } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -66,7 +67,12 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Fallback: create attempt record on the fly
+    // 3. Fallback: create attempt record on the fly (bounded + rate-limited)
+    const rl = await checkRateLimit(request, "AUTH", `quiz-attempt-fallback:${user.id}`);
+    if (!rl.success) {
+      return rateLimitExceededResponse(rl);
+    }
+
     if (
       !body.subject ||
       body.totalQuestions === undefined ||
@@ -77,6 +83,18 @@ export async function POST(request: Request) {
       body.accuracy === undefined
     ) {
       return NextResponse.json({ error: "Missing quiz attempt fields." }, { status: 400 });
+    }
+
+    if (
+      body.totalQuestions < 1 ||
+      body.totalQuestions > 200 ||
+      body.correct < 0 ||
+      body.wrong < 0 ||
+      body.unattempted < 0 ||
+      body.correct + body.wrong + body.unattempted > body.totalQuestions ||
+      body.score > body.correct * 4
+    ) {
+      return NextResponse.json({ error: "Invalid quiz attempt bounds." }, { status: 400 });
     }
 
     const attempt = await prisma.quizAttempt.create({

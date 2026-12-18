@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { paymentRegistry } from "@/lib/commerce/payment-provider";
 import type { GatewayProvider, WebhookNormalizedEvent } from "@/lib/commerce/types";
@@ -22,11 +23,12 @@ export async function generateOrderNumber(): Promise<string> {
   const count = await prisma.batchOrder.count({
     where: { createdAt: { gte: yearStart, lt: yearEnd } },
   });
-  return `ORD-${year}-${String(count + 1).padStart(6, "0")}`;
+  const suffix = randomBytes(2).toString("hex").toUpperCase();
+  return `ORD-${year}-${String(count + 1).padStart(6, "0")}-${suffix}`;
 }
 
 /**
- * Generates sequential, gapless-per-year receipt/invoice numbers: INV-YYYY-000001
+ * Generates sequential, gapless-per-year receipt/invoice numbers: INV-YYYY-000001-XXXX
  */
 export async function generateInvoiceNumber(): Promise<string> {
   const year = new Date().getFullYear();
@@ -35,7 +37,8 @@ export async function generateInvoiceNumber(): Promise<string> {
   const count = await prisma.batchOrder.count({
     where: { invoiceNumber: { not: null }, createdAt: { gte: yearStart, lt: yearEnd } },
   });
-  return `INV-${year}-${String(count + 1).padStart(6, "0")}`;
+  const suffix = randomBytes(2).toString("hex").toUpperCase();
+  return `INV-${year}-${String(count + 1).padStart(6, "0")}-${suffix}`;
 }
 
 /**
@@ -289,6 +292,7 @@ export type VerifyPaymentInput = {
   gatewayPaymentId: string;
   gatewaySignature?: string;
   provider?: GatewayProvider;
+  trustedWebhook?: boolean;
 };
 
 /**
@@ -338,12 +342,19 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
     (order.gatewayProvider as GatewayProvider) || input.provider || paymentRegistry.getDefaultProvider();
   const adapter = paymentRegistry.getAdapter(provider);
 
-  const verification = await adapter.verifyPayment({
-    orderId: order.id,
-    gatewayOrderId: input.gatewayOrderId,
-    gatewayPaymentId: input.gatewayPaymentId,
-    gatewaySignature: input.gatewaySignature,
-  });
+  const verification = input.trustedWebhook
+    ? {
+        success: true,
+        gatewayPaymentId: input.gatewayPaymentId,
+        gatewayOrderId: input.gatewayOrderId,
+        status: "SUCCESS" as const,
+      }
+    : await adapter.verifyPayment({
+        orderId: order.id,
+        gatewayOrderId: input.gatewayOrderId,
+        gatewayPaymentId: input.gatewayPaymentId,
+        gatewaySignature: input.gatewaySignature,
+      });
 
   if (!verification.success) {
     await prisma.$transaction([
@@ -405,19 +416,31 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
   // Record coupon usage if coupon was applied
   if (order.couponId) {
     try {
-      await prisma.$transaction([
-        prisma.coupon.update({
-          where: { id: order.couponId },
-          data: { redeemedCount: { increment: 1 } },
-        }),
-        prisma.couponUsage.create({
+      await prisma.$transaction(async (tx) => {
+        const coupon = await tx.coupon.findUnique({
+          where: { id: order.couponId! },
+          select: { maxRedemptions: true },
+        });
+        if (coupon) {
+          const updated = await tx.coupon.updateMany({
+            where: {
+              id: order.couponId!,
+              ...(coupon.maxRedemptions != null ? { redeemedCount: { lt: coupon.maxRedemptions } } : {}),
+            },
+            data: { redeemedCount: { increment: 1 } },
+          });
+          if (updated.count === 0) {
+            console.warn("[commerce] Coupon redemption limit reached during concurrent activation:", order.couponId);
+          }
+        }
+        await tx.couponUsage.create({
           data: {
-            couponId: order.couponId,
+            couponId: order.couponId!,
             studentId: order.studentId,
             orderId: order.id,
           },
-        }),
-      ]);
+        });
+      });
     } catch (couponErr) {
       console.error("[commerce] Error recording coupon usage:", couponErr);
     }
@@ -524,12 +547,13 @@ export async function reconcileOrderFromWebhook(event: WebhookNormalizedEvent) {
       gatewayOrderId: event.gatewayOrderId,
       gatewayPaymentId: event.gatewayPaymentId || `WH_PAY_${Date.now()}`,
       provider: event.provider,
+      trustedWebhook: true,
     });
   }
 
   if (event.eventType === "PAYMENT_FAILED") {
-    await prisma.batchOrder.update({
-      where: { id: order.id },
+    await prisma.batchOrder.updateMany({
+      where: { id: order.id, status: "PENDING" },
       data: {
         status: "FAILED",
         failureReason: "Payment failed according to gateway webhook event",

@@ -36,14 +36,7 @@ export default async function SubjectPage({
   });
   if (!subject) notFound();
 
-  const enrolled =
-    (await isEnrolledInCourse(student.id, subject.courseId)) ||
-    (await prisma.batchEnrollment.count({
-      where: {
-        studentId: student.id,
-        status: "ACTIVE",
-      },
-    })) > 0;
+  const enrolled = await isEnrolledInCourse(student.id, subject.courseId);
   if (!enrolled) redirect("/courses");
 
   return (

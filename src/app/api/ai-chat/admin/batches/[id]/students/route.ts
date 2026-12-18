@@ -8,6 +8,7 @@ const membershipSchema = z.object({
 });
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,
@@ -57,12 +58,19 @@ export async function POST(
     });
     if (!batch) return NextResponse.json({ error: "Batch not found." }, { status: 404 });
 
-    for (const userId of parsed.data.userIds) {
-      await prisma.batchMembership.upsert({
-        where: { userId_batchId: { userId, batchId } },
-        create: { userId, batchId, courseId: batch.courseId },
-        update: { status: "ACTIVE", courseId: batch.courseId, joinedAt: new Date() },
-      });
+    const CHUNK_SIZE = 200;
+    const now = new Date();
+    for (let i = 0; i < parsed.data.userIds.length; i += CHUNK_SIZE) {
+      const chunk = parsed.data.userIds.slice(i, i + CHUNK_SIZE);
+      await prisma.$transaction(
+        chunk.map((userId) =>
+          prisma.batchMembership.upsert({
+            where: { userId_batchId: { userId, batchId } },
+            create: { userId, batchId, courseId: batch.courseId },
+            update: { status: "ACTIVE", courseId: batch.courseId, joinedAt: now },
+          })
+        )
+      );
     }
 
     return NextResponse.json({ assigned: parsed.data.userIds.length, batchId });
