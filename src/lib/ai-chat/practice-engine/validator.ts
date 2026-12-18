@@ -153,6 +153,17 @@ export function inspectMissingBilingualFields(q: RichBilingualQuestion): string[
   if (!explEn || hasDevanagari(explEn)) missing.push("solutionEn");
   if (!explHi) missing.push("solutionHi");
 
+  const passageEn = (q.passageEn || q.passage || "").trim();
+  if ((qt === "case_based" || passageEn) && !q.passageHi?.trim()) {
+    missing.push("passageHi");
+  }
+  if (q.conceptEn?.trim() && !q.conceptHi?.trim()) {
+    missing.push("conceptHi");
+  }
+  if (Array.isArray(q.distractorAnalysis) && q.distractorAnalysis.some((d) => d.reasonEn?.trim() && !d.reasonHi?.trim())) {
+    missing.push("distractorAnalysisHi");
+  }
+
   return missing;
 }
 

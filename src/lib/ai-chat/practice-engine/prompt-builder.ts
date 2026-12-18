@@ -114,7 +114,7 @@ ${seenBlock}
 ## STRICT QUALITY & BILINGUAL RULES
 1. COMPLETENESS: If questionType is statement_based / two_statement / multi_statement_combination, you MUST populate "statementsBilingual" (and "statements"). Never output "Consider the following statements" with empty statements.
 ${languageRulesBlock}
-3. DISTRACTOR ANALYSIS: Populate "distractorAnalysis" explaining why each incorrect option is wrong.
+3. DISTRACTOR ANALYSIS: Populate "distractorAnalysis" explaining why each incorrect option is wrong${isEnglishOnly ? "." : ` (include BOTH "reasonEn" and "reasonHi" in Hindi).`}
 4. NO FABRICATED CITATIONS: Only cite an NCERT page number in "ncertReference" if it appears in the NCERT context above; otherwise write "NCERT ${opts.subject}${opts.topic ? ` · ${opts.topic}` : ""}".
 5. DIAGRAMS: Do NOT set "imageRequired": true unless you provide a detailed, self-contained "imageDescription" (>= 25 chars) that allows solving without an external image.
 
@@ -145,7 +145,7 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       "explanation": "Complete ${isEnglishOnly ? "English" : "English + Hindi"} summary",
       "explanationSteps": ["Step 1: ...", "Step 2: ..."],
       "distractorAnalysis": [
-        { "optionIndex": 0, "label": "A", "reasonEn": "Why A is wrong" }
+        { "optionIndex": 0, "label": "A", "reasonEn": "Why A is wrong"${isEnglishOnly ? "" : `, "reasonHi": "विकल्प A गलत क्यों है"`} }
       ],
       "ncertReference": "NCERT ${opts.subject}",
       "pyqConceptRef": "NCERT-based",

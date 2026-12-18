@@ -37,6 +37,10 @@ export function ConsolidatedSolutionCard({
   const solutionHi = question.solutionHi || "";
   const distractors = question.distractorAnalysis ?? [];
   const showHindiBox = isHindiMode(practiceLanguage) && Boolean(solutionHi || conceptHi || question.optionsHi?.length);
+  const englishCorrectOption = question.optionsEn?.[question.correctIndex] ?? question.options?.[question.correctIndex] ?? "";
+  const englishFinalAnswer = englishCorrectOption
+    ? `(${correctLetter}) ${englishCorrectOption}`
+    : structured.finalAnswer;
   const hindiCorrectOption = question.optionsHi?.[question.correctIndex] ?? "";
   const hindiFinalAnswer = hindiCorrectOption
     ? `(${correctLetter}) ${hindiCorrectOption}`
@@ -80,7 +84,7 @@ export function ConsolidatedSolutionCard({
           <div>
             <p className="font-bold text-emerald-700 dark:text-emerald-300">Correct Answer</p>
             <div className="font-semibold text-slate-900 dark:text-white">
-              <MathText text={structured.finalAnswer} />
+              <MathText text={englishFinalAnswer} />
             </div>
           </div>
 

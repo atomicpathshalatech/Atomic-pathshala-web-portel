@@ -55,8 +55,13 @@ ${JSON.stringify({
   columnIIBilingual: initialOutcome.question.columnIIBilingual,
   optionsEn: initialOutcome.question.optionsEn || initialOutcome.question.options,
   optionsHi: initialOutcome.question.optionsHi,
+  passageEn: initialOutcome.question.passageEn || initialOutcome.question.passage,
+  passageHi: initialOutcome.question.passageHi,
+  conceptEn: initialOutcome.question.conceptEn,
+  conceptHi: initialOutcome.question.conceptHi,
   solutionEn: initialOutcome.question.solutionEn || initialOutcome.question.explanation,
   solutionHi: initialOutcome.question.solutionHi || initialOutcome.question.explanationHi,
+  distractorAnalysis: initialOutcome.question.distractorAnalysis,
 })}`;
 
   let rawResponse: string | null = null;
@@ -141,8 +146,15 @@ ${JSON.stringify({
       ...(Array.isArray(patch.optionsHi) && patch.optionsHi.length === 4
         ? { optionsHi: patch.optionsHi }
         : {}),
+      ...(patch.passageEn?.trim() ? { passageEn: patch.passageEn.trim(), passage: patch.passageEn.trim() } : {}),
+      ...(patch.passageHi?.trim() ? { passageHi: patch.passageHi.trim() } : {}),
+      ...(patch.conceptEn?.trim() ? { conceptEn: patch.conceptEn.trim() } : {}),
+      ...(patch.conceptHi?.trim() ? { conceptHi: patch.conceptHi.trim() } : {}),
       ...(patch.solutionEn?.trim() ? { solutionEn: patch.solutionEn.trim() } : {}),
       ...(patch.solutionHi?.trim() ? { solutionHi: patch.solutionHi.trim() } : {}),
+      ...(Array.isArray(patch.distractorAnalysis) && patch.distractorAnalysis.length > 0
+        ? { distractorAnalysis: patch.distractorAnalysis }
+        : {}),
     };
 
     const revalidated = validateRichQuestion(merged, { requireBilingual: true });

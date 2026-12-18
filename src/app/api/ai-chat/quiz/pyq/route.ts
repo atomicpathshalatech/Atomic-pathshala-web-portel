@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
       console.warn("[AtomicGuru] PYQ PracticeQuiz persistence warning:", pqErr);
     }
 
-    return NextResponse.json({ questions, entries, quizId: dbQuizId });
+    return NextResponse.json({ questions, entries, quizId: dbQuizId, language: "en" });
   } catch (error) {
     console.error("[PYQ Quiz API]", error);
     return NextResponse.json({ error: "Could not load PYQ questions." }, { status: 500 });

@@ -186,12 +186,12 @@ function QuestionExtras({
   const effectiveReason = (rq.reasonEn || question.reasonText || "").trim();
   const reasonHi = showHindi ? (rq.reasonHi || "").trim() : "";
 
-  const hasColumns = Boolean(question.columnI?.length && question.columnII?.length) && !columnsInStem;
+  const hasColumns = isPdf && Boolean(question.columnI?.length && question.columnII?.length) && !columnsInStem;
   const hasTable = Boolean(question.tableHeaders?.length && question.tableRows?.length);
   const hasStatements = statements.length > 0;
   const hasSequence = sequenceItems.length > 0;
   const hasFlowchart = flowchartSteps.length > 0;
-  const hasImage = Boolean(question.imageRequired);
+  const hasImage = Boolean(question.imageRequired) && !question.imageUrl;
   const hasPassage = !isPdf ? false : Boolean(effectivePassage) && !inStem(effectivePassage);
   const hasAssertionReason =
     isPdf &&
@@ -374,7 +374,7 @@ function QuestionExtras({
                   style={isPdf ? { fontSize: "14px", padding: "4px 6px", border: "1px solid #cbd5e1", fontWeight: 700 } : undefined}
                   className={isPdf ? undefined : "border border-slate-200 px-2 py-1 text-xs font-semibold dark:border-slate-700"}
                 >
-                  ({rowIdx + 1})
+                  ({String.fromCharCode(65 + rowIdx)})
                 </td>
                 {row.map((cell, cellIdx) => (
                   <td
@@ -478,7 +478,26 @@ function partitionQuestionsIntoPages(questions: QuizQuestion[], showHindi: boole
     let currentRightHeight = SUBJECT_HEADER_HEIGHT;
 
     subjQuestions.forEach((q) => {
-      const qHeight = estimateQuestionHeight(q, showHindi);
+      if (showHindi) {
+        const rowHeight =
+          Math.max(estimateQuestionHeight(q, false), Math.round(estimateQuestionHeight(q, true) * 0.65)) + 16;
+        if (currentLeftHeight + rowHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
+          currentPage.left.push(q);
+          currentLeftHeight += rowHeight;
+        } else {
+          pages.push(currentPage);
+          currentPage = {
+            pageIndex: pages.length + 1,
+            subject: subjectName,
+            left: [q],
+            right: [],
+          };
+          currentLeftHeight = SUBJECT_HEADER_HEIGHT + rowHeight;
+        }
+        return;
+      }
+
+      const qHeight = estimateQuestionHeight(q, false);
 
       if (currentCol === "left") {
         if (currentLeftHeight + qHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
@@ -502,8 +521,8 @@ function partitionQuestionsIntoPages(questions: QuizQuestion[], showHindi: boole
             right: [],
           };
           currentCol = "left";
-          currentLeftHeight = qHeight;
-          currentRightHeight = 0;
+          currentLeftHeight = SUBJECT_HEADER_HEIGHT + qHeight;
+          currentRightHeight = SUBJECT_HEADER_HEIGHT;
         }
       }
     });
@@ -559,7 +578,31 @@ function partitionSolutionsIntoPages(questions: QuizQuestion[], showHindi: boole
   let currentRightHeight = ANSWER_KEY_HEIGHT;
 
   indexedQuestions.forEach((q) => {
-    const sHeight = estimateSolutionHeight(q, showHindi);
+    const rq = q as RichBilingualQuestion;
+    const extraMetaHeight = (rq.conceptEn ? 22 : 0) + (rq.distractorAnalysis?.length ? rq.distractorAnalysis.length * 16 + 16 : 0);
+    if (showHindi) {
+      const rowHeight =
+        Math.max(estimateSolutionHeight(q, false), Math.round(estimateSolutionHeight(q, true) * 0.7)) +
+        extraMetaHeight +
+        14;
+      if (currentLeftHeight + rowHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
+        currentPage.left.push(q);
+        currentLeftHeight += rowHeight;
+      } else {
+        pages.push(currentPage);
+        isFirstPage = false;
+        currentPage = {
+          pageIndex: pages.length + 1,
+          hasAnswerKey: false,
+          left: [q],
+          right: [],
+        };
+        currentLeftHeight = rowHeight;
+      }
+      return;
+    }
+
+    const sHeight = estimateSolutionHeight(q, false);
 
     if (currentCol === "left") {
       if (currentLeftHeight + sHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
@@ -725,6 +768,213 @@ function PdfQuestionBlock({
   const optsHi = showHindi && rq.optionsHi && rq.optionsHi.length === 4 ? rq.optionsHi : undefined;
   const hasBilingualStatements = Boolean(rq.statementsBilingual?.length);
   const hasBilingualColumns = Boolean(rq.columnIBilingual?.length && rq.columnIIBilingual?.length);
+  const assertionEn = (rq.assertionEn || q.assertionText || "").trim();
+  const reasonEn = (rq.reasonEn || q.reasonText || "").trim();
+  const assertionHi = (rq.assertionHi || "").trim();
+  const reasonHi = (rq.reasonHi || "").trim();
+  const passageEn = (rq.passageEn || q.passage || "").trim();
+  const passageHi = (rq.passageHi || "").trim();
+  const hasExtrasOnly =
+    Boolean(q.sequenceItems?.length) ||
+    Boolean(q.flowchartSteps?.length) ||
+    Boolean(q.tableHeaders?.length && q.tableRows?.length) ||
+    (Boolean(q.imageRequired) && !q.imageUrl);
+
+  if (showHindi) {
+    return (
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          columnGap: "20px",
+          borderBottom: "1px solid #e2e8f0",
+          paddingBottom: "12px",
+          marginBottom: "14px",
+          fontSize: "12.5px",
+          lineHeight: 1.48,
+          wordBreak: "break-word",
+        }}
+      >
+        {/* LEFT COLUMN: ENGLISH */}
+        <div style={{ borderRight: "1px solid #cbd5e1", paddingRight: "10px" }}>
+          <div style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
+            <strong style={{ minWidth: "22px", color: "#0f172a" }}>{globalIndex}.</strong>
+            <div style={{ flex: 1 }}>
+              {passageEn && (
+                <div style={{ fontStyle: "italic", padding: "6px 8px", border: "1px solid #cbd5e1", marginBottom: "5px", fontSize: "11.5px" }}>
+                  <MathText text={passageEn} />
+                </div>
+              )}
+              {stemEn && <MathText text={stemEn} />}
+              {assertionEn && reasonEn && (
+                <div style={{ marginTop: "4px", fontSize: "12px" }}>
+                  <div><strong>Assertion (A):</strong> <MathText text={assertionEn} /></div>
+                  <div><strong>Reason (R):</strong> <MathText text={reasonEn} /></div>
+                </div>
+              )}
+              {hasBilingualStatements && (
+                <div style={{ marginTop: "4px", paddingLeft: "6px", fontSize: "12px" }}>
+                  {rq.statementsBilingual!.map((st, idx) => (
+                    <div key={idx} style={{ marginBottom: "2px" }}>
+                      <strong>Statement {st.label || idx + 1}:</strong> <MathText text={st.en} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {hasBilingualColumns && (
+                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column I</th>
+                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column II</th>
+                      {q.columnIII?.length ? (
+                        <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column III</th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rq.columnIBilingual!.map((c1, idx) => {
+                      const c2 = rq.columnIIBilingual![idx];
+                      const c3 = q.columnIII?.[idx];
+                      return (
+                        <tr key={idx}>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                            {c1.label ? `${c1.label}. ` : ""}<MathText text={c1.en} />
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                            {c2 ? <>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.en} /></> : null}
+                          </td>
+                          {q.columnIII?.length ? (
+                            <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                              {c3 ? <>{c3.label ? `${c3.label}. ` : ""}<MathText text={c3.text} /></> : null}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {q.imageUrl && (
+                <div style={{ marginTop: "5px", textAlign: "center" }}>
+                  <img src={q.imageUrl} alt={q.imageAlt || "Question diagram"} style={{ maxHeight: "140px", maxWidth: "100%", objectFit: "contain" }} />
+                </div>
+              )}
+              {((!hasBilingualStatements && !hasBilingualColumns && !(assertionEn && reasonEn)) || hasExtrasOnly) && (
+                <QuestionExtras question={q} variant="pdf" showHindi={false} />
+              )}
+            </div>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: optsEn.every((opt) => opt.length <= 16) ? "1fr 1fr" : "1fr",
+              columnGap: "8px",
+              rowGap: "3px",
+              marginTop: "6px",
+              fontSize: "12px",
+              paddingLeft: "26px",
+            }}
+          >
+            {optsEn.map((opt, i) => (
+              <div key={i} style={{ display: "flex", gap: "4px" }}>
+                <span style={{ fontWeight: 600, color: "#334155" }}>({String.fromCharCode(65 + i)})</span>
+                <span><MathText text={opt} /></span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: HINDI */}
+        <div style={{ paddingLeft: "4px", color: "#1e293b" }}>
+          <div style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
+            <strong style={{ minWidth: "22px", color: "#0f172a" }}>{globalIndex}.</strong>
+            <div style={{ flex: 1 }}>
+              {(passageHi || passageEn) && (
+                <div style={{ fontStyle: "italic", padding: "6px 8px", border: "1px solid #cbd5e1", marginBottom: "5px", fontSize: "11.5px" }}>
+                  <MathText text={passageHi || passageEn} />
+                </div>
+              )}
+              <MathText text={stemHi || stemEn} />
+              {(assertionHi || assertionEn) && (reasonHi || reasonEn) && (
+                <div style={{ marginTop: "4px", fontSize: "12px" }}>
+                  <div><strong>अभिकथन (A):</strong> <MathText text={assertionHi || assertionEn} /></div>
+                  <div><strong>कारण (R):</strong> <MathText text={reasonHi || reasonEn} /></div>
+                </div>
+              )}
+              {hasBilingualStatements && (
+                <div style={{ marginTop: "4px", paddingLeft: "6px", fontSize: "12px" }}>
+                  {rq.statementsBilingual!.map((st, idx) => (
+                    <div key={idx} style={{ marginBottom: "2px" }}>
+                      <strong>कथन {st.label || idx + 1}:</strong> <MathText text={st.hi?.trim() || st.en} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {hasBilingualColumns && (
+                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ I</th>
+                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ II</th>
+                      {q.columnIII?.length ? (
+                        <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ III</th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rq.columnIBilingual!.map((c1, idx) => {
+                      const c2 = rq.columnIIBilingual![idx];
+                      const c3 = q.columnIII?.[idx];
+                      return (
+                        <tr key={idx}>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                            {c1.label ? `${c1.label}. ` : ""}<MathText text={c1.hi?.trim() || c1.en} />
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                            {c2 ? <>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.hi?.trim() || c2.en} /></> : null}
+                          </td>
+                          {q.columnIII?.length ? (
+                            <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
+                              {c3 ? <>{c3.label ? `${c3.label}. ` : ""}<MathText text={c3.text} /></> : null}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {q.imageUrl && (
+                <div style={{ marginTop: "5px", textAlign: "center" }}>
+                  <img src={q.imageUrl} alt={q.imageAlt || "Question diagram"} style={{ maxHeight: "140px", maxWidth: "100%", objectFit: "contain" }} />
+                </div>
+              )}
+              {hasExtrasOnly && <QuestionExtras question={q} variant="pdf" showHindi={false} />}
+            </div>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: (optsHi ?? optsEn).every((opt) => opt.length <= 16) ? "1fr 1fr" : "1fr",
+              columnGap: "8px",
+              rowGap: "3px",
+              marginTop: "6px",
+              fontSize: "12px",
+              paddingLeft: "26px",
+            }}
+          >
+            {(optsHi ?? optsEn).map((opt, i) => (
+              <div key={i} style={{ display: "flex", gap: "4px" }}>
+                <span style={{ fontWeight: 600, color: "#334155" }}>({String.fromCharCode(65 + i)})</span>
+                <span><MathText text={opt} /></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ marginBottom: "18px", fontSize: "13.5px", lineHeight: 1.5, wordBreak: "break-word" }}>
@@ -800,7 +1050,7 @@ function PdfQuestionBlock({
           const hiOpt = optsHi?.[i]?.trim();
           return (
             <div key={i} style={{ display: "flex", gap: "4px" }}>
-              <span style={{ fontWeight: 600, color: "#334155" }}>({i + 1})</span>
+              <span style={{ fontWeight: 600, color: "#334155" }}>({String.fromCharCode(65 + i)})</span>
               <span>
                 <MathText text={opt} />
                 {hiOpt && hiOpt !== opt.trim() && (
@@ -829,15 +1079,102 @@ function PdfSolutionBlock({
   const rq = q as RichBilingualQuestion;
   const solEn = rq.solutionEn || q.explanation || "Detailed solution not available.";
   const solHi = showHindi ? (rq.solutionHi || "").trim() : "";
+  const correctLetter = String.fromCharCode(65 + Math.max(0, Math.min(3, q.correctIndex ?? 0)));
+  const distractors = rq.distractorAnalysis ?? [];
+  const ncertRef = [rq.ncertReference, rq.pyqConceptRef].filter(Boolean).join(" · ");
+
+  if (showHindi) {
+    const optEn = rq.optionsEn?.[q.correctIndex] ?? q.options[q.correctIndex] ?? "";
+    const optHi = rq.optionsHi?.[q.correctIndex] ?? optEn;
+    return (
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          columnGap: "20px",
+          borderBottom: "1px solid #e2e8f0",
+          paddingBottom: "10px",
+          marginBottom: "12px",
+          fontSize: "12px",
+          lineHeight: 1.48,
+          wordBreak: "break-word",
+        }}
+      >
+        <div style={{ borderRight: "1px solid #cbd5e1", paddingRight: "10px" }}>
+          <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
+            <span>Q{globalIndex}. </span>
+            <span style={{ color: "#15803d" }}>
+              Correct: ({correctLetter}) {optEn ? `— ${optEn}` : ""}
+            </span>
+          </div>
+          {rq.conceptEn && (
+            <div style={{ fontSize: "11px", color: "#1d4ed8", marginBottom: "3px" }}>
+              <strong>Concept:</strong> <MathText text={rq.conceptEn} />
+            </div>
+          )}
+          <div style={{ color: "#334155", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0" }}>
+            {q.explanationSteps?.length ? (
+              <ol style={{ paddingLeft: "14px", margin: 0 }}>
+                {q.explanationSteps.map((step, idx) => (
+                  <li key={idx} style={{ marginBottom: "2px" }}>
+                    <MathText text={step} />
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <MathText text={solEn} />
+            )}
+          </div>
+          {distractors.some((d) => d.reasonEn) && (
+            <ul style={{ marginTop: "4px", paddingLeft: "16px", fontSize: "11px", color: "#475569" }}>
+              {distractors.filter((d) => d.reasonEn).map((d, i) => (
+                <li key={i}><strong>Option ({d.label}):</strong> <MathText text={d.reasonEn} /></li>
+              ))}
+            </ul>
+          )}
+          {ncertRef && <div style={{ marginTop: "3px", fontSize: "10.5px", color: "#64748b" }}>{ncertRef}</div>}
+        </div>
+        <div style={{ paddingLeft: "4px" }}>
+          <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
+            <span>प्रश्न {globalIndex}. </span>
+            <span style={{ color: "#15803d" }}>
+              सही उत्तर: ({correctLetter}) {optHi ? `— ${optHi}` : ""}
+            </span>
+          </div>
+          {rq.conceptHi && (
+            <div style={{ fontSize: "11px", color: "#1d4ed8", marginBottom: "3px" }}>
+              <strong>अवधारणा:</strong> <MathText text={rq.conceptHi} />
+            </div>
+          )}
+          <div style={{ color: "#334155", paddingLeft: "6px", borderLeft: "2px solid #fde68a" }}>
+            <MathText text={solHi || solEn} />
+          </div>
+          {distractors.some((d) => d.reasonHi) && (
+            <ul style={{ marginTop: "4px", paddingLeft: "16px", fontSize: "11px", color: "#475569" }}>
+              {distractors.filter((d) => d.reasonHi).map((d, i) => (
+                <li key={i}><strong>विकल्प ({d.label}):</strong> <MathText text={d.reasonHi!} /></li>
+              ))}
+            </ul>
+          )}
+          {ncertRef && <div style={{ marginTop: "3px", fontSize: "10.5px", color: "#64748b" }}>{ncertRef}</div>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ marginBottom: "14px", fontSize: "13px", lineHeight: 1.5, wordBreak: "break-word" }}>
       <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
         <span>Q{globalIndex}. </span>
         <span style={{ color: "#15803d" }}>
-          Correct: ({q.correctIndex + 1}) {q.options[q.correctIndex] ? `— ${q.options[q.correctIndex]}` : ""}
+          Correct: ({correctLetter}) {q.options[q.correctIndex] ? `— ${q.options[q.correctIndex]}` : ""}
         </span>
       </div>
+      {rq.conceptEn && (
+        <div style={{ fontSize: "11.5px", color: "#1d4ed8", marginBottom: "3px" }}>
+          <strong>Concept:</strong> <MathText text={rq.conceptEn} />
+        </div>
+      )}
       <div style={{ color: "#334155", paddingLeft: "8px", borderLeft: "2px solid #e2e8f0" }}>
         {q.explanationSteps?.length ? (
           <ol style={{ paddingLeft: "16px", margin: 0 }}>
@@ -850,11 +1187,14 @@ function PdfSolutionBlock({
         ) : (
           <MathText text={solEn} />
         )}
-        {solHi && solHi !== solEn.trim() && (
-          <div style={{ marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #cbd5e1", fontSize: "12px", color: "#475569" }}>
-            <MathText text={solHi} />
-          </div>
+        {distractors.some((d) => d.reasonEn) && (
+          <ul style={{ marginTop: "4px", paddingLeft: "16px", fontSize: "11.5px", color: "#475569" }}>
+            {distractors.filter((d) => d.reasonEn).map((d, i) => (
+              <li key={i}><strong>Option ({d.label}):</strong> <MathText text={d.reasonEn} /></li>
+            ))}
+          </ul>
         )}
+        {ncertRef && <div style={{ marginTop: "3px", fontSize: "11px", color: "#64748b" }}>{ncertRef}</div>}
       </div>
     </div>
   );
@@ -930,6 +1270,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
       if (!raw) return;
       const saved = JSON.parse(raw) as {
         testName: string; quizId: string; level: QuizLevel; chapter?: string;
+        language?: QuizLanguage;
         questions: QuizQuestion[]; entries: QuizConfigEntry[]; answers: Record<number, QuizAnswer>;
         index: number; deadline: number; dbQuizId: string | null; attemptId: string | null;
       };
@@ -938,6 +1279,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
       setQuizId(saved.quizId);
       setActiveLevel(saved.level);
       setActiveChapter(saved.chapter);
+      if (saved.language) setActiveLanguage(saved.language);
       setQuestions(saved.questions);
       setEntries(saved.entries);
       setAnswersByIndex(saved.answers || {});
@@ -968,14 +1310,14 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
       window.localStorage.setItem(
         activeKey,
         JSON.stringify({
-          testName, quizId, level: activeLevel, chapter: activeChapter, questions, entries,
+          testName, quizId, level: activeLevel, chapter: activeChapter, language: activeLanguage, questions, entries,
           answers: answersByIndex, index: currentIndex, deadline: deadlineRef.current, dbQuizId, attemptId,
         })
       );
     } catch {}
     // totalRemaining ticks every second; the deadline is written once (re-synced only if it drifts).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey, stage, currentIndex, answersByIndex, questions, attemptId, dbQuizId]);
+  }, [activeKey, stage, activeLanguage, currentIndex, answersByIndex, questions, attemptId, dbQuizId]);
 
   useEffect(() => {
     questionStartTimeRef.current = Date.now();
@@ -1721,25 +2063,51 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                 {page.subject}
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  columnGap: "24px",
-                  flex: 1,
-                }}
-              >
-                <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
+              {pdfShowHindi ? (
+                <div style={{ flex: 1 }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      columnGap: "20px",
+                      borderBottom: "1px solid #94a3b8",
+                      paddingBottom: "4px",
+                      marginBottom: "10px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      color: "#334155",
+                    }}
+                  >
+                    <span>English</span>
+                    <span>हिंदी (Hindi)</span>
+                  </div>
                   {page.left.map((q) => (
-                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
+                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={true} />
                   ))}
                 </div>
-                <div style={{ paddingLeft: "12px" }}>
-                  {page.right.map((q) => (
-                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
-                  ))}
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    columnGap: "24px",
+                    flex: 1,
+                  }}
+                >
+                  <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
+                    {page.left.map((q) => (
+                      <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={false} />
+                    ))}
+                  </div>
+                  <div style={{ paddingLeft: "12px" }}>
+                    {page.right.map((q) => (
+                      <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={false} />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <PdfPageFooter
@@ -1811,7 +2179,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                   >
                     {questions.map((q, i) => (
                       <div key={q.id}>
-                        <strong>Q{i + 1}:</strong> ({q.correctIndex + 1})
+                        <strong>Q{i + 1}:</strong> ({String.fromCharCode(65 + Math.max(0, Math.min(3, q.correctIndex ?? 0)))})
                       </div>
                     ))}
                   </div>
@@ -1832,25 +2200,51 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                 Detailed Solutions
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  columnGap: "24px",
-                  flex: 1,
-                }}
-              >
-                <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
+              {pdfShowHindi ? (
+                <div style={{ flex: 1 }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      columnGap: "20px",
+                      borderBottom: "1px solid #94a3b8",
+                      paddingBottom: "4px",
+                      marginBottom: "10px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      color: "#334155",
+                    }}
+                  >
+                    <span>English Solution</span>
+                    <span>हिंदी समाधान (Hindi Solution)</span>
+                  </div>
                   {sPage.left.map((q) => (
-                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
+                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={true} />
                   ))}
                 </div>
-                <div style={{ paddingLeft: "12px" }}>
-                  {sPage.right.map((q) => (
-                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
-                  ))}
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    columnGap: "24px",
+                    flex: 1,
+                  }}
+                >
+                  <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
+                    {sPage.left.map((q) => (
+                      <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={false} />
+                    ))}
+                  </div>
+                  <div style={{ paddingLeft: "12px" }}>
+                    {sPage.right.map((q) => (
+                      <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={false} />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <PdfPageFooter
@@ -2705,7 +3099,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                               <MathText text={rq.optionsEn?.[optIndex] || option} />
                             </p>
                             {rq.optionsHi?.[optIndex] &&
-                              isHindiMode("hi") &&
+                              isHindiMode(activeLanguage) &&
                               rq.optionsHi[optIndex]!.trim() !== (rq.optionsEn?.[optIndex] || option).trim() && (
                               <p className="pl-4 text-[11px] opacity-80">
                                 <MathText text={rq.optionsHi[optIndex]!} />

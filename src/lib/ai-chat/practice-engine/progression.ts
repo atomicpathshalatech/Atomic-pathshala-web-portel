@@ -449,12 +449,28 @@ function mergeCanonicalPairs(
 
     const enDistractors: any[] = Array.isArray(enSd.distractorAnalysis) ? enSd.distractorAnalysis : [];
     const hiDistractors: any[] = Array.isArray(hiSd.distractorAnalysis) ? hiSd.distractorAnalysis : [];
-    const distractorAnalysis = enDistractors.map((d, idx) => ({
-      optionIndex: d.optionIndex ?? idx,
-      label: d.label || String.fromCharCode(65 + idx),
-      reasonEn: d.reasonEn || "",
-      reasonHi: hiDistractors[idx]?.reasonHi || "",
-    }));
+    const distractorAnalysis =
+      enDistractors.length > 0
+        ? enDistractors.map((d, idx) => {
+            const optIdx = d.optionIndex ?? idx;
+            const lbl = d.label || String.fromCharCode(65 + idx);
+            const matchedHi =
+              hiDistractors.find(
+                (h) => (h.optionIndex !== undefined && h.optionIndex === optIdx) || (h.label && h.label === lbl)
+              ) ?? hiDistractors[idx];
+            return {
+              optionIndex: optIdx,
+              label: lbl,
+              reasonEn: d.reasonEn || "",
+              reasonHi: matchedHi?.reasonHi || d.reasonHi || "",
+            };
+          })
+        : hiDistractors.map((h, idx) => ({
+            optionIndex: h.optionIndex ?? idx,
+            label: h.label || String.fromCharCode(65 + idx),
+            reasonEn: h.reasonEn || "",
+            reasonHi: h.reasonHi || "",
+          }));
 
     const columnIBilingual =
       Array.isArray(enSd.columnIBilingual) && enSd.columnIBilingual.length > 0
@@ -539,7 +555,7 @@ export async function fetchQuestionsByCanonicalIds(
 
   const rows = await prisma.questionBank.findMany({
     where: {
-      canonicalQuestionId: { in: cleanIds },
+      OR: [{ canonicalQuestionId: { in: cleanIds } }, { id: { in: cleanIds } }],
       validationStatus: "VALIDATED",
       language: language === "en" ? "en" : { in: ["en", "hi"] },
     },
@@ -548,7 +564,7 @@ export async function fetchQuestionsByCanonicalIds(
   if (language === "en") {
     const out: RichBilingualQuestion[] = [];
     for (const id of cleanIds) {
-      const r = rows.find((x) => x.canonicalQuestionId === id && x.language === "en");
+      const r = rows.find((x) => (x.canonicalQuestionId === id || x.id === id) && x.language === "en");
       if (!r) continue;
       const sd = (r.structuredData && typeof r.structuredData === "object" ? r.structuredData : {}) as any;
       const opts = Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [];
