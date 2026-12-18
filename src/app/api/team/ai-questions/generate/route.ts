@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
       chapter,
       selectedTopics = [],
       selectedSubtopics = [],
-      difficulties = ["MEDIUM"],
+      difficulties = ["HARD", "ULTRA"],
       questionTypes = ["SINGLE_CORRECT"],
       primaryNature,
       cognitiveLevel,

@@ -19,8 +19,8 @@
 export type BoardSaveResult =
   | { ok: true; version: number }
   /** conflictVersion: the slide moved on elsewhere — adopt it and resend.
-   *  gone: the slide no longer exists. Neither: the server refused the save. */
-  | { ok: false; conflictVersion?: number; gone?: boolean };
+   *  gone: the slide no longer exists. rejected: permanent limit/validation error (e.g. 400/413). */
+  | { ok: false; conflictVersion?: number; gone?: boolean; rejected?: boolean };
 
 export type BoardSaveState = "saving" | "saved" | "offline";
 
@@ -29,6 +29,7 @@ export interface BoardSaveQueueOptions<T> {
   send: (pageId: string, objects: T[], baseVersion: number | undefined) => Promise<BoardSaveResult>;
   onSaved: (pageId: string, objects: T[], version: number) => void;
   onState: (state: BoardSaveState) => void;
+  onRejected?: (pageId: string) => void;
   /** The version the slide was loaded with, until this queue has saved it once. */
   baseVersionOf: (pageId: string) => number | undefined;
 }
@@ -99,6 +100,11 @@ export class BoardSaveQueue<T> {
       }
       if (result.gone) {
         this.dirty.delete(pageId);
+        continue;
+      }
+      if (result.rejected) {
+        this.dirty.delete(pageId);
+        this.opts.onRejected?.(pageId);
         continue;
       }
       if (result.conflictVersion != null) {

@@ -50,7 +50,14 @@ export const TYPE_FORMATS: Record<string, TypeFormat> = {
     format:
       'Statement: "Assertion (A): <claim>\\nReason (R): <explanation>" then "In the light of the above statements, choose the correct answer." Options exactly (in this order): (A) Both A and R are true and R is the correct explanation of A (B) Both A and R are true but R is NOT the correct explanation of A (C) A is true but R is false (D) A is false but R is true. Hindi: "अभिकथन (A):" / "कारण (R):" with the same four options in Hindi.',
     figure: null,
-    check: (q) => (/assertion|अभिकथन/i.test(text(q)) && /reason|कारण/i.test(text(q)) ? null : "Assertion (A) and Reason (R) are not both in the statement."),
+    check: (q) => {
+      if (!/assertion|अभिकथन/i.test(text(q)) || !/reason|कारण/i.test(text(q))) {
+        return "Assertion (A) and Reason (R) are not both in the statement.";
+      }
+      const o = opts(q);
+      if (new Set(o.map((x) => x.trim().toLowerCase())).size < 4) return "Assertion-Reason options are not all distinct.";
+      return null;
+    },
   },
   TWO_STATEMENT: {
     format:
@@ -67,7 +74,17 @@ export const TYPE_FORMATS: Record<string, TypeFormat> = {
   CORRECT_INCORRECT_STATEMENT: {
     format: 'Stem: "Which of the following statements is INCORRECT (or CORRECT) regarding <topic>?" — each of the four options is a complete statement; exactly one is the odd one out.',
     figure: null,
-    check: (q) => (/incorrect|correct|not true|true|false|गलत|सही|असत्य|सत्य/i.test(text(q)) && opts(q).filter((o) => o.split(/\s+/).length >= 4).length >= 3 ? null : "Options are not full statements to judge as correct/incorrect."),
+    check: (q) => {
+      if (!/incorrect|correct|not true|true|false|गलत|सही|असत्य|सत्य/i.test(text(q)) || opts(q).filter((o) => o.split(/\s+/).length >= 4).length < 3) {
+        return "Options are not full statements to judge as correct/incorrect.";
+      }
+      if (q.statementEn && q.statementHi) {
+        const enNeg = /\b(incorrect|not\s+true|not\s+correct|false)\b/i.test(q.statementEn);
+        const hiNeg = /(गलत|असत्य|सही\s+नहीं|नहीं\s+है)/.test(q.statementHi);
+        if (enNeg !== hiNeg) return "Bilingual polarity mismatch (CORRECT vs INCORRECT/गलत) between English and Hindi.";
+      }
+      return null;
+    },
   },
   MATCH_THE_FOLLOWING: {
     format: `Two-column table in the statement: "Match List-I with List-II.\\n\\nList-I | List-II\\n---|---\\n(A) ... | (I) ...\\n(B) ... | (II) ...\\n(C) ... | (III) ...\\n(D) ... | (IV) ..." — 4 rows, one per line, Column-II order shuffled. ${MATCH_OPTIONS(2)}`,
@@ -75,7 +92,13 @@ export const TYPE_FORMATS: Record<string, TypeFormat> = {
     check: (q) => {
       const t = tableOf(text(q));
       if (!t || t.length < 4) return "No two-column table with at least 4 rows.";
-      return t.slice(1).every((r) => r.length >= 2) ? null : "Table rows do not have two columns.";
+      if (!t.slice(1).every((r) => r.length >= 2)) return "Table rows do not have two columns.";
+      const o = opts(q);
+      if (new Set(o.map((x) => x.trim().toLowerCase())).size < 4) return "Match-the-Following options contain duplicates.";
+      if (o.filter((x) => /[A-D]\s*[-–→]\s*\(?[I1-4P-Sp-s]/i.test(x)).length < 3) {
+        return 'Options are not valid match codes like "A-Q, B-P, C-S, D-R".';
+      }
+      return null;
     },
   },
   COLUMN_MATCHING: {
@@ -132,9 +155,14 @@ export const TYPE_FORMATS: Record<string, TypeFormat> = {
     check: (q) => (text(q).split(/\s+/).length >= 50 ? null : "The case description is too short (needs 60–120 words)."),
   },
   NUMERICAL_VALUE: {
-    format: "A calculation (data given in the stem). Options are four numerical values with units; the solution shows the working.",
+    format: "A calculation (data given in the stem, including any physical constants like g = 10 m/s²). Options are four distinct numerical values with the same unit; the solution shows the working.",
     figure: null,
-    check: (q) => (opts(q).filter(isNumberish).length >= 3 ? null : "Options are not numerical values."),
+    check: (q) => {
+      const o = opts(q);
+      if (o.filter(isNumberish).length < 3) return "Options are not numerical values.";
+      if (new Set(o.map((x) => x.trim().toLowerCase())).size < 4) return "Numerical options contain duplicates.";
+      return null;
+    },
   },
   CONCEPT_APPLICATION: {
     format: "Apply a law/concept to a new situation described in the stem; one correct option.",

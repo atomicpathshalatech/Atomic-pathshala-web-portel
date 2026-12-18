@@ -577,17 +577,34 @@ export function formatFullQuestionStatement(q: {
   if (baseText) {
     parts.push(baseText);
   }
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const baseNorm = norm(baseText);
+  const isHindiContent = /[\u0900-\u097F]/.test(
+    `${baseText} ${q.assertionText || ""} ${q.reasonText || ""} ${q.columnI?.[0]?.text || ""}`
+  );
 
-  // 3. Assertion & Reason
+  // 3. Assertion & Reason (skip if already present inside baseText; use Hindi labels for Hindi questions)
   if (q.assertionText?.trim() || q.reasonText?.trim()) {
     const arLines: string[] = [];
     if (q.assertionText?.trim()) {
-      const aText = q.assertionText.trim().replace(/^Assertion\s*\(?A\)?\s*:\s*/i, "").replace(/^अभिकथन\s*\(?A\)?\s*:\s*/i, "");
-      arLines.push(`Assertion (A): ${aText}`);
+      const aText = q.assertionText
+        .trim()
+        .replace(/^Assertion\s*(?:\(\s*A\s*\))?\s*:\s*/i, "")
+        .replace(/^अभिकथन\s*(?:\(\s*A\s*\))?\s*:\s*/i, "")
+        .trim();
+      if (aText && !baseNorm.includes(norm(aText))) {
+        arLines.push(`${isHindiContent ? "अभिकथन (A)" : "Assertion (A)"}: ${aText}`);
+      }
     }
     if (q.reasonText?.trim()) {
-      const rText = q.reasonText.trim().replace(/^Reason\s*\(?R\)?\s*:\s*/i, "").replace(/^कारण\s*\(?R\)?\s*:\s*/i, "");
-      arLines.push(`Reason (R): ${rText}`);
+      const rText = q.reasonText
+        .trim()
+        .replace(/^Reason\s*(?:\(\s*R\s*\))?\s*:\s*/i, "")
+        .replace(/^कारण\s*(?:\(\s*R\s*\))?\s*:\s*/i, "")
+        .trim();
+      if (rText && !baseNorm.includes(norm(rText))) {
+        arLines.push(`${isHindiContent ? "कारण (R)" : "Reason (R)"}: ${rText}`);
+      }
     }
     if (arLines.length > 0) {
       parts.push(arLines.join("\n"));
@@ -625,35 +642,52 @@ export function formatFullQuestionStatement(q: {
 
   // 6. Match columns (columnI, columnII, columnIII)
   if (Array.isArray(q.columnI) && q.columnI.length > 0 && Array.isArray(q.columnII) && q.columnII.length > 0) {
-    const hasCol3 = Array.isArray(q.columnIII) && q.columnIII.length > 0;
-    const header = hasCol3
-      ? "Column-I | Column-II | Column-III"
-      : "Column-I | Column-II";
-    const divider = hasCol3
-      ? "---|---|---"
-      : "---|---";
-    const rows = q.columnI.map((col1, idx) => {
-      const col2 = q.columnII?.[idx];
-      const col3 = q.columnIII?.[idx];
-      const c1Text = `(${col1?.label || ""}) ${(col1?.text || "").trim()}`;
-      const c2Text = col2 ? `(${col2?.label || ""}) ${(col2?.text || "").trim()}` : "";
-      const c3Text = col3 ? `(${col3?.label || ""}) ${(col3?.text || "").trim()}` : "";
-      return hasCol3 ? `${c1Text} | ${c2Text} | ${c3Text}` : `${c1Text} | ${c2Text}`;
-    });
-    parts.push([header, divider, ...rows].join("\n"));
+    const firstCol1Text = (q.columnI[0]?.text || "").trim();
+    const alreadyInBase =
+      (baseText.includes("|") && /column|स्तंभ|स्तम्भ|list|सूची/i.test(baseText)) ||
+      (firstCol1Text.length > 0 && baseNorm.includes(norm(firstCol1Text)));
+    if (!alreadyInBase) {
+      const hasCol3 = Array.isArray(q.columnIII) && q.columnIII.length > 0;
+      const header = isHindiContent
+        ? hasCol3
+          ? "स्तंभ-I | स्तंभ-II | स्तंभ-III"
+          : "स्तंभ-I | स्तंभ-II"
+        : hasCol3
+        ? "Column-I | Column-II | Column-III"
+        : "Column-I | Column-II";
+      const divider = hasCol3 ? "---|---|---" : "---|---";
+      const rows = q.columnI.map((col1, idx) => {
+        const col2 = q.columnII?.[idx];
+        const col3 = q.columnIII?.[idx];
+        const c1Text = `(${col1?.label || ""}) ${(col1?.text || "").trim()}`;
+        const c2Text = col2 ? `(${col2?.label || ""}) ${(col2?.text || "").trim()}` : "";
+        const c3Text = col3 ? `(${col3?.label || ""}) ${(col3?.text || "").trim()}` : "";
+        return hasCol3 ? `${c1Text} | ${c2Text} | ${c3Text}` : `${c1Text} | ${c2Text}`;
+      });
+      parts.push([header, divider, ...rows].join("\n"));
+    }
   }
 
   // 7. Table-based questions (tableHeaders + tableRows)
   if (Array.isArray(q.tableHeaders) && q.tableHeaders.length > 0 && Array.isArray(q.tableRows) && q.tableRows.length > 0) {
-    const header = q.tableHeaders.join(" | ");
-    const divider = q.tableHeaders.map(() => "---").join(" | ");
-    const rows = q.tableRows.map((row) => (Array.isArray(row) ? row.join(" | ") : ""));
-    parts.push([header, divider, ...rows].join("\n"));
+    const firstCell = String(q.tableRows[0]?.[0] ?? "").trim();
+    const alreadyInBase =
+      (baseText.includes("|") && baseText.includes("---")) ||
+      (firstCell.length > 0 && baseNorm.includes(norm(firstCell)));
+    if (!alreadyInBase) {
+      const header = q.tableHeaders.join(" | ");
+      const divider = q.tableHeaders.map(() => "---").join(" | ");
+      const rows = q.tableRows.map((row) => (Array.isArray(row) ? row.join(" | ") : ""));
+      parts.push([header, divider, ...rows].join("\n"));
+    }
   }
 
   // 8. Flowchart steps
   if (Array.isArray(q.flowchartSteps) && q.flowchartSteps.length > 0) {
-    parts.push(q.flowchartSteps.join(" ➔ "));
+    const firstStep = (q.flowchartSteps[0] || "").trim();
+    if (!firstStep || !baseNorm.includes(norm(firstStep))) {
+      parts.push(q.flowchartSteps.join(" ➔ "));
+    }
   }
 
   // 9. Image description if present and not in text

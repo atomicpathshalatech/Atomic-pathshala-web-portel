@@ -95,7 +95,8 @@ export async function generateWhiteboardPdf(
       } else if (obj.type === "raster" && (obj as any).dataUrl) {
         try {
           const rObj = obj as any;
-          doc.addImage(rObj.dataUrl, "PNG", rObj.x * scale, rObj.y * scale, rObj.width * scale, rObj.height * scale);
+          const imgFormat = /^data:image\/jpe?g/i.test(String(rObj.dataUrl)) ? "JPEG" : "PNG";
+          doc.addImage(rObj.dataUrl, imgFormat, rObj.x * scale, rObj.y * scale, rObj.width * scale, rObj.height * scale);
         } catch (err) {
           console.warn("[PDF Generator] Raster addImage error:", err);
         }

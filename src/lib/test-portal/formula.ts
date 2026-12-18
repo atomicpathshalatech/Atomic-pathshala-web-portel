@@ -1,4 +1,5 @@
 import katex from "katex";
+import "katex/contrib/mhchem";
 
 type Segment = {
   type: "text" | "inline" | "block" | "image" | "bold" | "italic" | "heading";
@@ -262,14 +263,30 @@ export function sanitizeLatexFormulas(input: string): string {
   text = text.replace(/\\underline\{([A-Za-z])\}/g, "\\vec{$1}");
   text = text.replace(/\\underline\{\s*([A-Za-z])\s*([\+\-])\s*([A-Za-z])\s*\}/g, "\\vec{$1} $2 \\vec{$3}");
 
-  // 5. Convert raw match-the-following LaTeX arrows:
+  // 5. Convert raw match-the-following LaTeX arrows ONLY outside math delimiters:
   // e.g. (A)\rightarrow Q, (B)\rightarrow P -> (A) → Q, (B) → P
-  text = text.replace(/\\rightarrow(?![a-zA-Z])/g, " → ");
-  text = text.replace(/\\leftarrow(?![a-zA-Z])/g, " ← ");
-  text = text.replace(/\\Rightarrow(?![a-zA-Z])/g, " ⇒ ");
-  text = text.replace(/\\Leftarrow(?![a-zA-Z])/g, " ⇐ ");
-  text = text.replace(/\\leftrightarrow(?![a-zA-Z])/g, " ↔ ");
-  text = text.replace(/\\to(?![a-zA-Z])/g, " → ");
+  // Inside $...$ / $$...$$ / \(...\) / \[...\], keep \rightarrow and \to intact for KaTeX!
+  text = text.replace(
+    /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))|(\\rightarrow(?![a-zA-Z])|\\leftarrow(?![a-zA-Z])|\\Rightarrow(?![a-zA-Z])|\\Leftarrow(?![a-zA-Z])|\\leftrightarrow(?![a-zA-Z])|\\to(?![a-zA-Z]))/g,
+    (whole, mathBlock, arrowCmd) => {
+      if (mathBlock) return mathBlock;
+      switch (arrowCmd) {
+        case "\\rightarrow":
+        case "\\to":
+          return " → ";
+        case "\\leftarrow":
+          return " ← ";
+        case "\\Rightarrow":
+          return " ⇒ ";
+        case "\\Leftarrow":
+          return " ⇐ ";
+        case "\\leftrightarrow":
+          return " ↔ ";
+        default:
+          return whole;
+      }
+    }
+  );
 
   // 6. Automatically wrap unwrapped math equations like |a + b| = \sqrt{2}|a - b| into $...$
   text = text.replace(
@@ -283,8 +300,8 @@ export function sanitizeLatexFormulas(input: string): string {
 /** `sanitized` must already have been through sanitizeLatexFormulas (renderFormulaContent does it once). */
 function parseSegments(sanitized: string): Segment[] {
   const segments: Segment[] = [];
-  // image | $$block$$ | $inline$ | **bold** | *italic* | ### heading
-  const regex = /!\[(.*?)\]\((.+?)\)|\$\$(.+?)\$\$|\$(.+?)\$|\*\*(.+?)\*\*|(?<![\w*])\*(?![\s*])([^*\n]+?)(?<!\s)\*(?![\w*])|(?:^|\n)(#{1,4})[ \t]+([^\n]+)/gs;
+  // image | $$block$$ | \[block\] | $inline$ | \(inline\) | **bold** | *italic* | ### heading
+  const regex = /!\[(.*?)\]\((.+?)\)|\$\$(.+?)\$\$|\\\[([\s\S]+?)\\\]|\$(.+?)\$|\\\(([\s\S]+?)\\\)|\*\*(.+?)\*\*|(?<![\w*])\*(?![\s*])([^*\n]+?)(?<!\s)\*(?![\w*])|(?:^|\n)(#{1,4})[ \t]+([^\n]+)/gs;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -294,16 +311,16 @@ function parseSegments(sanitized: string): Segment[] {
     }
     if (match[2] !== undefined && match[1] !== undefined) {
       segments.push({ type: "image", content: match[2], width: match[1] });
-    } else if (match[3] !== undefined) {
-      segments.push({ type: "block", content: match[3] });
-    } else if (match[4] !== undefined) {
-      segments.push({ type: "inline", content: match[4] });
-    } else if (match[5] !== undefined) {
-      segments.push({ type: "bold", content: match[5] });
-    } else if (match[6] !== undefined) {
-      segments.push({ type: "italic", content: match[6] });
-    } else if (match[7] !== undefined && match[8] !== undefined) {
-      segments.push({ type: "heading", content: match[8].trim(), level: match[7].length });
+    } else if (match[3] !== undefined || match[4] !== undefined) {
+      segments.push({ type: "block", content: (match[3] ?? match[4])! });
+    } else if (match[5] !== undefined || match[6] !== undefined) {
+      segments.push({ type: "inline", content: (match[5] ?? match[6])! });
+    } else if (match[7] !== undefined) {
+      segments.push({ type: "bold", content: match[7] });
+    } else if (match[8] !== undefined) {
+      segments.push({ type: "italic", content: match[8] });
+    } else if (match[9] !== undefined && match[10] !== undefined) {
+      segments.push({ type: "heading", content: match[10].trim(), level: match[9].length });
       if (sanitized[regex.lastIndex] === "\n") {
         regex.lastIndex++;
       }
@@ -485,6 +502,10 @@ function renderTableCell(raw: string): { html: string; header: boolean } {
     if (wrapped[1] === "it") return { html: `<em>${text}</em>`, header: false };
     return { html: text, header: false };
   }
+  if (/\$|\\\(|\\\[|[\u0900-\u097F]/.test(c)) {
+    const cleaned = c.replace(/\\text(?:bf|rm)?\{([^{}]*[\u0900-\u097F][^{}]*)\}/g, "$1");
+    return { html: renderSegments(parseSegments(cleaned)), header: false };
+  }
   if (!/[\\^_{}]/.test(c)) return { html: escapeHtml(c), header: false };
   try {
     return { html: katex.renderToString(c, { throwOnError: false, displayMode: false }), header: false };
@@ -539,7 +560,21 @@ function splitPipeRow(line: string): string[] | null {
   let inMath = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
-    if (ch === "$") inMath = !inMath;
+    if (ch === "\\" && i + 1 < line.length) {
+      cur += ch + line[i + 1];
+      i++;
+      continue;
+    }
+    if (ch === "$") {
+      if (line[i + 1] === "$") {
+        cur += "$$";
+        i++;
+      } else {
+        cur += ch;
+      }
+      inMath = !inMath;
+      continue;
+    }
     if (ch === "|" && !inMath) {
       cells.push(cur);
       cur = "";

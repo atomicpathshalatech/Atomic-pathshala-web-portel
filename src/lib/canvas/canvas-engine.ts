@@ -545,12 +545,13 @@ export function floodFillImageData(
   const startIdx = (sy * width + sx) * 4;
   const tR = data[startIdx]!, tG = data[startIdx + 1]!, tB = data[startIdx + 2]!, tA = data[startIdx + 3]!;
   const dr0 = tR - fillColor.r, dg0 = tG - fillColor.g, db0 = tB - fillColor.b, da0 = tA - fillColor.a;
-  if (Math.sqrt(dr0 * dr0 + dg0 * dg0 + db0 * db0 + da0 * da0) < 2) return null; // already this color
+  if (dr0 * dr0 + dg0 * dg0 + db0 * db0 + da0 * da0 < 4) return null; // already this color
 
+  const tolSq = tolerance * tolerance;
   const matches = (x: number, y: number): boolean => {
     const i = (y * width + x) * 4;
     const dr = data[i]! - tR, dg = data[i + 1]! - tG, db = data[i + 2]! - tB, da = data[i + 3]! - tA;
-    return Math.sqrt(dr * dr + dg * dg + db * db + da * da) <= tolerance;
+    return dr * dr + dg * dg + db * db + da * da <= tolSq;
   };
 
   const visited = new Uint8Array(width * height);
@@ -795,11 +796,14 @@ export class CanvasEngine {
   private resizeHandle: "tl" | "tr" | "br" | "bl" | null = null;
   private resizeOpposite: { x: number; y: number } | null = null;
   private resizeInitialBBox: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
+  private resizeStartPt: { x: number; y: number } | null = null;
   private activePointerId: number | null = null;
   private activePointerType: string | null = null;
 
   private onCommit?: (objects: StrokeObject[]) => void;
   private onSelectionChange?: (ids: string[]) => void;
+  public onToolRequested?: (tool: CanvasTool) => void;
+  public onClipboardChange?: (count: number) => void;
   /** Set by the host component. Fired for a transient, non-blocking notice
    * the engine can't show itself (e.g. the bucket tool hitting an open
    * boundary) — never thrown, so a slow/failed listener can't break
@@ -832,6 +836,23 @@ export class CanvasEngine {
     for (const o of this.objects) {
       if (!this.selectedIds.has(o.id)) continue;
       const b = getBoundingBox(o);
+      box = box
+        ? {
+            minX: Math.min(box.minX, b.minX),
+            minY: Math.min(box.minY, b.minY),
+            maxX: Math.max(box.maxX, b.maxX),
+            maxY: Math.max(box.maxY, b.maxY),
+          }
+        : b;
+    }
+    return box;
+  }
+
+  private selectionUnpaddedBBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    let box: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
+    for (const o of this.objects) {
+      if (!this.selectedIds.has(o.id)) continue;
+      const b = getUnpaddedBounds(o);
       box = box
         ? {
             minX: Math.min(box.minX, b.minX),
@@ -905,6 +926,7 @@ export class CanvasEngine {
     this.laserStrokes = [];
     if (this.fadeTimer) clearTimeout(this.fadeTimer as ReturnType<typeof setTimeout>);
     this.fadeTimer = 0;
+    this.rasterImageCache.clear();
   }
 
   /** Resize the backing store to match the element's current CSS size at
@@ -1030,6 +1052,9 @@ export class CanvasEngine {
     }
 
     if (this.currentTool === "stroke-eraser") {
+      this.eraseUndoPushed = false;
+      this.eraseDirty = false;
+      this.lastErasePt = null;
       this.eraseAtPoint(pt);
       return;
     }
@@ -1040,31 +1065,34 @@ export class CanvasEngine {
     }
 
     if (this.currentTool === "select") {
-      // Resize handles — only for a single selected object.
-      if (this.selectedIds.size === 1) {
-        const selectedObj = this.objects.find((o) => o.id === this.selectedId);
-        if (selectedObj) {
-          // Handles are drawn/grabbed at the padded box (a few px outside
-          // the object, same as the visible selection outline), but the
-          // opposite-corner anchor and original size used for the actual
-          // scale math must be the object's exact, unpadded geometry — see
-          // getUnpaddedBounds()'s doc comment for why using the padded box
-          // there caused drift.
-          const bbox = getBoundingBox(selectedObj);
-          const unpadded = getUnpaddedBounds(selectedObj);
-          const handleTolerance = 14;
+      // Resize handles — works for both single and multi-selection.
+      if (this.selectedIds.size >= 1) {
+        const bbox = this.selectionBBox();
+        const unpadded = this.selectionUnpaddedBBox();
+        if (bbox && unpadded) {
+          const handleTolerance = 28 / this.viewZoom;
           const handles: { handle: "tl" | "tr" | "br" | "bl"; corner: { x: number; y: number }; opposite: { x: number; y: number } }[] = [
             { handle: "tl", corner: { x: bbox.minX, y: bbox.minY }, opposite: { x: unpadded.maxX, y: unpadded.maxY } },
             { handle: "tr", corner: { x: bbox.maxX, y: bbox.minY }, opposite: { x: unpadded.minX, y: unpadded.maxY } },
             { handle: "br", corner: { x: bbox.maxX, y: bbox.maxY }, opposite: { x: unpadded.minX, y: unpadded.minY } },
             { handle: "bl", corner: { x: bbox.minX, y: bbox.maxY }, opposite: { x: unpadded.maxX, y: unpadded.minY } },
           ];
-          const hitHandle = handles.find((h) => distance(h.corner, pt) < handleTolerance);
+          let hitHandle: (typeof handles)[number] | null = null;
+          let bestDist = handleTolerance;
+          for (const h of handles) {
+            const d = distance(h.corner, pt);
+            if (d < bestDist) {
+              bestDist = d;
+              hitHandle = h;
+            }
+          }
           if (hitHandle) {
             this.resizeHandle = hitHandle.handle;
             this.resizeOpposite = hitHandle.opposite;
             this.resizeInitialBBox = unpadded;
+            this.resizeStartPt = pt;
             this.dragSnapshot = this.cloneObjects();
+            this.buildDragIndex();
             return;
           }
         }
@@ -1119,6 +1147,13 @@ export class CanvasEngine {
     this.isPointerDown = false;
     this.activePointerId = null;
     this.activePointerType = null;
+    if (this.currentTool === "stroke-eraser" && this.eraseDirty) {
+      this.eraseDirty = false;
+      this.eraseUndoPushed = false;
+      this.lastErasePt = null;
+      this.onCommit?.(this.objects);
+    }
+
     this.activePoints = [];
     whiteboardPerf.updateCounts(this.objects.length, 0);
     this.predictedPoints = [];
@@ -1126,6 +1161,9 @@ export class CanvasEngine {
     this.shapeStart = null;
     this.shapeEnd = null;
     this.lassoPath = null;
+    this.lastErasePt = null;
+    this.eraseUndoPushed = false;
+    this.eraseDirty = false;
     this.strokeRect = null;
     this.clearLayer(this.activeCtx);
   }
@@ -1195,23 +1233,29 @@ export class CanvasEngine {
       }
 
       if (this.currentTool === "select" && this.lassoPath) {
-        this.lassoPath.push({ x: pt.x, y: pt.y });
-        this.drawLasso();
+        const lastLasso = this.lassoPath[this.lassoPath.length - 1];
+        if (!lastLasso || (pt.x - lastLasso.x) ** 2 + (pt.y - lastLasso.y) ** 2 >= 4) {
+          this.lassoPath.push({ x: pt.x, y: pt.y });
+        }
         continue;
       }
 
       if (this.currentTool === "select" && this.selectedIds.size > 0) {
-        if (this.resizeHandle && this.resizeOpposite && this.resizeInitialBBox && this.selectedIds.size === 1) {
+        if (this.resizeHandle && this.resizeOpposite && this.resizeInitialBBox && this.resizeStartPt) {
           const origW = Math.max(10, this.resizeInitialBBox.maxX - this.resizeInitialBBox.minX);
           const origH = Math.max(10, this.resizeInitialBBox.maxY - this.resizeInitialBBox.minY);
-          const newW = Math.max(10, Math.abs(pt.x - this.resizeOpposite.x));
-          const newH = Math.max(10, Math.abs(pt.y - this.resizeOpposite.y));
+          const signX = this.resizeHandle === "tr" || this.resizeHandle === "br" ? 1 : -1;
+          const signY = this.resizeHandle === "bl" || this.resizeHandle === "br" ? 1 : -1;
+          const newW = Math.max(10, origW + (pt.x - this.resizeStartPt.x) * signX);
+          const newH = Math.max(10, origH + (pt.y - this.resizeStartPt.y) * signY);
           const scaleX = newW / origW;
           const scaleY = newH / origH;
-          const original = this.selectedId ? this.dragSnapshotById?.get(this.selectedId) : undefined;
-          const idx = this.selectedId ? this.dragIndexById?.get(this.selectedId) : undefined;
-          if (original && idx !== undefined) {
-            this.objects[idx] = scaleObject(original, scaleX, scaleY, this.resizeOpposite, this.measureText.bind(this));
+          for (const id of this.selectedIds) {
+            const original = this.dragSnapshotById?.get(id);
+            const idx = this.dragIndexById?.get(id);
+            if (original && idx !== undefined) {
+              this.objects[idx] = scaleObject(original, scaleX, scaleY, this.resizeOpposite, this.measureText.bind(this));
+            }
           }
         } else if (this.dragOrigin) {
           const dx = pt.x - this.dragOrigin.x;
@@ -1235,7 +1279,8 @@ export class CanvasEngine {
       this.currentTool === "pen" ||
       this.currentTool === "highlighter" ||
       this.currentTool === "highlighter-fade" ||
-      (isShapeTool(this.currentTool) && this.shapeStart)
+      (isShapeTool(this.currentTool) && this.shapeStart) ||
+      (this.currentTool === "select" && !!this.lassoPath)
     ) {
       this.scheduleActiveRender();
     }
@@ -1379,6 +1424,13 @@ export class CanvasEngine {
       }
     }
 
+    if (this.currentTool === "stroke-eraser" && this.eraseDirty) {
+      this.eraseDirty = false;
+      this.eraseUndoPushed = false;
+      this.lastErasePt = null;
+      this.onCommit?.(this.objects);
+    }
+
     this.activePoints = [];
     whiteboardPerf.updateCounts(this.objects.length, 0);
     this.dragOrigin = null;
@@ -1388,6 +1440,7 @@ export class CanvasEngine {
     this.resizeHandle = null;
     this.resizeOpposite = null;
     this.resizeInitialBBox = null;
+    this.resizeStartPt = null;
     this.shapeStart = null;
     this.shapeEnd = null;
     this.strokeRect = null;
@@ -1430,6 +1483,12 @@ export class CanvasEngine {
   private renderActiveStroke(): void {
     const t0 = performance.now();
     this.clearLayer(this.activeCtx);
+
+    if (this.currentTool === "select" && this.lassoPath) {
+      this.drawLasso();
+      whiteboardPerf.recordRenderDuration(performance.now() - t0);
+      return;
+    }
 
     if (isShapeTool(this.currentTool)) {
       if (this.shapeStart && this.shapeEnd) {
@@ -1533,25 +1592,23 @@ export class CanvasEngine {
     const CHISEL_NIB = Math.PI / 4; // fixed 45° nib
 
     if (penStyle === "magic") {
-      // Glowing (but still permanent) ink: a soft wide halo pass then a
-      // bright core pass.
-      ctx.shadowColor = color;
-      for (const [pass, blur, widthMul, alpha] of [
-        ["halo", size * 2.4, 2.6, 0.35] as const,
-        ["core", size * 0.8, 0.9, 1] as const,
+      // Glowing (but still permanent) ink: fast 2-pass halo + core without CPU-heavy shadowBlur.
+      for (const [widthMul, alpha] of [
+        [2.8, 0.22] as const,
+        [1.6, 0.4] as const,
+        [0.9, 1] as const,
       ]) {
-        void pass;
-        ctx.shadowBlur = blur;
         ctx.globalAlpha = alpha * extraAlpha;
-        for (let i = 0; i < points.length - 1; i++) {
-          const p1 = points[i]!;
-          const p2 = points[i + 1]!;
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.lineWidth = Math.max(0.6, size * widthMul);
-          ctx.stroke();
+        ctx.lineWidth = Math.max(0.6, size * widthMul);
+        ctx.beginPath();
+        ctx.moveTo(points[0]!.x, points[0]!.y);
+        for (let i = 1; i < points.length - 1; i++) {
+          const midX = (points[i]!.x + points[i + 1]!.x) * 0.5;
+          const midY = (points[i]!.y + points[i + 1]!.y) * 0.5;
+          ctx.quadraticCurveTo(points[i]!.x, points[i]!.y, midX, midY);
         }
+        ctx.lineTo(points[points.length - 1]!.x, points[points.length - 1]!.y);
+        ctx.stroke();
       }
       ctx.restore();
       return;
@@ -1585,19 +1642,19 @@ export class CanvasEngine {
       let alpha = 1;
       if (penStyle === "chisel") {
         const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-        lineWidth = Math.round(Math.max(0.6, size * (0.4 + 1.6 * Math.abs(Math.sin(ang - CHISEL_NIB)))) * 10) / 10;
+        lineWidth = Math.round(Math.max(0.6, size * (0.4 + 1.6 * Math.abs(Math.sin(ang - CHISEL_NIB)))) * 2) / 2;
       } else if (penStyle === "art") {
         lineWidth = Math.max(0.8, size * (1.0 + pressure * 1.2));
         alpha = 0.85;
       } else if (penStyle === "graphite") {
-        lineWidth = Math.round(Math.max(0.4, size * (0.5 + pressure * 0.7)) * 10) / 10;
-        alpha = Math.round((0.75 + 0.25 * grain(i)) * 10) / 10;
+        lineWidth = Math.round(Math.max(0.4, size * (0.5 + pressure * 0.7)) * 2) / 2;
+        alpha = Math.round((0.75 + 0.25 * grain(i)) * 4) / 4;
       } else {
         lineWidth = Math.max(0.5, size);
       }
 
       const effAlpha = alpha * extraAlpha;
-      if (!activePathOpen || Math.abs(currentLineWidth - lineWidth) > 0.4 || Math.abs(currentAlpha - effAlpha) > 0.1) {
+      if (!activePathOpen || Math.abs(currentLineWidth - lineWidth) > 0.8 || Math.abs(currentAlpha - effAlpha) > 0.22) {
         if (activePathOpen) ctx.stroke();
         ctx.lineWidth = lineWidth;
         ctx.globalAlpha = effAlpha;
@@ -1696,7 +1753,7 @@ export class CanvasEngine {
       const removed = this.objects.length !== before;
 
       const stillFading = this.objects.some((o) => o.type === "stroke" && o.fadeExpiresAt);
-      this.renderBase();
+      this.scheduleBaseRender();
       if (removed) {
         // Persists the removal (and the intermediate opacity is purely a
         // client-side render effect derived from fadeExpiresAt, never
@@ -1723,30 +1780,28 @@ export class CanvasEngine {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.globalCompositeOperation = "source-over";
-    ctx.shadowColor = `rgba(255,30,30,${0.9 * opacity})`;
-    // soft red glow
-    ctx.strokeStyle = `rgba(255,40,40,${0.28 * opacity})`;
-    ctx.shadowBlur = 18 * k;
+    // Fast multi-pass glow without CPU-heavy shadowBlur inside 60fps rAF
+    ctx.strokeStyle = `rgba(255,40,40,${0.22 * opacity})`;
     ctx.lineWidth = 22 * k;
     this.laserPath(ctx, pts);
     // solid red body
     ctx.strokeStyle = `rgba(235,20,20,${0.95 * opacity})`;
-    ctx.shadowBlur = 8 * k;
     ctx.lineWidth = 7 * k;
     this.laserPath(ctx, pts);
     // bright core
     ctx.strokeStyle = `rgba(255,235,235,${0.95 * opacity})`;
-    ctx.shadowBlur = 0;
     ctx.lineWidth = 2.5 * k;
     this.laserPath(ctx, pts);
-    // the tip: a clear dot so the exact position is never in doubt
+    // the tip: layered halo + solid core so the exact position is never in doubt
     const tip = pts[pts.length - 1]!;
-    ctx.shadowBlur = 14 * k;
+    ctx.fillStyle = `rgba(255,40,40,${0.28 * opacity})`;
+    ctx.beginPath();
+    ctx.arc(tip.x, tip.y, 15 * k, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = `rgba(235,20,20,${opacity})`;
     ctx.beginPath();
     ctx.arc(tip.x, tip.y, 9 * k, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.lineWidth = 2 * k;
     ctx.strokeStyle = `rgba(255,255,255,${opacity})`;
     ctx.stroke();
@@ -1802,11 +1857,11 @@ export class CanvasEngine {
     const now = Date.now();
     for (const obj of this.objects) {
       this.drawObject(obj, now);
-      if (this.selectedIds.has(obj.id)) {
+      if (this.selectedIds.size === 1 && this.selectedIds.has(obj.id)) {
         this.drawSelectionBox(obj);
       }
     }
-    // One outer bounding box around a multi-selection so it reads as a group.
+    // One outer bounding box around a multi-selection so it reads as a group, with corner resize handles.
     if (this.selectedIds.size > 1) {
       const b = this.selectionBBox();
       if (b) {
@@ -1815,7 +1870,23 @@ export class CanvasEngine {
         ctx.setLineDash([12, 8]);
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#2563eb";
-        ctx.strokeRect(b.minX - 8, b.minY - 8, b.maxX - b.minX + 16, b.maxY - b.minY + 16);
+        ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.5;
+        const r = 8 / this.viewZoom;
+        for (const c of [
+          { x: b.minX, y: b.minY },
+          { x: b.maxX, y: b.minY },
+          { x: b.maxX, y: b.maxY },
+          { x: b.minX, y: b.maxY },
+        ]) {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -1845,7 +1916,7 @@ export class CanvasEngine {
     let img = this.rasterImageCache.get(obj.id);
     if (!img) {
       img = new Image();
-      img.onload = () => this.renderBase();
+      img.onload = () => this.scheduleBaseRender();
       img.src = obj.dataUrl;
       this.rasterImageCache.set(obj.id, img);
     }
@@ -1929,8 +2000,8 @@ export class CanvasEngine {
     this.baseCtx.setLineDash([]);
     this.baseCtx.fillStyle = "#ffffff";
     this.baseCtx.strokeStyle = "#4F46E5";
-    this.baseCtx.lineWidth = 2;
-    const handleSize = 8;
+    this.baseCtx.lineWidth = 2.5;
+    const r = 8 / this.viewZoom;
     const corners = [
       { x: minX, y: minY },
       { x: maxX, y: minY },
@@ -1938,8 +2009,10 @@ export class CanvasEngine {
       { x: minX, y: maxY },
     ];
     for (const c of corners) {
-      this.baseCtx.fillRect(c.x - handleSize / 2, c.y - handleSize / 2, handleSize, handleSize);
-      this.baseCtx.strokeRect(c.x - handleSize / 2, c.y - handleSize / 2, handleSize, handleSize);
+      this.baseCtx.beginPath();
+      this.baseCtx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      this.baseCtx.fill();
+      this.baseCtx.stroke();
     }
     this.baseCtx.restore();
   }
@@ -2098,13 +2171,30 @@ export class CanvasEngine {
    * shape here removes it wholesale instead — same outcome as the object
    * eraser for that one object, which matches how most whiteboard tools
    * treat "drag the eraser over a shape". */
+  private lastErasePt: StrokePoint | null = null;
+  private eraseUndoPushed = false;
+  private eraseDirty = false;
+
   private eraseAtPoint(pt: StrokePoint): void {
+    if (this.lastErasePt) {
+      const edx = pt.x - this.lastErasePt.x;
+      const edy = pt.y - this.lastErasePt.y;
+      if (edx * edx + edy * edy < 4) return;
+    }
+    this.lastErasePt = pt;
+
+    const radius = this.eraserRadius / this.viewZoom;
+    const radiusSq = radius * radius;
     let changed = false;
     const next: StrokeObject[] = [];
 
     for (const obj of this.objects) {
       if (obj.type === "shape" || obj.type === "text" || obj.type === "raster") {
-        if (representativePoints(obj).some((p) => distance(p, pt) < this.eraserRadius / this.viewZoom)) {
+        if (representativePoints(obj).some((p) => {
+          const dx = p.x - pt.x;
+          const dy = p.y - pt.y;
+          return dx * dx + dy * dy < radiusSq;
+        })) {
           changed = true;
           continue;
         }
@@ -2114,7 +2204,9 @@ export class CanvasEngine {
 
       const segments: StrokePoint[][] = [[]];
       for (const p of obj.points) {
-        if (distance(p, pt) < this.eraserRadius / this.viewZoom) {
+        const dx = p.x - pt.x;
+        const dy = p.y - pt.y;
+        if (dx * dx + dy * dy < radiusSq) {
           changed = true;
           // Non-null: segments starts as [[]] and only ever grows via
           // push([]), so the last element always exists.
@@ -2151,10 +2243,13 @@ export class CanvasEngine {
     }
 
     if (!changed) return;
-    this.pushUndo();
+    if (!this.eraseUndoPushed) {
+      this.pushUndo();
+      this.eraseUndoPushed = true;
+    }
     this.objects = next;
-    this.renderBase();
-    this.onCommit?.(this.objects);
+    this.eraseDirty = true;
+    this.scheduleBaseRender();
   }
 
   /** Removes handwriting/shapes but nothing else — the important guarantee
@@ -2198,10 +2293,12 @@ export class CanvasEngine {
   public copySelected(): void {
     const picked = this.objects.filter((o) => this.selectedIds.has(o.id));
     this.clipboard = picked.map((o) => JSON.parse(JSON.stringify(o)) as StrokeObject);
+    this.onClipboardChange?.(this.clipboard.length);
   }
 
-  /** Paste the internal clipboard back, offset so the copy is visible, and
-   * leave the new objects selected. Goes through pushUndo/onCommit. */
+  /** Paste the internal clipboard back, offset so the copy is visible, switch
+   * to the select tool so the user can immediately drag/resize it, and leave
+   * the new objects selected. Goes through pushUndo/onCommit. */
   public pasteClipboard(): void {
     if (this.clipboard.length === 0) return;
     this.pushUndo();
@@ -2210,6 +2307,10 @@ export class CanvasEngine {
       return { ...moved, id: uid() } as StrokeObject;
     });
     this.objects.push(...clones);
+    if (this.currentTool !== "select") {
+      this.currentTool = "select";
+      this.onToolRequested?.("select");
+    }
     this.selectedIds = new Set(clones.map((c) => c.id));
     this.emitSelection();
     this.renderBase();
@@ -2221,6 +2322,19 @@ export class CanvasEngine {
     if (this.selectedIds.size === 0) return;
     this.copySelected();
     this.pasteClipboard();
+  }
+
+  public scaleSelected(factor: number): void {
+    if (this.selectedIds.size === 0 || !Number.isFinite(factor) || factor <= 0) return;
+    const b = this.selectionUnpaddedBBox();
+    if (!b) return;
+    const anchor = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+    this.pushUndo();
+    this.objects = this.objects.map((o) =>
+      this.selectedIds.has(o.id) ? scaleObject(o, factor, factor, anchor, this.measureText.bind(this)) : o
+    );
+    this.renderBase();
+    this.onCommit?.(this.objects);
   }
 
   private drawLasso(): void {
@@ -2245,7 +2359,7 @@ export class CanvasEngine {
 
   private cloneObjects(): StrokeObject[] {
     return this.objects.map((o) => {
-      if (o.type === "stroke") return { ...o, points: o.points.map((p) => ({ ...p })) };
+      if (o.type === "stroke") return { ...o };
       if (o.type === "text") return { ...o, position: { ...o.position } };
       if (o.type === "raster") return { ...o };
       return { ...o, start: { ...o.start }, end: { ...o.end } };
@@ -2254,7 +2368,7 @@ export class CanvasEngine {
 
   private pushUndo(snapshot?: StrokeObject[]): void {
     this.undoStack.push(snapshot ?? this.cloneObjects());
-    if (this.undoStack.length > 50) this.undoStack.shift();
+    if (this.undoStack.length > 30) this.undoStack.shift();
     this.redoStack = [];
     this.onHistoryPush?.();
   }
@@ -2298,9 +2412,14 @@ export class CanvasEngine {
     // Virtual coordinates are consistently normalized to 1920x1080 across all slides.
     // Avoid dynamic scaling heuristics that previously distorted strokes drawn within top-left bounds.
     this.objects = Array.isArray(objects) ? [...objects] : [];
+    const liveIds = new Set(this.objects.map((o) => o.id));
+    for (const cachedId of this.rasterImageCache.keys()) {
+      if (!liveIds.has(cachedId)) this.rasterImageCache.delete(cachedId);
+    }
     this.undoStack = [];
     this.redoStack = [];
     this.selectedIds.clear();
+    this.emitSelection();
     this.renderBase();
     this.startFadeLoopIfNeeded();
   }

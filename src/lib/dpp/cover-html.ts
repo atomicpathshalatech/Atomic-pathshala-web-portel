@@ -165,7 +165,7 @@ export function renderDppCoverHtml(info: DppCoverInfo, brand: DppBrand, qrs: Dpp
 
 export const DPP_COVER_CSS = `
   .dpp-cover-page { width: 210mm; height: 297mm; box-sizing: border-box; padding: 7mm !important; display: block !important;
-    background: #fff; color: #14181f; font-family: 'Montserrat', 'Noto Serif Devanagari', Arial, sans-serif; overflow: hidden; position: relative;
+    background: #fff; color: #14181f; font-family: 'Montserrat', 'Kokila', 'Noto Serif Devanagari', 'Times New Roman', Arial, sans-serif; overflow: hidden; position: relative;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .dpp-cover-page * { box-sizing: border-box; }
   .dpp-cover-page a { color: inherit; text-decoration: none; }

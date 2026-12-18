@@ -66,6 +66,36 @@ const STANDARD_OPTION_TRANSLATIONS: Array<{
     hi: "A और R दोनों गलत हैं",
   },
   {
+    pattern: /^assertion\s+is\s+(correct|true)[,;]\s*reason\s+is\s+(correct|true)[,;]\s*reason\s+is\s+(a\s+)?correct\s+explanation\s+(for|of)\s+assertion\.?$/i,
+    en: "Assertion is correct, Reason is correct, Reason is a correct explanation for Assertion",
+    hi: "अभिकथन और कारण दोनों सही हैं और कारण अभिकथन की सही व्याख्या है",
+  },
+  {
+    pattern: /^assertion\s+is\s+(correct|true)[,;]\s*reason\s+is\s+(correct|true)[,;]\s*reason\s+is\s+not\s+(a\s+)?correct\s+explanation\s+(for|of)\s+assertion\.?$/i,
+    en: "Assertion is correct, Reason is correct, Reason is not a correct explanation for Assertion",
+    hi: "अभिकथन और कारण दोनों सही हैं लेकिन कारण अभिकथन की सही व्याख्या नहीं है",
+  },
+  {
+    pattern: /^only\s+one(\s+statement|\s+pair)?(\s+is\s+correct)?\.?$/i,
+    en: "Only one",
+    hi: "केवल एक",
+  },
+  {
+    pattern: /^only\s+two(\s+statements|\s+pairs)?(\s+are\s+correct)?\.?$/i,
+    en: "Only two",
+    hi: "केवल दो",
+  },
+  {
+    pattern: /^only\s+three(\s+statements|\s+pairs)?(\s+are\s+correct)?\.?$/i,
+    en: "Only three",
+    hi: "केवल तीन",
+  },
+  {
+    pattern: /^all\s+four(\s+statements|\s+pairs)?(\s+are\s+correct)?\.?$/i,
+    en: "All four",
+    hi: "सभी चार",
+  },
+  {
     pattern: /^all\s+of\s+(the\s+above|these)\.?$/i,
     en: "All of the above",
     hi: "उपरोक्त सभी",

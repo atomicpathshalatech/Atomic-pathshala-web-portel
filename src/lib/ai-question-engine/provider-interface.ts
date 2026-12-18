@@ -32,6 +32,9 @@ export interface AIProvider {
     difficultyMix: Record<NeetDifficulty, number>;
     questionTypeCounts: Record<string, number>;
     language: GenerationLanguage;
+    sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
+    cognitiveLevel?: string;
+    primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
     /** Stop starting new chunks after this time (epoch ms) and return what was made. */

@@ -1,4 +1,5 @@
 import { formatSelectionBankReference } from "./constants";
+import { renderFormulaContent } from "@/lib/test-portal/formula";
 
 export type PdfLanguageMode = "EN" | "HI" | "BOTH";
 export type PdfContentMode =
@@ -162,7 +163,7 @@ export function buildSelectionBankPdfHtml(input: SelectionBankPdfInput): { html:
                   ${opts
                     .map((o, idx) => {
                       const { key, text } = formatOptionLabel(idx, o);
-                      return `<div class="opt-item"><span class="opt-key">(${escapeHtml(key)})</span> <span>${escapeHtml(text)}</span></div>`;
+                      return `<div class="opt-item"><span class="opt-key">(${escapeHtml(key)})</span> <span>${renderFormulaContent(text)}</span></div>`;
                     })
                     .join("")}
                 </div>`;
@@ -177,7 +178,7 @@ export function buildSelectionBankPdfHtml(input: SelectionBankPdfInput): { html:
                   ${
                     showEn && en
                       ? `<div class="q-block q-en">
-                          <div class="q-stmt">${escapeHtml(en.statement)}</div>
+                          <div class="q-stmt">${renderFormulaContent(en.statement)}</div>
                           ${renderOptionsGrid(enOpts)}
                         </div>`
                       : ""
@@ -185,7 +186,7 @@ export function buildSelectionBankPdfHtml(input: SelectionBankPdfInput): { html:
                   ${
                     showHi && hi
                       ? `<div class="q-block q-hi">
-                          <div class="q-stmt">${escapeHtml(hi.statement)}</div>
+                          <div class="q-stmt">${renderFormulaContent(hi.statement)}</div>
                           ${renderOptionsGrid(hiOpts)}
                         </div>`
                       : ""
@@ -265,8 +266,8 @@ export function buildSelectionBankPdfHtml(input: SelectionBankPdfInput): { html:
                 (s) => `
                 <div class="sol-card">
                   <div class="sol-head">Q${s.qNum} · Correct Answer: <strong>${escapeHtml(s.ans)}</strong></div>
-                  ${showEn && s.enSol ? `<div class="sol-body">${escapeHtml(s.enSol)}</div>` : ""}
-                  ${showHi && s.hiSol ? `<div class="sol-body sol-hi">${escapeHtml(s.hiSol)}</div>` : ""}
+                  ${showEn && s.enSol ? `<div class="sol-body">${renderFormulaContent(s.enSol)}</div>` : ""}
+                  ${showHi && s.hiSol ? `<div class="sol-body sol-hi">${renderFormulaContent(s.hiSol)}</div>` : ""}
                 </div>
               `
               )
@@ -285,10 +286,13 @@ export function buildSelectionBankPdfHtml(input: SelectionBankPdfInput): { html:
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
+    ${typeof window === "undefined" ? require("@/lib/pdf/embedded-fonts").getEmbeddedKatexCss() : ""}
+    ${typeof window === "undefined" ? require("@/lib/pdf/embedded-fonts").getEmbeddedPdfFontsCss() : ""}
+    .katex .text { font-family: 'Kokila', 'Noto Serif Devanagari', 'Times New Roman', serif; }
     @page { size: A4; margin: 14mm 12mm 14mm 12mm; }
     * { box-sizing: border-box; }
     body {
-      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      font-family: 'Inter', 'Kokila', 'Noto Sans Devanagari', 'Times New Roman', system-ui, -apple-system, sans-serif;
       color: #0f172a;
       font-size: 10.5pt;
       line-height: 1.45;

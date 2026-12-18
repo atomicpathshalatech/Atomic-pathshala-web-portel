@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import katex from "katex";
 
 let cachedFontFaceCss: string | null = null;
 let cachedFontReport: {
@@ -72,4 +73,30 @@ export function getEmbeddedPdfFontsCss(): string {
 export function getEmbeddedFontAvailability() {
   if (!cachedFontReport) getEmbeddedPdfFontsCss();
   return cachedFontReport!;
+}
+
+let cachedKatexCss: string | null = null;
+
+/**
+ * Inlines katex.min.css from node_modules/katex so headless Chromium never
+ * drops MathML hiding or math layout if cdn.jsdelivr.net is slow/blocked.
+ */
+export function getEmbeddedKatexCss(): string {
+  if (cachedKatexCss !== null) return cachedKatexCss;
+  try {
+    const katexPath = join(process.cwd(), "node_modules", "katex", "dist", "katex.min.css");
+    if (!existsSync(katexPath)) {
+      cachedKatexCss = "";
+      return cachedKatexCss;
+    }
+    const raw = readFileSync(katexPath, "utf8");
+    cachedKatexCss = raw.replace(
+      /url\(fonts\//g,
+      `url(https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/fonts/`
+    );
+    return cachedKatexCss;
+  } catch {
+    cachedKatexCss = "";
+    return cachedKatexCss;
+  }
 }

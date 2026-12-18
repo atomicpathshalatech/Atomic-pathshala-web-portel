@@ -282,13 +282,14 @@ export function generateTestSyllabusHtml(data: TestSyllabusData): string {
   <title>${data.testName} - Official Syllabus | Atomic Pathshala</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
+    ${typeof window === "undefined" ? require("@/lib/pdf/embedded-fonts").getEmbeddedPdfFontsCss() : ""}
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
     
     * { box-sizing: border-box; }
     body {
       margin: 0;
       padding: 24px;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Kokila', 'Times New Roman', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background: #ffffff;
       color: #0f172a;
       -webkit-font-smoothing: antialiased;

@@ -5,7 +5,7 @@ import { renderFormulaContent, sanitizeSolutionText } from "@/lib/test-portal/fo
 import { exportCamDrawToSvgString, parseCamDrawDocument } from "@/lib/camdraw/renderer";
 import { DPP_COVER_CSS } from "@/lib/dpp/cover-html";
 import { renderChapterTestCoverHtml } from "@/lib/pdf/chapter-test-cover";
-import { getEmbeddedPdfFontsCss } from "@/lib/pdf/embedded-fonts";
+import { getEmbeddedPdfFontsCss, getEmbeddedKatexCss } from "@/lib/pdf/embedded-fonts";
 import { CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
 export interface TestExportOptions {
@@ -1181,7 +1181,7 @@ export function generateTestPaperHtml(
   
   <!-- Tailwind CSS Engine for Exact Aesthetic Rendering -->
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/katex.min.css" crossorigin="anonymous">
+  <style>${getEmbeddedKatexCss()}</style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Serif+Devanagari:wght@400;500;600;700;800&family=Montserrat:wght@700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
@@ -1532,10 +1532,10 @@ export function generateTestPaperHtml(
     }
     .inst-heading-left {
       border-right: 1.5px solid #000;
-      font-family: 'Noto Serif Devanagari', sans-serif;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', serif;
     }
     .inst-heading-right {
-      font-family: 'Tinos', 'Times New Roman', 'PT Serif', serif;
+      font-family: 'Times New Roman', 'Tinos', 'PT Serif', serif;
     }
     .inst-points-list {
       display: flex;
@@ -1559,10 +1559,10 @@ export function generateTestPaperHtml(
     }
     .inst-cell-left {
       border-right: 1.5px solid #000;
-      font-family: 'Noto Serif Devanagari', sans-serif;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', serif;
     }
     .inst-cell-right {
-      font-family: 'Tinos', 'Times New Roman', 'PT Serif', serif;
+      font-family: 'Times New Roman', 'Tinos', 'PT Serif', serif;
     }
     .inst-point-num {
       font-weight: 800;
@@ -1755,7 +1755,7 @@ export function generateTestPaperHtml(
     .q-side-en .opt-value,
     .q-side-en p,
     .q-side-en span:not(.katex *) {
-      font-family: 'Tinos', 'Times New Roman', 'PT Serif', 'Nimbus Roman No9 L', 'FreeSerif', 'Liberation Serif', serif !important;
+      font-family: 'Times New Roman', 'Tinos', 'PT Serif', 'Nimbus Roman No9 L', 'FreeSerif', 'Liberation Serif', serif !important;
     }
 
     .q-side-hi,
@@ -1763,7 +1763,7 @@ export function generateTestPaperHtml(
     .q-side-hi .opt-value,
     .q-side-hi p,
     .q-side-hi span:not(.katex *) {
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Kokila', 'Tinos', 'Times New Roman', 'PT Serif', serif !important;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', 'Times New Roman', 'Tinos', 'PT Serif', serif !important;
     }
 
     .q-statement-body,
@@ -2139,7 +2139,7 @@ export function generateTestPaperHtml(
       padding-left: 14px;
     }
     .sol-stmt-text {
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Tinos', 'Times New Roman', serif;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', 'Times New Roman', 'Tinos', serif;
       font-size: 9pt;
       line-height: 1.35;
       color: #334155;
@@ -2147,7 +2147,7 @@ export function generateTestPaperHtml(
       text-align: justify;
     }
     .sol-expl-heading {
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Tinos', 'Times New Roman', serif;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', 'Times New Roman', 'Tinos', serif;
       font-size: 8.5pt;
       font-weight: 700;
       color: #1e40af;
@@ -2155,7 +2155,7 @@ export function generateTestPaperHtml(
       margin-bottom: 3px;
     }
     .sol-body-text {
-      font-family: 'Noto Serif Devanagari', 'Mangal', 'Tinos', 'Times New Roman', serif;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', 'Times New Roman', 'Tinos', serif;
       font-size: 9.5pt;
       line-height: 1.45;
       color: #000000;
@@ -2172,7 +2172,7 @@ export function generateTestPaperHtml(
       display: inline-block;
     }
     .font-devanagari {
-      font-family: 'Noto Sans Devanagari', 'Poppins', 'Noto Serif Devanagari', sans-serif !important;
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Mangal', serif !important;
       font-feature-settings: "kern" 1, "liga" 1;
       letter-spacing: 0px !important;
     }
@@ -2266,7 +2266,13 @@ export function generateTestPaperHtml(
     }
     /* Everything but KaTeX inherits the line's font and size. */
     .qp-cell *:not(.katex *):not(.katex) { font-size: inherit; line-height: inherit; }
+    .qp-hi *:not(.katex *):not(.katex) { font-family: 'Kokila', 'Noto Serif Devanagari', 'Mangal', serif !important; }
+    .qp-en *:not(.katex *):not(.katex) { font-family: 'Times New Roman', 'Tinos', 'PT Serif', serif !important; }
     .qp-cell .katex { font-size: 1.04em !important; line-height: 1.2 !important; }
+    .katex .text { font-family: 'Kokila', 'Noto Serif Devanagari', 'Times New Roman', serif; }
+    .fx-table-wrap { max-width: 100%; overflow-x: auto; }
+    .fx-table { width: 100% !important; max-width: 100% !important; border-collapse: collapse; }
+    .fx-table th, .fx-table td { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
     .q-stmt .qp-cell { display: flex; padding-top: 9px; }
     .q-num { flex: 0 0 var(--q-indent); font-weight: 700; }
     .q-num-box {

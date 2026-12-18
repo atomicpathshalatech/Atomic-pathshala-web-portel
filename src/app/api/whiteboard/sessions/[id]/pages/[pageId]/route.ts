@@ -135,6 +135,7 @@ export async function DELETE(
 
     const remaining = await prisma.whiteboardPage.findMany({
       where: { sessionId: params.id, id: { not: params.pageId } },
+      select: { id: true, pageNumber: true, version: true },
       orderBy: { pageNumber: "asc" },
     });
 
@@ -145,24 +146,23 @@ export async function DELETE(
         : Math.min(wbSession.activePageNumber, remaining.length)
     );
 
+    const renumberOps = remaining
+      .map((p, idx) => ({ id: p.id, from: p.pageNumber, to: idx + 1 }))
+      .filter((p) => p.from !== p.to)
+      .map((p) => prisma.whiteboardPage.update({ where: { id: p.id }, data: { pageNumber: p.to } }));
+
     await prisma.$transaction([
       prisma.whiteboardPage.delete({ where: { id: params.pageId } }),
-      ...remaining.map((p, idx) =>
-        prisma.whiteboardPage.update({ where: { id: p.id }, data: { pageNumber: idx + 1 } })
-      ),
+      ...renumberOps,
       prisma.whiteboardSession.update({
         where: { id: params.id },
         data: { activePageNumber: newActivePageNumber },
       }),
     ]);
 
-    const pages = await prisma.whiteboardPage.findMany({
-      where: { sessionId: params.id },
-      orderBy: { pageNumber: "asc" },
-    });
-
+    const pages = remaining.map((p, idx) => ({ id: p.id, pageNumber: idx + 1, version: p.version }));
     const activePage = pages.find((p) => p.pageNumber === newActivePageNumber);
-    await pushBoardUpdated(params.id, newActivePageNumber, activePage?.version ?? 0);
+    void pushBoardUpdated(params.id, newActivePageNumber, activePage?.version ?? 0).catch(() => undefined);
 
     return apiSuccess({ pages, activePageNumber: newActivePageNumber });
   } catch (error) {

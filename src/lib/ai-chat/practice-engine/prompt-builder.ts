@@ -79,7 +79,10 @@ export function buildAdvancedPracticePrompt(opts: {
 
   const formatInstruction = opts.format
     ? `MANDATORY FORMAT: Every question MUST use questionType = "${opts.format}" (${QUESTION_TYPE_LABELS[opts.format]}).`
-    : `QUESTION PATTERN DIVERSITY: Intelligently mix tough, lengthy formats suited to deep analysis (statement_based, two_statement, multi_statement_combination, assertion_reason, match_2_column, match_conceptual, sequence, except, numerical, case_based). Avoid simple one-line single_correct recall.`;
+    : `QUESTION PATTERN DIVERSITY (CRITICAL — NO REPETITIVE TEMPLATES):
+- Do NOT repeat the same questionType or the same "Consider the following statements / Only I / Only II / Both / Neither" pattern across every question!
+- Actively vary across tough, lengthy formats: multi_statement_combination ("How many of the above statements are correct?"), assertion_reason, match_2_column, numerical (2–3 step), case_based (experimental/clinical data), and except/trap synthesis.
+- Never start two questions in the same batch with the same opening phrase; every question must test a distinct sub-concept, mechanism, or NCERT exception.`;
 
   const languageRulesBlock = isEnglishOnly
     ? `2. ENGLISH COMPLETENESS (ENGLISH-ONLY MODE): Populate "text" and "textEn" (identical scientific English), "options" and "optionsEn" (4 items), and "solutionEn"/"explanation" in English. For assertion_reason populate "assertionEn"/"assertionText" and "reasonEn"/"reasonText". Omit Hindi fields to maximize precision.`
@@ -134,11 +137,11 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       ],
       "options": ["Only I is correct", "Only II is correct", "Both I and II are correct", "Neither I nor II is correct"],
       "optionsEn": ["Only I is correct", "Only II is correct", "Both I and II are correct", "Neither I nor II is correct"],
-      ${isEnglishOnly ? "" : `"optionsHi": ["केवल I सही है", "केवल II सही है", "I और II दोनों सही हैं", "न तो I और न ही II सही है"],\n      `}"correctIndex": 2,
-      "explainQuestionEn": "...",
+      ${isEnglishOnly ? "" : `"optionsHi": ["केवल I सही है", "केवल II सही है", "I और II दोनों सही हैं", "न तो I और न ही II सही है"],\n      `}"explainQuestionEn": "...",
       ${isEnglishOnly ? "" : `"explainQuestionHi": "...",\n      `}"conceptEn": "...",
       ${isEnglishOnly ? "" : `"conceptHi": "...",\n      `}"solutionEn": "Step-by-step reasoning and why other options are incorrect...",
       ${isEnglishOnly ? "" : `"solutionHi": "चरणबद्ध व्याख्या और अन्य विकल्प गलत क्यों हैं...",\n      `}"finalAnswer": "Option (C)",
+      "correctIndex": 2,
       "explanation": "Complete ${isEnglishOnly ? "English" : "English + Hindi"} summary",
       "explanationSteps": ["Step 1: ...", "Step 2: ..."],
       "distractorAnalysis": [

@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 import { parseAiJson } from "@/lib/ai/latex-json";
+import { answerIndexFromText } from "@/lib/ai-chat/quiz";
 import { executeGeminiWithFailover } from "@/lib/questions/gemini-engine";
 import { AIProvider } from "./provider-interface";
 import {
@@ -96,7 +97,7 @@ export function splitCounts(counts: Record<string, number>, chunkTotal: number, 
  * batch never stalls on one service. After a Gemini failure the next chunks
  * go straight to the fallback for a while instead of waiting it out again.
  */
-const GEMINI_CHUNK_MS = 60_000;
+const GEMINI_CHUNK_MS = 25_000;
 const GEMINI_REST_MS = 120_000;
 let geminiRestUntil = 0;
 
@@ -128,7 +129,7 @@ async function writeQuestionsJson(prompt: string): Promise<string> {
             model: modelName,
             generationConfig: {
               responseMimeType: "application/json",
-              temperature: 0.2,
+              temperature: 0.65,
               // Bilingual questions with solutions are long — the default output
               // limit cut the JSON off mid-question and the whole chunk was lost.
               maxOutputTokens: 16384,
@@ -167,7 +168,7 @@ async function writeQuestionsJson(prompt: string): Promise<string> {
           model: f.model,
           messages: [{ role: "user", content: prompt }],
           response_format: { type: "json_object" },
-          temperature: 0.2,
+          temperature: 0.65,
           max_tokens: f.maxTokens,
         }),
         110_000,
@@ -244,6 +245,9 @@ export class GeminiProvider implements AIProvider {
     difficultyMix: Record<NeetDifficulty, number>;
     questionTypeCounts: Record<string, number>;
     language: GenerationLanguage;
+    sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
+    cognitiveLevel?: string;
+    primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
     avoidStatements?: string[];
@@ -271,6 +275,25 @@ export class GeminiProvider implements AIProvider {
         correctAnswer = correctAnswer.map((c: string) => c.toUpperCase().replace(/[^A-Z0-9.\-]/g, "").trim()).filter(Boolean);
         // "1"-"4" as printed in many papers → A-D
         correctAnswer = correctAnswer.map((c) => ({ "1": "A", "2": "B", "3": "C", "4": "D" })[c] ?? c);
+
+        // Reconcile single-correct answer key against the worked-out Final Answer in solutionEn/solutionHi
+        const qTypeUpper = String(item.questionType || "SINGLE_CORRECT").toUpperCase();
+        if (!qTypeUpper.includes("MULTI") && !qTypeUpper.includes("MULTIPLE")) {
+          const optsArr = ["A", "B", "C", "D"].map((k) => String(optionsEn[k] ?? optionsHi?.[k] ?? ""));
+          const solText = String(item.solutionEn || item.solutionHi || "");
+          const tail = solText.slice(-260);
+          const finalMatch = tail.match(/(?:final\s*answer|अंतिम\s*उत्तर|answer|उत्तर)\s*(?:is|है)?\s*[:\-=]?\s*(?:option|विकल्प)?\s*\(?\s*[A-Da-d1-4]\s*\)?(?![A-Za-z0-9])/i);
+          if (finalMatch) {
+            const solIdx = answerIndexFromText(finalMatch[0], optsArr);
+            if (solIdx !== null && solIdx >= 0 && solIdx <= 3) {
+              const solLetter = ["A", "B", "C", "D"][solIdx]!;
+              if (correctAnswer.length !== 1 || correctAnswer[0] !== solLetter) {
+                console.warn(`[GeminiProvider] Reconciled correctAnswer ${JSON.stringify(correctAnswer)} -> [${solLetter}] from solution Final Answer`);
+                correctAnswer = [solLetter];
+              }
+            }
+          }
+        }
 
         // Topic must be one of the selected topics; an unknown label is kept
         // as-is and flagged by the validator instead of being silently relabelled.
@@ -325,6 +348,9 @@ export class GeminiProvider implements AIProvider {
     difficultyMix: Record<NeetDifficulty, number>;
     questionTypeCounts: Record<string, number>;
     language: GenerationLanguage;
+    sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
+    cognitiveLevel?: string;
+    primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
     deadlineMs?: number;
@@ -353,12 +379,21 @@ export class GeminiProvider implements AIProvider {
             diff[k as NeetDifficulty] = v;
             assigned += v;
           }
-          if (assigned < count) diff.MEDIUM += count - assigned;
+          if (assigned < count) diff.HARD += count - assigned;
           jobs.push({ typeId, count, diff });
         }
       }
       return jobs;
     };
+
+    const CHUNK_ANGLES = [
+      "Focus on multi-concept synthesis, experimental/graph data interpretation, and non-obvious NCERT exceptions.",
+      "Focus on multi-step numerical/mechanistic reasoning, quantitative comparisons, and subtle sign/unit/condition traps.",
+      "Focus on statement discrimination, counting correct/incorrect statements, and boundary-case edge conditions.",
+      "Focus on clinical/real-world NCERT applications, reaction sequences, and cause-effect mechanisms.",
+      "Focus on comparative analysis across related subtopics, exception-heavy facts, and high-similarity distractors.",
+      "Focus on deep conceptual traps where common rote-memorized rules fail unless conditions are checked carefully.",
+    ];
 
     const good: Record<string, RawAiGeneratedQuestion[]> = {};
     const flawed: RawAiGeneratedQuestion[] = [];
@@ -368,15 +403,20 @@ export class GeminiProvider implements AIProvider {
       await Promise.all(
         Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
           while (next < jobs.length) {
-            const job = jobs[next++]!;
+            const jobIdx = next++;
+            const job = jobs[jobIdx]!;
             if (params.deadlineMs && Date.now() > params.deadlineMs) return;
             try {
               const written = Object.values(good).flat().concat(flawed);
+              const angleHint = `[CHUNK FOCUS #${jobIdx + 1}] ${CHUNK_ANGLES[jobIdx % CHUNK_ANGLES.length]}`;
               const list = await this.generateSingleBatch({
                 ...params,
                 questionTypeCounts: { [job.typeId]: job.count },
                 difficultyMix: job.diff,
-                avoidStatements: written.map((q) => q.statementEn || q.statementHi || "").filter(Boolean).slice(-25),
+                avoidStatements: [
+                  angleHint,
+                  ...written.map((q) => q.statementEn || q.statementHi || "").filter(Boolean).slice(-25),
+                ],
               });
               for (const q of list.slice(0, job.count)) {
                 const checked = checkAgainstType(q, job.typeId, offeredImages);

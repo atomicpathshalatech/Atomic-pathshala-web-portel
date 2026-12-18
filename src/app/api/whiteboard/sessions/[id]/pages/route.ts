@@ -97,18 +97,19 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     ]);
     const page = results[behind.length] as Awaited<ReturnType<typeof prisma.whiteboardPage.create>>;
 
-    // Without this, a student's view of "which page is the teacher on"
-    // only ever catches up via their 2.5s board-mirror poll fallback — fine
-    // for the rare case, but addPage is a common teacher action (every new
-    // slide/PDF page), so it deserves the same instant push the PATCH
-    // .../route.ts activePageNumber switch already gets.
-    await pushPageChanged(params.id, nextPageNumber);
-    // Slides were renumbered: mirrors re-read the board, not just the page number.
-    if (insertAfter !== null) await pushBoardUpdated(params.id, nextPageNumber, 0);
+    // Fire mirror broadcasts without blocking the slide creation/duplicate response.
+    void Promise.all([
+      pushPageChanged(params.id, nextPageNumber),
+      insertAfter !== null ? pushBoardUpdated(params.id, nextPageNumber, 0) : Promise.resolve(),
+    ]).catch(() => undefined);
 
-    // After an insert the client needs the renumbered slides.
+    // After an insert the client only needs { id, pageNumber } to renumber local slides.
     const pages = insertAfter !== null
-      ? await prisma.whiteboardPage.findMany({ where: { sessionId: params.id }, orderBy: { pageNumber: "asc" } })
+      ? await prisma.whiteboardPage.findMany({
+          where: { sessionId: params.id },
+          select: { id: true, pageNumber: true },
+          orderBy: { pageNumber: "asc" },
+        })
       : undefined;
     return apiSuccess({ page, ...(pages && { pages }) }, 201);
   } catch (error) {

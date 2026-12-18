@@ -60,6 +60,10 @@ function getOrLoadImage(src: string, onReady: () => void): CachedImage {
 
   const img = new Image();
   const entry: CachedImage = { status: "loading", img };
+  if (imageCache.size >= 100) {
+    const oldest = imageCache.keys().next().value;
+    if (oldest !== undefined) imageCache.delete(oldest);
+  }
   imageCache.set(src, entry);
   img.addEventListener(
     "load",

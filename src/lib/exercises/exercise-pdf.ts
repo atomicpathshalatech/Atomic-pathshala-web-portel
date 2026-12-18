@@ -1,4 +1,5 @@
 import { renderFormulaContent } from "@/lib/test-portal/formula";
+import { getEmbeddedPdfFontsCss, getEmbeddedKatexCss } from "@/lib/pdf/embedded-fonts";
 
 export interface ExercisePdfOptions {
   languageMode?: "HINDI_ONLY" | "ENGLISH_ONLY" | "BILINGUAL";
@@ -301,8 +302,10 @@ export function generateExerciseHtml(exercise: ExercisePdfData, opts: ExercisePd
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(exercise.title)} — ${escapeHtml(exercise.chapter)}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
   <style>
+    ${getEmbeddedKatexCss()}
+    ${getEmbeddedPdfFontsCss()}
+    .katex .text { font-family: 'Kokila', 'Noto Serif Devanagari', 'Times New Roman', serif; }
     @page {
       size: A4 portrait;
       margin: 12mm 10mm 14mm 10mm;
@@ -310,7 +313,7 @@ export function generateExerciseHtml(exercise: ExercisePdfData, opts: ExercisePd
         content: "Page " counter(page) " of " counter(pages);
         font-size: 8pt;
         color: #64748b;
-        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-family: 'Times New Roman', Helvetica, Arial, sans-serif;
       }
     }
 
@@ -321,13 +324,18 @@ export function generateExerciseHtml(exercise: ExercisePdfData, opts: ExercisePd
     }
 
     body {
-      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      font-family: 'Times New Roman', 'Kokila', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
       font-size: 9.5pt;
       line-height: 1.45;
       color: #0f172a;
       background: #ffffff;
       margin: 0;
       padding: 0;
+    }
+    .statement-hi, .opt-hi, .sol-hi {
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif;
+      font-size: 11pt;
+      line-height: 1.4;
     }
 
     .institute-banner {
@@ -938,33 +946,40 @@ export function generateChapterModuleHtml(
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(moduleData.subject)} - ${escapeHtml(moduleData.chapter)} Module</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" />
   <style>
+    ${getEmbeddedKatexCss()}
+    ${getEmbeddedPdfFontsCss()}
+    .katex .text { font-family: 'Kokila', 'Noto Serif Devanagari', 'Times New Roman', serif; }
     @page {
       size: A4 portrait;
       margin: 12mm 10mm 14mm 10mm;
       @bottom-right {
         content: "Page " counter(page) " of " counter(pages);
-        font-family: Arial, sans-serif;
+        font-family: 'Times New Roman', Arial, sans-serif;
         font-size: 8pt;
         color: #64748b;
       }
       @bottom-left {
         content: "${escapeHtml(instituteName)} &bull; ${escapeHtml(moduleData.chapter)}";
-        font-family: Arial, sans-serif;
+        font-family: 'Times New Roman', Arial, sans-serif;
         font-size: 8pt;
         color: #64748b;
       }
     }
     * { box-sizing: border-box; }
     body {
-      font-family: Arial, Helvetica, "Noto Sans Devanagari", sans-serif;
+      font-family: 'Times New Roman', 'Kokila', 'Noto Sans Devanagari', Arial, Helvetica, sans-serif;
       font-size: 9.5pt;
       line-height: 1.45;
       color: #0f172a;
       background: #ffffff;
       margin: 0;
       padding: 0;
+    }
+    .statement-hi, .opt-hi, .sol-hi {
+      font-family: 'Kokila', 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif;
+      font-size: 11pt;
+      line-height: 1.4;
     }
     .page-break { page-break-before: always; }
     .exercise-page-break { page-break-before: always; margin-top: 16px; }

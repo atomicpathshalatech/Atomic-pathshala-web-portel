@@ -102,8 +102,11 @@ export function RecordedLecturePlayer({
     track.label = "Subtitles";
     track.default = true;
     track.src = `/api/student/recorded-lectures/${lectureId}/subtitles`;
+    track.addEventListener("load", () => {
+      if (track.track) track.track.mode = "showing";
+    });
     v.appendChild(track);
-    track.track.mode = "showing";
+    if (track.track) track.track.mode = "showing";
   }, [subtitlesOn, src, lectureId]);
 
   const livePoint = useCallback(() => {

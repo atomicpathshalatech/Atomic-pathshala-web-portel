@@ -48,7 +48,7 @@ export function TestPdfDownloadModal({
     const type = withSolution ? "solutions" : "questions";
     setPreparing(type);
     const a = document.createElement("a");
-    a.href = `/api/tests/${testId}/pdf?type=${type}`;
+    a.href = `/api/tests/${testId}/pdf?type=${type}&download=1`;
     a.rel = "noopener";
     document.body.appendChild(a);
     a.click();

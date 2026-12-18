@@ -6,6 +6,9 @@ import { assertCanControlLiveClass } from "@/lib/live-class/ownership";
 import { endWhiteboardSession } from "@/lib/whiteboard/lifecycle";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
 /**
  * Ends a live class. Also auto-resolves any still-PENDING hand raises and
  * closes any still-open quiz so nothing is left dangling in a "live" state

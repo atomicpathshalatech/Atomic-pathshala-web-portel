@@ -419,6 +419,7 @@ export function TeacherLiveClassRoom({
   const [penStyle, setPenStyle] = useState<PenStyleId>("hard");
   const [eraserRadius, setEraserRadius] = useState<number>(26); // "M"
   const [selectionCount, setSelectionCount] = useState(0);
+  const [clipboardCount, setClipboardCount] = useState(0);
   const [color, setColor] = useState<string>(PEN_PALETTE_COLORS[0] ?? "#ef4444");
   const [size, setSize] = useState(0.8);
   // The pen and the highlighter each keep their own colour and thickness.
@@ -1194,10 +1195,16 @@ export function TeacherLiveClassRoom({
       // A board object that can't be copied: the server copy still reaches the stage.
     }
   }, []);
+  const stageBoardPostTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const postBoardToStage = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine || !stageLinkRef.current) return;
-    postToStage({ t: "board", objects: engine.getObjects(), background: stageInfoRef.current.background ?? null });
+    if (!engineRef.current || !stageLinkRef.current) return;
+    if (stageBoardPostTimerRef.current) clearTimeout(stageBoardPostTimerRef.current);
+    stageBoardPostTimerRef.current = setTimeout(() => {
+      stageBoardPostTimerRef.current = null;
+      const engine = engineRef.current;
+      if (!engine || !stageLinkRef.current) return;
+      postToStage({ t: "board", objects: engine.getObjects(), background: stageInfoRef.current.background ?? null });
+    }, 80);
   }, [postToStage]);
   const postBoardToStageRef = useRef(postBoardToStage);
   postBoardToStageRef.current = postBoardToStage;
@@ -1220,6 +1227,10 @@ export function TeacherLiveClassRoom({
     return () => {
       clearTimeout(first);
       clearInterval(ping);
+      if (stageBoardPostTimerRef.current) {
+        clearTimeout(stageBoardPostTimerRef.current);
+        stageBoardPostTimerRef.current = null;
+      }
       link.close();
       if (stageLinkRef.current === link) stageLinkRef.current = null;
     };
@@ -1288,7 +1299,6 @@ export function TeacherLiveClassRoom({
 
   // Pre-flight & Authoritative System State
   const [showPreFlightWizard, setShowPreFlightWizard] = useState(false);
-  const [currentTimeMs, setCurrentTimeMs] = useState(Date.now());
   const serverTimeOffsetRef = useRef<number>(0);
 
   const [studentCount, setStudentCount] = useState(0);
@@ -1530,6 +1540,8 @@ export function TeacherLiveClassRoom({
     // bucket tool hitting an open boundary) — reuses the existing error
     // banner rather than introducing a separate toast system.
     engine.onNotice = (message) => setLoadError(message);
+    engine.onToolRequested = (nextTool) => setTool(nextTool);
+    engine.onClipboardChange = (count) => setClipboardCount(count);
     // The engine has no DOM of its own to render a text-entry UI, so on a
     // "text" tool click it hands the click point back here and this opens
     // a positioned <textarea> overlay instead.
@@ -1656,25 +1668,53 @@ export function TeacherLiveClassRoom({
   const wbSessionId = wbSession?.id ?? null;
   useEffect(() => {
     if (!wbSessionId) return;
+    // Prune localStorage backups from previous sessions so 5MB quota isn't exhausted during long classes.
+    try {
+      const currentPrefix = `atomic_wb_backup_${wbSessionId}_`;
+      const currentBasePrefix = `atomic_wb_backup_base_${wbSessionId}_`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if ((k.startsWith("atomic_wb_backup_") && !k.startsWith(currentPrefix) && !k.startsWith(currentBasePrefix))) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch {}
+
+    const writeBackup = (pageId: string, objectsJson: string, baseVersion: number | undefined) => {
+      const key = `atomic_wb_backup_${wbSessionId}_${pageId}`;
+      try {
+        localStorage.setItem(key, objectsJson);
+        if (baseVersion !== undefined) localStorage.setItem(backupBaseKey(wbSessionId, pageId), String(baseVersion));
+      } catch {
+        // QuotaExceededError: evict another slide's backup and retry once.
+        try {
+          const prefix = `atomic_wb_backup_${wbSessionId}_`;
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix) && k !== key) {
+              localStorage.removeItem(k);
+              break;
+            }
+          }
+          localStorage.setItem(key, objectsJson);
+          if (baseVersion !== undefined) localStorage.setItem(backupBaseKey(wbSessionId, pageId), String(baseVersion));
+        } catch {}
+      }
+    };
+
     const queue = new BoardSaveQueue<StrokeObject>({
       send: async (pageId, objects, baseVersion) => {
         const t0 = performance.now();
-        const body = JSON.stringify({ objects, ...(baseVersion !== undefined && { baseVersion }) });
+        const objectsJson = JSON.stringify(objects);
+        const body = baseVersion !== undefined
+          ? `{"objects":${objectsJson},"baseVersion":${JSON.stringify(baseVersion)}}`
+          : `{"objects":${objectsJson}}`;
         try {
           if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-            window.requestIdleCallback(() => {
-              try {
-                localStorage.setItem(`atomic_wb_backup_${wbSessionId}_${pageId}`, JSON.stringify(objects));
-                if (baseVersion !== undefined) localStorage.setItem(backupBaseKey(wbSessionId, pageId), String(baseVersion));
-              } catch {}
-            });
+            window.requestIdleCallback(() => writeBackup(pageId, objectsJson, baseVersion));
           } else {
-            setTimeout(() => {
-              try {
-                localStorage.setItem(`atomic_wb_backup_${wbSessionId}_${pageId}`, JSON.stringify(objects));
-                if (baseVersion !== undefined) localStorage.setItem(backupBaseKey(wbSessionId, pageId), String(baseVersion));
-              } catch {}
-            }, 0);
+            setTimeout(() => writeBackup(pageId, objectsJson, baseVersion), 0);
           }
         } catch {}
         const res = await fetch(`/api/whiteboard/sessions/${wbSessionId}/pages/${pageId}`, {
@@ -1693,6 +1733,7 @@ export function TeacherLiveClassRoom({
         if (res.ok && json?.success) return { ok: true, version: json.data.page.version };
         if (res.status === 409 && json?.details?.currentVersion != null) return { ok: false, conflictVersion: json.details.currentVersion };
         if (res.status === 404) return { ok: false, gone: true };
+        if (res.status === 400 || res.status === 413) return { ok: false, rejected: true };
         if (res.status >= 500) throw new Error("save failed");
         return { ok: false };
       },
@@ -1700,6 +1741,7 @@ export function TeacherLiveClassRoom({
         latestPagesRef.current = latestPagesRef.current.map((pg) =>
           pg.id === pageId ? { ...pg, objects, version } : pg
         );
+        if (pageId === currentPageIdRef.current) return;
         setWbSession((prev) => {
           if (!prev) return prev;
           const curr = prev.pages.find((pg) => pg.id === pageId);
@@ -1711,6 +1753,7 @@ export function TeacherLiveClassRoom({
         });
       },
       onState: (state) => setSaveState((prev) => (prev === state ? prev : state)),
+      onRejected: () => setLoadError("This slide has reached the size/object limit — please add a new slide to continue writing."),
       baseVersionOf: (pageId) => latestPagesRef.current.find((pg) => pg.id === pageId)?.version,
     });
     saveQueueRef.current = queue;
@@ -2192,7 +2235,14 @@ export function TeacherLiveClassRoom({
     const engine = engineRef.current;
     if (!engine) return;
     const prev = engineLoadedPageRef.current;
-    if (prev && prev !== pageId) slideInkHistoryRef.current.set(prev, engine.getHistory());
+    if (prev && prev !== pageId) {
+      slideInkHistoryRef.current.delete(prev);
+      slideInkHistoryRef.current.set(prev, engine.getHistory());
+      if (slideInkHistoryRef.current.size > 12) {
+        const oldest = slideInkHistoryRef.current.keys().next().value;
+        if (oldest !== undefined) slideInkHistoryRef.current.delete(oldest);
+      }
+    }
     const history = prev === pageId ? engine.getHistory() : pageId ? slideInkHistoryRef.current.get(pageId) : undefined;
     engine.loadObjects(objects);
     engine.setHistory(history);
@@ -2235,7 +2285,10 @@ export function TeacherLiveClassRoom({
       objects: JSON.parse(JSON.stringify(objects)) as StrokeObject[],
     };
     const data = await deleteJson(`/api/whiteboard/sessions/${wbSession.id}/pages/${pageId}`);
-    const pages = data.pages as WhiteboardPage[];
+    const pages = (data.pages as WhiteboardPage[]).map((sp) => {
+      const local = latestPagesRef.current.find((p) => p.id === sp.id);
+      return local ? { ...local, pageNumber: sp.pageNumber } : sp;
+    });
     setPages(pages, data.activePageNumber);
     const nextActive = pages.find((pg) => pg.pageNumber === data.activePageNumber);
     showPageInEngine(nextActive, nextActive ? getHydratedObjects(wbSession.id, nextActive.id, nextActive.objects) : []);
@@ -2587,6 +2640,7 @@ export function TeacherLiveClassRoom({
     if (!wbSession || !currentPage || exportingPdf) return;
     setExportingPdf(true);
     try {
+      commitTextEditor();
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       await flushAutosave();
 
@@ -3270,17 +3324,9 @@ export function TeacherLiveClassRoom({
       .then((data) => {
         if (data?.serverTimeMs) {
           serverTimeOffsetRef.current = data.serverTimeMs - Date.now();
-          setCurrentTimeMs(Date.now() + serverTimeOffsetRef.current);
         }
       })
       .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentTimeMs(Date.now() + serverTimeOffsetRef.current);
-    }, 1000);
-    return () => clearInterval(interval);
   }, []);
 
   // Periodic heartbeat while class is active
@@ -3304,7 +3350,6 @@ export function TeacherLiveClassRoom({
 
   // No start window and no fixed duration: the class starts whenever the
   // teacher presses Start and runs until they press End.
-  const secondsUntilStart = scheduledStartMs > 0 ? Math.floor((scheduledStartMs - currentTimeMs) / 1000) : 0;
   const typedYoutubeTrimmed = youtubeInputUrl.trim();
   const hasInvalidTypedYoutube = Boolean(typedYoutubeTrimmed && !extractYouTubeVideoId(typedYoutubeTrimmed));
   const resolvedStartYoutubeId =
@@ -3316,8 +3361,6 @@ export function TeacherLiveClassRoom({
     classMode === "APP_AND_YOUTUBE" ? Boolean(resolvedStartYoutubeId) : !hasInvalidTypedYoutube;
   const canStartClass = wbSession?.livePhase !== "LIVE" && !hasInvalidTypedYoutube && hasRequiredPlaybackUrl;
 
-  // Live mode timing
-  const elapsedSeconds = actualStartedAtMs ? Math.max(0, Math.floor((currentTimeMs - actualStartedAtMs) / 1000)) : 0;
   // ---- End class -------------------------------------------------------------
   async function endClass() {
     if (!wbSession) return;
@@ -3326,6 +3369,7 @@ export function TeacherLiveClassRoom({
       // Every stroke saved before the class ends: the class PDF and the
       // students' notes are made from the saved slides, and the last few
       // strokes (still in the save queue) used to be missing from them.
+      commitTextEditor();
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       await flushAutosave().catch(() => undefined);
       await postJson(`/api/whiteboard/sessions/${wbSession.id}/end`);
@@ -3841,15 +3885,13 @@ export function TeacherLiveClassRoom({
                         : "bg-amber-400"
                     }`}
                   />
-                  <span className="tabular-nums font-mono">
-                    {isClassLive
-                      ? youtubeGateActive
-                        ? "CONNECTING"
-                        : formatHms(elapsedSeconds)
-                      : secondsUntilStart > 0
-                      ? formatHms(secondsUntilStart)
-                      : "READY"}
-                  </span>
+                  <ClassHeaderClock
+                    isClassLive={isClassLive}
+                    youtubeGateActive={youtubeGateActive}
+                    actualStartedAtMs={actualStartedAtMs}
+                    scheduledStartMs={scheduledStartMs}
+                    serverTimeOffsetRef={serverTimeOffsetRef}
+                  />
                   <span className="material-symbols-outlined text-sm">expand_more</span>
                 </button>
                 {statusOpen && (
@@ -4480,10 +4522,47 @@ export function TeacherLiveClassRoom({
               <span className="material-symbols-outlined text-sm">delete_sweep</span>
             </button>
 
-            {/* Selection actions — only while something is selected */}
-            {selectionCount > 0 && (
+            {/* Selection & clipboard actions */}
+            {(selectionCount > 0 || clipboardCount > 0) && (
               <>
                 <div className="w-4 h-[1px] bg-gray-700/60" />
+                {clipboardCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      engineRef.current?.pasteClipboard();
+                      setUndoRedoTick();
+                    }}
+                    className="w-7 h-7 rounded-full flex items-center justify-center bg-indigo-500/25 text-indigo-200 hover:bg-indigo-500/40 hover:text-white transition shadow"
+                    title={`Paste ${clipboardCount} copied`}
+                  >
+                    <span className="material-symbols-outlined text-sm">content_paste</span>
+                  </button>
+                )}
+                {selectionCount > 0 && (
+                  <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    engineRef.current?.scaleSelected(0.85);
+                    setUndoRedoTick();
+                  }}
+                  className="w-7 h-7 rounded-full flex items-center justify-center bg-white/10 text-gray-300 hover:text-white transition shadow"
+                  title={`Make ${selectionCount} selected smaller`}
+                >
+                  <span className="material-symbols-outlined text-sm">zoom_out</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    engineRef.current?.scaleSelected(1.18);
+                    setUndoRedoTick();
+                  }}
+                  className="w-7 h-7 rounded-full flex items-center justify-center bg-white/10 text-gray-300 hover:text-white transition shadow"
+                  title={`Make ${selectionCount} selected larger`}
+                >
+                  <span className="material-symbols-outlined text-sm">zoom_in</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => engineRef.current?.copySelected()}
@@ -4514,6 +4593,8 @@ export function TeacherLiveClassRoom({
                 >
                   <span className="material-symbols-outlined text-sm">delete</span>
                 </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -7575,5 +7656,43 @@ function QuizPanel({
           : `Launch ${pollType === "mcq4" ? "4-Option Quiz" : "YES / NO Poll"}`}
       </button>
     </div>
+  );
+}
+
+/** Isolated 1-second clock so the 7,600-line TeacherLiveClassRoom does not re-render every second. */
+function ClassHeaderClock({
+  isClassLive,
+  youtubeGateActive,
+  actualStartedAtMs,
+  scheduledStartMs,
+  serverTimeOffsetRef,
+}: {
+  isClassLive: boolean;
+  youtubeGateActive: boolean;
+  actualStartedAtMs: number | null;
+  scheduledStartMs: number;
+  serverTimeOffsetRef: React.MutableRefObject<number>;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now() + serverTimeOffsetRef.current);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNowMs(Date.now() + serverTimeOffsetRef.current);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [serverTimeOffsetRef]);
+
+  const elapsedSeconds = actualStartedAtMs ? Math.max(0, Math.floor((nowMs - actualStartedAtMs) / 1000)) : 0;
+  const secondsUntilStart = scheduledStartMs > 0 ? Math.floor((scheduledStartMs - nowMs) / 1000) : 0;
+
+  return (
+    <span className="tabular-nums font-mono">
+      {isClassLive
+        ? youtubeGateActive
+          ? "CONNECTING"
+          : formatHms(elapsedSeconds)
+        : secondsUntilStart > 0
+        ? formatHms(secondsUntilStart)
+        : "READY"}
+    </span>
   );
 }

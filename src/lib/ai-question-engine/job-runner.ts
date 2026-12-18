@@ -214,6 +214,43 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       }
     }
 
+    // Retrieve NCERT / source chunks in AI mode too when NCERT grounding is enabled
+    if (params.method === "AI" && !sourceText && params.sourceMode !== "OPEN_ACADEMIC") {
+      try {
+        const topicFilters = params.selectedTopics.slice(0, 6).map((t) => ({
+          OR: [
+            { detectedTopic: { contains: t, mode: "insensitive" as const } },
+            { heading: { contains: t, mode: "insensitive" as const } },
+            { content: { contains: t, mode: "insensitive" as const } },
+          ],
+        }));
+        const ncertChunks = await prisma.aiSourcePdfChunk.findMany({
+          where: {
+            OR: [
+              ...topicFilters,
+              { sourcePdf: { fileName: { contains: params.chapter, mode: "insensitive" } } },
+              { content: { contains: params.chapter, mode: "insensitive" } },
+            ],
+          },
+          select: { pageNumber: true, content: true },
+          orderBy: { pageNumber: "asc" },
+          take: 16,
+        });
+        if (ncertChunks.length > 0) {
+          let totalChars = 0;
+          const parts: string[] = [];
+          for (const ch of ncertChunks) {
+            if (totalChars + ch.content.length > 12_000) break;
+            parts.push(`[Page ${ch.pageNumber}] ${ch.content}`);
+            totalChars += ch.content.length;
+          }
+          sourceText = parts.join("\n\n");
+        }
+      } catch {
+        // Non-fatal: continue with syllabus/NCERT prompt grounding
+      }
+    }
+
     const questionTypeCounts: Record<string, number> = {};
     for (const item of params.generationPlan.items) {
       if (item.count > 0) questionTypeCounts[item.questionTypeId] = item.count;
@@ -241,6 +278,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       difficultyMix: params.generationPlan.difficultyMix,
       questionTypeCounts,
       language: params.language,
+      sourceMode: params.sourceMode,
+      cognitiveLevel: params.cognitiveLevel,
+      primaryNature: params.primaryNature,
       sourceText: sourceText || undefined,
       sourceImageDescriptions: sourceImages.length > 0 ? sourceImages : undefined,
       deadlineMs: startedAt + GENERATE_BUDGET_MS,
@@ -360,10 +400,14 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
             report.issues.push(...qcPayload.finalDecision.reasons);
           }
 
-          // Safe Approval Gate: If consensus or deterministic checks failed, mark status accurately
+          // Safe Approval Gate: Never let multi-model consensus overwrite deterministic structural/format/duplicate failures.
           const finalStatus = qcPayload.finalDecision.finalStatus;
-          const eligible = qcPayload.finalDecision.eligibleForApproval && report.isValid;
-          report.validationStatus = finalStatus;
+          const eligible = Boolean(qcPayload.finalDecision.eligibleForApproval && report.isValid);
+          if (report.isValid) {
+            report.validationStatus = finalStatus;
+          } else if (report.validationStatus !== "FAILED") {
+            report.validationStatus = "NEEDS_REVIEW";
+          }
           report.isValid = eligible;
           (report as any).qcPayload = qcPayload;
 
@@ -383,9 +427,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
         }
       }
 
-      // Question Bank draft — ONLY for questions that strictly passed multi-model consensus
+      // Question Bank draft — ONLY for questions that strictly passed both deterministic checks and multi-model consensus
       let draftQuestionId: string | null = null;
-      if (DRAFTABLE.has(report.validationStatus)) {
+      if (report.isValid && DRAFTABLE.has(report.validationStatus)) {
         try {
           const methodTag = params.method === "PDF" ? "PDF" : "AI";
           const translations: any[] = [];

@@ -291,8 +291,14 @@ export function validateRichQuestion(
     q.correctIndex > 3
   ) {
     reasons.push("Invalid correctIndex (must be 0..3)");
-  } else if (q.finalAnswer && Array.isArray(q.options) && q.options.length === 4) {
-    const inferred = answerIndexFromText(q.finalAnswer, q.options);
+  } else if (Array.isArray(q.options) && q.options.length === 4) {
+    let inferred = q.finalAnswer ? answerIndexFromText(q.finalAnswer, q.options) : null;
+    if (inferred === null) {
+      const solStr = String(q.solutionEn || q.solution || q.explanation || "");
+      const tail = solStr.slice(-260);
+      const m = tail.match(/(?:final\s*answer|अंतिम\s*उत्तर|option|विकल्प|answer|उत्तर)\s*(?:is|है)?\s*[:\-=]?\s*(?:option|विकल्प)?\s*\(?\s*[A-Da-d1-4]\s*\)?(?![A-Za-z0-9])/i);
+      if (m) inferred = answerIndexFromText(m[0], q.options);
+    }
     if (inferred !== null && inferred !== q.correctIndex) {
       q.correctIndex = inferred;
     }

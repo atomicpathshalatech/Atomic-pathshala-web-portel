@@ -118,14 +118,11 @@ export function YouTubeLivePlayer({
             onReady: (e: any) => {
               playerRef.current = e.target;
               try {
-                e.target.unMute?.();
-                e.target.setVolume?.(100);
+                // Keep muted autoplay active so strict browsers/WebViews do not pause the stream;
+                // student can unmute via the "Tap for sound" button with a real user gesture.
+                e.target.playVideo?.();
+                setIsMuted(Boolean(e.target.isMuted?.() ?? true));
               } catch {}
-              setTimeout(() => {
-                try {
-                  setIsMuted(Boolean(e.target.isMuted?.()));
-                } catch {}
-              }, 800);
             },
             onStateChange: (e: any) => {
               const YT = (window as any).YT;
@@ -173,7 +170,7 @@ export function YouTubeLivePlayer({
       const existingCallback = (window as any).onYouTubeIframeAPIReady;
       (window as any).onYouTubeIframeAPIReady = () => {
         existingCallback?.();
-        attachPlayer();
+        if (!cancelled) attachPlayer();
       };
       if (!document.getElementById("youtube-iframe-api-script")) {
         const tag = document.createElement("script");

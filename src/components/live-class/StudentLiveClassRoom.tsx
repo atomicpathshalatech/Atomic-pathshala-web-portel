@@ -814,6 +814,28 @@ export function StudentLiveClassRoom({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
+  const checkStreamStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/whiteboard/sessions/by-schedule/${batchScheduleId}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.success) return;
+      const wb = json.data?.whiteboardSession;
+      const serverLiveState: string | null = json.data?.liveState ?? null;
+      if (serverLiveState) setLiveState(serverLiveState);
+      if (wb) setWbSession(wb);
+      if (serverLiveState === "LIVE" || serverLiveState === "ENDING") {
+        setPhase("live");
+      } else if (
+        serverLiveState &&
+        ["RECORDING_PROCESSING", "RECORDING_READY", "COMPLETED", "CANCELLED", "FAILED"].includes(serverLiveState)
+      ) {
+        setPhase("ended");
+      }
+    } catch {
+      // best effort manual refresh
+    }
+  }, [batchScheduleId]);
+
   // Poll for the session state until live/ended
   useEffect(() => {
     let cancelled = false;
@@ -1803,6 +1825,7 @@ export function StudentLiveClassRoom({
                   thumbnailUrl={classThumbnailUrl}
                   scheduledStart={wbSession?.scheduledStart || scheduleTimes?.startTime}
                   livePhase={isLive ? "LIVE" : "PREPARING"}
+                  onRefresh={checkStreamStatus}
                 />
               </div>
             ) : isDesktopViewport ? (
@@ -2045,6 +2068,7 @@ export function StudentLiveClassRoom({
                 thumbnailUrl={classThumbnailUrl}
                 scheduledStart={wbSession?.scheduledStart || scheduleTimes?.startTime}
                 livePhase={isLive ? "LIVE" : "PREPARING"}
+                onRefresh={checkStreamStatus}
               />
               {mobileLandscapeActive && (
                 <div className="absolute top-3 left-3 z-30 flex items-center gap-2">

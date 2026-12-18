@@ -15,6 +15,9 @@ export function buildQuestionGenerationPrompt({
   difficultyMix,
   questionTypeCounts,
   language,
+  sourceMode,
+  cognitiveLevel,
+  primaryNature,
   sourceText,
   sourceImageDescriptions,
   avoidStatements,
@@ -28,6 +31,9 @@ export function buildQuestionGenerationPrompt({
   difficultyMix: Record<NeetDifficulty, number>;
   questionTypeCounts: Record<string, number>;
   language: GenerationLanguage;
+  sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
+  cognitiveLevel?: string;
+  primaryNature?: string;
   sourceText?: string;
   sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
 }): string {
@@ -67,11 +73,16 @@ ${sourceText.slice(0, 15000)}
 === END OF SOURCE REFERENCE ===
 `;
   } else {
+    const strictNcert = sourceMode !== "OPEN_ACADEMIC";
     sourceGroundingClause = `
-KNOWLEDGE & SYLLABUS POLICY (BY AI MODE):
-- Generate questions adhering strictly to the official NEET UG syllabus and core NCERT Class 11 & 12 textbooks.
-- Strictly AVOID: Olympiad trivia, JEE Advanced-exclusive tricks, out-of-syllabus facts, or arbitrary coaching gimmicks.
-- Target publicly observable NEET examination conventions: NCERT line-by-line conceptual understanding, statement-based reasoning, and standard NEET question patterns.
+KNOWLEDGE & SYLLABUS POLICY (BY AI MODE${strictNcert ? " — STRICT NCERT GROUNDED" : ""}):
+- Generate questions adhering strictly to the current NMC / NTA NEET UG rationalized syllabus and core NCERT Class 11 & 12 textbooks${sourceMode === "NCERT_PYQ" ? " + authentic NEET/AIPMT PYQ conventions" : ""}.
+- Strictly AVOID: deleted/rationalized NCERT chapters unless explicitly requested in topics, Olympiad trivia, JEE Advanced-exclusive tricks, out-of-syllabus facts, or arbitrary coaching gimmicks.
+- Target publicly observable NEET examination conventions: NCERT line-by-line conceptual understanding, exception-heavy synthesis, statement-based reasoning, and standard NEET question patterns.${
+      sourceText
+        ? `\n\n=== NCERT REFERENCE EXCERPT (USE AS PRIMARY GROUNDING) ===\n${sourceText.slice(0, 12000)}\n=== END OF NCERT REFERENCE ===`
+        : ""
+    }
 `;
   }
 
@@ -88,7 +99,10 @@ ${
     : ""
 }
 - Subtopics: ${selectedSubtopics && selectedSubtopics.length > 0 ? selectedSubtopics.join(", ") : "Relevant subtopics"}
+- Source Mode: ${sourceMode || "NCERT_ONLY"}${cognitiveLevel ? `\n- Cognitive Level Target: ${cognitiveLevel}` : ""}${primaryNature ? `\n- Primary Question Nature: ${primaryNature}` : ""}
 - Target Language: ${language} (Options: ENGLISH, HINDI, BOTH)
+
+${sourceGroundingClause}
 
 ${
   avoidStatements && avoidStatements.length > 0
@@ -112,14 +126,19 @@ ${diffInstructions}
 COGNITIVE DEMAND DEFINITIONS (DO NOT MISCLASSIFY):
 - EASY: Direct NCERT concept, authentic definition, basic recall, or 1-step direct formula substitution.
 - MEDIUM: Concept application, moderate reasoning, 2-step calculation, or linking 2 related concepts.
-- HARD: Multi-step reasoning, concept integration, distractor discrimination, non-obvious application.
-- ULTRA: High-level NEET-oriented synthesis requiring deep conceptual clarity across multiple concepts within the syllabus. (NEVER out-of-syllabus Olympiad/JEE-Advanced tricks).
+- HARD: Multi-step reasoning (2–3+ steps), concept integration, exception traps, experimental/data interpretation, and high-similarity distractors. NEVER write trivial 1-line recall or direct definition questions for HARD.
+- ULTRA: Maximum NEET / JEE Main rigor within NCERT syllabus boundaries — exception-heavy multi-concept synthesis, multi-layered analytical/lengthy stems, and subtle conceptual traps. NEVER write short 1-liner questions for ULTRA. (NEVER out-of-syllabus Olympiad/JEE-Advanced tricks).
 
-DISTRACTOR QUALITY RULES:
+PATTERN DIVERSITY & ANTI-REPETITION MANDATE:
+- Every question in this batch MUST test a DISTINCT sub-concept, mechanism, exception, or numerical scenario.
+- STRICTLY FORBID repeating the same opening template (e.g. do NOT start multiple questions with "Which of the following is correct..." or "Consider the following statements..."). Vary stems naturally across experimental setups, case/numerical scenarios, comparative traps, and conceptual reversals.
+
+DISTRACTOR QUALITY & NTA NUMERICAL RULES:
 1. Every Single Correct MCQ must have EXACTLY ONE unambiguously correct answer.
 2. Wrong options (distractors) MUST be plausible, reflecting common student misconceptions, common sign errors, or closely related concepts.
-3. NEVER make distractors obviously absurd.
+3. NEVER make distractors obviously absurd or duplicate values.
 4. NEVER allow multiple options to be scientifically defendable.
+5. For any numerical/calculation question, explicitly state required physical constants in the question stem (e.g. "Take g = 10 m/s²", "R = 8.314 J mol⁻¹ K⁻¹", "log 2 = 0.301"), and keep all 4 options in the same unit.
 
 MANDATORY STATEMENT COMPLETENESS RULES:
 - NEVER truncate or output half/incomplete question stems.
@@ -185,14 +204,14 @@ Return ONLY a valid JSON object matching the following JSON schema with NO markd
         "C": "विकल्प C हिंदी में",
         "D": "विकल्प D हिंदी में"
       },
-      "correctAnswer": ["B"],
       "solutionEn": "Concept : Core principle or formula\\nSolution : Concise 1-3 line justification\\nFinal Answer : Option (B)",
       "solutionHi": "सिद्धांत : मुख्य सूत्र या नियम\\nहल : संक्षिप्त 1-3 पंक्ति का हल\\nअंतिम उत्तर : विकल्प (B)",
+      "correctAnswer": ["B"],
       "subject": "${subject}",
       "chapter": "${chapter}",
       "topic": "Specific topic from selected topics",
       "subTopic": "Specific subtopic",
-      "difficulty": "MEDIUM",
+      "difficulty": "HARD",
       "questionType": "SINGLE_CORRECT",
       "pyqStyle": "STANDARD",
       "language": "${language}",
@@ -239,19 +258,15 @@ ${question.figureDescription ? `Figure shown with the question (described in wor
 Options (English):
 ${JSON.stringify(question.optionsEn, null, 2)}
 ${question.optionsHi ? `Options (Hindi):\n${JSON.stringify(question.optionsHi, null, 2)}` : ""}
-Claimed Correct Answer: Option (${question.correctAnswer.join(", ")})
-Claimed Solution: ${question.solutionEn || "None provided"}
 
-INDEPENDENT VERIFICATION STEPS:
-1. Solve the question from first principles without trusting the claimed answer.
-2. What is the objectively correct answer? (e.g. ["A"])
-3. Does the claimed answer match your independently derived answer?
-4. Are any other options also potentially or partially correct? (Ambiguity Check)
-5. Is the question scientifically sound and completely within the NEET curriculum?
-6. Does the provided solution logically and mathematically lead to the claimed answer?
-7. If bilingual: Are the English and Hindi statements AND options logically equivalent (same facts, same option order)?
-8. Topic relevance: does the question actually test the requested topic(s) of this chapter? Set "topicRelevant" false if it tests a different topic or chapter.
-Be strict: if you are not confident the claimed answer is the only correct one, set validationStatus to "NEEDS_REVIEW" (or "ANSWER_VALIDATION_FAILED" if your answer differs).
+INDEPENDENT BLIND VERIFICATION STEPS (DO NOT GUESS):
+1. Solve the question completely from first principles on your own (you are intentionally NOT shown any claimed answer to prevent confirmation bias).
+2. State your independently derived answer in "solverVerifiedAnswer" (e.g. ["A"]).
+3. Are two or more options potentially/partially correct? (Ambiguity Check)
+4. Is the question scientifically sound, unambiguous, and within the current NMC/NTA NEET curriculum?
+5. If bilingual: Are the English and Hindi statements AND options logically equivalent (same facts, same option order, same NOT/INCORRECT polarity)?
+6. Topic relevance: does the question actually test the requested topic(s) of this chapter? Set "topicRelevant" false if it tests a different topic or chapter.
+Be strict: if you are not confident there is a single unambiguous correct option, set validationStatus to "NEEDS_REVIEW".
 
 Return a STRICT JSON object with these exact keys:
 {

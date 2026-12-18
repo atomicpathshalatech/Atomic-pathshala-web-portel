@@ -64,14 +64,14 @@ export function AiQuestionStudio() {
   const [cognitiveLevel, setCognitiveLevel] = useState<string>("L3 Apply");
 
   // Generation Config
-  const [difficulties, setDifficulties] = useState<NeetDifficulty[]>(["MEDIUM"]);
+  const [difficulties, setDifficulties] = useState<NeetDifficulty[]>(["HARD", "ULTRA"]);
   const [questionTypes, setQuestionTypes] = useState<string[]>(["SINGLE_CORRECT"]);
   const [language, setLanguage] = useState<GenerationLanguage>("BOTH");
   const [totalQuestions, setTotalQuestions] = useState(10);
   const [generationPlan, setGenerationPlan] = useState<GenerationPlan>({
     totalQuestions: 10,
     items: [{ questionTypeId: "SINGLE_CORRECT", typeName: "Single Correct (MCQ)", count: 10 }],
-    difficultyMix: { EASY: 0, MEDIUM: 10, HARD: 0, ULTRA: 0 },
+    difficultyMix: { EASY: 0, MEDIUM: 0, HARD: 6, ULTRA: 4 },
     language: "BOTH",
   });
 
