@@ -16,12 +16,27 @@ export async function enrichMissingEnglishStatements(
   questions: RichBilingualQuestion[],
   opts: { timeoutMs?: number } = {}
 ): Promise<void> {
-  const missing = questions.filter(
-    (q) => (!q.textEn || !q.textEn.trim()) && q.textHi && hasDevanagari(q.textHi)
-  );
+  const missing = questions.filter((q) => {
+    if (!q.textHi || !hasDevanagari(q.textHi)) return false;
+    const missingStem = !q.textEn || !q.textEn.trim() || hasDevanagari(q.textEn);
+    const enOpts = q.optionsEn ?? [];
+    const missingOpts = enOpts.length !== 4 || enOpts.some((o) => !o?.trim() || hasDevanagari(o));
+    return missingStem || missingOpts;
+  });
   if (missing.length === 0) return;
 
-  const batch = missing.slice(0, 6);
+  const chunks: RichBilingualQuestion[][] = [];
+  for (let i = 0; i < missing.length; i += 6) {
+    chunks.push(missing.slice(i, i + 6));
+  }
+
+  await Promise.all(chunks.map((batch) => translateBatch(batch, opts.timeoutMs ?? 12000)));
+}
+
+async function translateBatch(
+  batch: RichBilingualQuestion[],
+  timeoutMs: number
+): Promise<void> {
   const payload = batch.map((q) => ({
     id: q.id,
     subject: q.subject,
@@ -54,7 +69,7 @@ ${JSON.stringify(payload)}`;
           userId: "system",
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Translation timeout")), opts.timeoutMs ?? 8000)
+          setTimeout(() => reject(new Error("Translation timeout")), timeoutMs)
         ),
       ]);
       raw = (completion.text || "").trim();
@@ -65,7 +80,7 @@ ${JSON.stringify(payload)}`;
         temperature: 0.1,
         maxTokens: 2048,
         jsonMode: true,
-        timeoutMs: opts.timeoutMs ?? 8000,
+        timeoutMs,
       });
       raw = (fbText || "").trim();
     }
@@ -94,6 +109,7 @@ ${JSON.stringify(payload)}`;
       q.text = enStem;
       if (Array.isArray(tr?.optionsEn) && tr.optionsEn.length === 4 && tr.optionsEn.every((o) => o?.trim())) {
         q.optionsEn = tr.optionsEn.map((o) => o.trim());
+        q.options = q.optionsEn;
       }
       if (tr?.solutionEn?.trim() && !hasDevanagari(tr.solutionEn)) {
         q.solutionEn = tr.solutionEn.trim();
@@ -116,7 +132,7 @@ ${JSON.stringify(payload)}`;
         .$transaction(async (tx) => {
           await tx.questionBank.update({
             where: { id: q.id },
-            data: { canonicalQuestionId: canonId },
+            data: { canonicalQuestionId: canonId, language: "hi" },
           });
           await tx.questionBank.upsert({
             where: { contentHash: enHash },

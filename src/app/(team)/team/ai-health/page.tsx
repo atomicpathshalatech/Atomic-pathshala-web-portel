@@ -23,8 +23,53 @@ interface ProviderGroup {
   keys: KeyRow[];
 }
 
+interface TopicDiagnosticsData {
+  totalRequests: number;
+  successfulRequests: number;
+  failedRequests: number;
+  partialRequests: number;
+  englishOnlyResponses: number;
+  bilingualResponses: number;
+  hindiTranslationFailures: number;
+  quizCreationFailures: number;
+  averageDurationMs: number;
+  totalRetries: number;
+  providerBreakdown: Array<{ provider: string; total: number; failed: number; failureRatePct: number }>;
+  subjectBreakdown: Array<{ subject: string; total: number; failed: number; failureRatePct: number }>;
+  recentJobs: Array<{
+    id: string;
+    subject: string;
+    topic: string | null;
+    language: string | null;
+    status: string;
+    provider: string | null;
+    model: string | null;
+    promptVersion: string | null;
+    errorCode: string | null;
+    failureStage: string | null;
+    durationMs: number | null;
+    retryCount: number;
+    createdAt: string;
+  }>;
+  promptVersions: Array<{
+    promptVersion: string;
+    systemPromptVersion: string;
+    userPromptVersion: string;
+    translationPromptVersion: string;
+    schemaVersion: string;
+    isActive: boolean;
+  }>;
+}
+
 export default function AiHealthPage() {
   const [providers, setProviders] = useState<ProviderGroup[]>([]);
+  const [diagnostics, setDiagnostics] = useState<TopicDiagnosticsData | null>(null);
+  const [filterDate, setFilterDate] = useState("");
+  const [filterSubject, setFilterSubject] = useState("");
+  const [filterTopic, setFilterTopic] = useState("");
+  const [filterProvider, setFilterProvider] = useState("");
+  const [filterPromptVersion, setFilterPromptVersion] = useState("");
+  const [filterErrorCategory, setFilterErrorCategory] = useState("");
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<any[]>([]);
@@ -32,17 +77,26 @@ export default function AiHealthPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/team/ai-health");
+      const params = new URLSearchParams();
+      if (filterDate) params.set("date", filterDate);
+      if (filterSubject) params.set("subject", filterSubject);
+      if (filterTopic) params.set("topic", filterTopic);
+      if (filterProvider) params.set("provider", filterProvider);
+      if (filterPromptVersion) params.set("promptVersion", filterPromptVersion);
+      if (filterErrorCategory) params.set("errorCategory", filterErrorCategory);
+      const qs = params.toString();
+      const res = await fetch(`/api/team/ai-health${qs ? `?${qs}` : ""}`);
       const json = await res.json();
       if (res.ok && json.success) {
         setProviders(json.data.providers || []);
+        setDiagnostics(json.data.topicGenerationDiagnostics || null);
       }
     } catch {
       toast.error("Failed to load AI provider health");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filterDate, filterSubject, filterTopic, filterProvider, filterPromptVersion, filterErrorCategory]);
 
   useEffect(() => {
     load();
@@ -149,6 +203,133 @@ export default function AiHealthPage() {
           <pre className="max-h-80 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] text-slate-100">
             {JSON.stringify(probeResults, null, 2)}
           </pre>
+        </div>
+      )}
+
+      {diagnostics && (
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Topic-wise Question Generation Diagnostics</h2>
+              <p className="text-[11px] text-slate-500">
+                Production job telemetry, bilingual validation, failure rates, and active prompt versions.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => load()}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Apply Filters / Refresh
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+            <input
+              type="date"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+              aria-label="Filter by date"
+            />
+            <select
+              value={filterSubject}
+              onChange={(e) => setFilterSubject(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+            >
+              <option value="">All Subjects</option>
+              <option value="Physics">Physics</option>
+              <option value="Chemistry">Chemistry</option>
+              <option value="Biology">Biology</option>
+              <option value="Full NEET">Full NEET</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Topic..."
+              value={filterTopic}
+              onChange={(e) => setFilterTopic(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Provider..."
+              value={filterProvider}
+              onChange={(e) => setFilterProvider(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Prompt Version..."
+              value={filterPromptVersion}
+              onChange={(e) => setFilterPromptVersion(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Error Code..."
+              value={filterErrorCategory}
+              onChange={(e) => setFilterErrorCategory(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-slate-500">Total Requests</div>
+              <div className="text-lg font-bold text-slate-900">{diagnostics.totalRequests}</div>
+            </div>
+            <div className="rounded-lg bg-emerald-50 p-3">
+              <div className="text-[11px] text-emerald-700">Successful</div>
+              <div className="text-lg font-bold text-emerald-900">{diagnostics.successfulRequests}</div>
+            </div>
+            <div className="rounded-lg bg-amber-50 p-3">
+              <div className="text-[11px] text-amber-700">Partial / Hindi Fail</div>
+              <div className="text-lg font-bold text-amber-900">
+                {diagnostics.partialRequests} / {diagnostics.hindiTranslationFailures}
+              </div>
+            </div>
+            <div className="rounded-lg bg-rose-50 p-3">
+              <div className="text-[11px] text-rose-700">Failed / Quiz Fail</div>
+              <div className="text-lg font-bold text-rose-900">
+                {diagnostics.failedRequests} / {diagnostics.quizCreationFailures}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="text-[11px] text-slate-500">Avg Latency / Retries</div>
+              <div className="text-lg font-bold text-slate-900">
+                {diagnostics.averageDurationMs}ms / {diagnostics.totalRetries}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-slate-100 p-3">
+              <h3 className="mb-2 text-xs font-bold text-slate-700">Subject Failure Rates</h3>
+              <div className="space-y-1 text-xs">
+                {diagnostics.subjectBreakdown.map((s) => (
+                  <div key={s.subject} className="flex justify-between">
+                    <span>{s.subject}</span>
+                    <span className="font-mono">
+                      {s.failed}/{s.total} ({s.failureRatePct}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-100 p-3">
+              <h3 className="mb-2 text-xs font-bold text-slate-700">Prompt Versions</h3>
+              <div className="space-y-1 text-xs">
+                {diagnostics.promptVersions.map((pv) => (
+                  <div key={pv.promptVersion} className="flex items-center justify-between">
+                    <span className="font-mono">{pv.promptVersion}</span>
+                    <span className={pv.isActive ? "font-bold text-emerald-700" : "text-slate-500"}>
+                      {pv.isActive ? "ACTIVE" : "ROLLBACK"} ({pv.schemaVersion})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

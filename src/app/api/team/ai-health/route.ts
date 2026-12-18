@@ -6,6 +6,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { readGeminiKeys } from "@/lib/ai/gemini-models";
 import { bilingualMetrics } from "@/lib/ai-chat/practice-engine/bilingual-metrics";
+import { getTopicGenerationDiagnostics } from "@/lib/ai-chat/practice-engine/diagnostics";
 import {
   classifyProviderFailure,
   maskApiKey,
@@ -40,11 +41,23 @@ function getConfiguredKeysByProvider(): Record<AiProviderName, string[]> {
   return { GEMINI: gemini, GROQ: groq, OPENAI: openai, ANTHROPIC: anthropic, XAI_GROK: xai };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) return apiError("Unauthorized", 401);
     await requirePermission(session.user.id, PERMISSIONS.CONTENT_STUDIO_PROVIDER_MANAGE);
+
+    const sp = request.nextUrl.searchParams;
+    const topicGenerationDiagnostics = await getTopicGenerationDiagnostics({
+      date: sp.get("date") || undefined,
+      subject: sp.get("subject") || undefined,
+      chapter: sp.get("chapter") || undefined,
+      topic: sp.get("topic") || undefined,
+      provider: sp.get("provider") || undefined,
+      model: sp.get("model") || undefined,
+      promptVersion: sp.get("promptVersion") || undefined,
+      errorCategory: sp.get("errorCategory") || undefined,
+    });
 
     const configured = getConfiguredKeysByProvider();
     const snapshot = providerKeyHealth.getSnapshot();
@@ -74,6 +87,7 @@ export async function GET() {
     return apiSuccess({
       providers,
       bilingualObservability: bilingualMetrics.getSummary(),
+      topicGenerationDiagnostics,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

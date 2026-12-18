@@ -1,5 +1,6 @@
 import { answerIndexFromText } from "@/lib/ai-chat/quiz";
 import { hasDevanagari, normalizeBilingualOptions } from "./bilingual-normalizer";
+import { validateHindiAcademicIntegrity } from "./terminology";
 import type {
   DifficultyProfile,
   DifficultyTier,
@@ -201,6 +202,18 @@ export function validateRichQuestion(
     }
   }
   if (qt === "match_2_column" || qt === "match_3_column" || qt === "match_conceptual") {
+    if ((!q.columnI?.length) && q.columnIBilingual?.length) {
+      q.columnI = q.columnIBilingual.map((c, idx) => ({
+        label: c.label || String.fromCharCode(65 + idx),
+        text: c.en || c.hi || "",
+      }));
+    }
+    if ((!q.columnII?.length) && q.columnIIBilingual?.length) {
+      q.columnII = q.columnIIBilingual.map((c, idx) => ({
+        label: c.label || ["P", "Q", "R", "S"][idx] || String(idx + 1),
+        text: c.en || c.hi || "",
+      }));
+    }
     if (!q.columnI?.length || !q.columnII?.length) {
       reasons.push(`${qt} requires populated columnI and columnII`);
       incomplete = true;
@@ -224,9 +237,14 @@ export function validateRichQuestion(
     reasons.push("flowchart requires at least 2 flowchartSteps");
     incomplete = true;
   }
-  if (qt === "case_based" && !q.passage?.trim()) {
-    reasons.push("case_based requires a non-empty passage");
-    incomplete = true;
+  if (qt === "case_based") {
+    if (!q.passage?.trim() && (q.passageEn?.trim() || q.passageHi?.trim())) {
+      q.passage = (q.passageEn || q.passageHi || "").trim();
+    }
+    if (!q.passage?.trim()) {
+      reasons.push("case_based requires a non-empty passage");
+      incomplete = true;
+    }
   }
 
   // Diagram / image integrity check
@@ -299,9 +317,37 @@ export function validateRichQuestion(
   }
 
   const missingFields = inspectMissingBilingualFields(q);
-  const bilingualComplete = missingFields.length === 0;
+  const hindiIntegrityReasons: string[] = [];
+  if (opts.requireBilingual) {
+    const enStemForCheck =
+      qt === "assertion_reason" ? q.assertionEn || q.assertionText || "" : q.textEn || q.text || "";
+    const hiStemForCheck =
+      qt === "assertion_reason" ? q.assertionHi || "" : q.textHi || "";
+    if (enStemForCheck && hiStemForCheck) {
+      const stemCheck = validateHindiAcademicIntegrity(enStemForCheck, hiStemForCheck);
+      if (!stemCheck.valid) hindiIntegrityReasons.push(...stemCheck.reasons);
+    }
+    if (Array.isArray(normOpts.optionsEn) && Array.isArray(normOpts.optionsHi) && normOpts.optionsEn.length === 4 && normOpts.optionsHi.length === 4) {
+      for (let idx = 0; idx < 4; idx++) {
+        const optCheck = validateHindiAcademicIntegrity(
+          normOpts.optionsEn[idx] || "",
+          normOpts.optionsHi[idx] || "",
+          { allowLanguageNeutral: true }
+        );
+        if (!optCheck.valid) {
+          hindiIntegrityReasons.push(`Option ${String.fromCharCode(65 + idx)}: ${optCheck.reasons[0]}`);
+          break;
+        }
+      }
+    }
+  }
+
+  const bilingualComplete = missingFields.length === 0 && hindiIntegrityReasons.length === 0;
   if (opts.requireBilingual && !bilingualComplete) {
-    reasons.push(`Incomplete bilingual fields: ${missingFields.join(", ")}`);
+    if (missingFields.length > 0) {
+      reasons.push(`Incomplete bilingual fields: ${missingFields.join(", ")}`);
+    }
+    reasons.push(...hindiIntegrityReasons);
   }
 
   // Gate 4: Multi-dimensional difficulty calibration

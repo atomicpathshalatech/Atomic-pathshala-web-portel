@@ -194,15 +194,49 @@ export async function selectDbFirstQuestions(opts: {
   format?: QuestionType;
 }): Promise<RichBilingualQuestion[]> {
   if (opts.need <= 0) return [];
-  const topicWords = opts.topic?.split(/\s*-\s*/)[0]?.trim();
+  const topicParts = (opts.topic || "").split(/\s*-\s*/).map((s) => s.trim()).filter(Boolean);
+  const topicWords = topicParts[0];
+  const subtopicWords = topicParts.length > 1 ? topicParts.slice(1).join(" - ") : undefined;
+  const minTier = opts.targetTier >= 3 ? 3 : 1;
   const englishOnly = isEnglishOnlyMode(opts.language);
   const excludeList = Array.from(opts.excludeIds);
+
+  const topicFilter = subtopicWords
+    ? {
+        AND: [
+          {
+            OR: [
+              { chapter: { contains: topicWords!, mode: "insensitive" as const } },
+              { topic: { contains: topicWords!, mode: "insensitive" as const } },
+            ],
+          },
+          {
+            OR: [
+              { topic: { contains: subtopicWords, mode: "insensitive" as const } },
+              { text: { contains: subtopicWords, mode: "insensitive" as const } },
+            ],
+          },
+        ],
+      }
+    : topicWords
+      ? {
+          AND: [
+            {
+              OR: [
+                { chapter: { contains: topicWords, mode: "insensitive" as const } },
+                { topic: { contains: topicWords, mode: "insensitive" as const } },
+              ],
+            },
+          ],
+        }
+      : {};
 
   if (englishOnly) {
     const rows = await prisma.questionBank.findMany({
       where: {
         subject: opts.subject,
         validationStatus: "VALIDATED",
+        difficultyTier: { gte: minTier },
         language: { in: ["en", "english"] },
         id: { notIn: excludeList },
         OR: [
@@ -211,18 +245,7 @@ export async function selectDbFirstQuestions(opts: {
         ],
         reports: { none: {} },
         ...(opts.format ? { questionType: opts.format } : {}),
-        ...(topicWords
-          ? {
-              AND: [
-                {
-                  OR: [
-                    { chapter: { contains: topicWords, mode: "insensitive" } },
-                    { topic: { contains: topicWords, mode: "insensitive" } },
-                  ],
-                },
-              ],
-            }
-          : {}),
+        ...topicFilter,
       },
       orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
       take: Math.min(200, opts.need * 8),
@@ -286,19 +309,13 @@ export async function selectDbFirstQuestions(opts: {
     where: {
       subject: opts.subject,
       validationStatus: "VALIDATED",
-      language: "hi",
+      difficultyTier: { gte: minTier },
+      language: { in: ["hi", "hindi"] },
       canonicalQuestionId: { not: null, notIn: excludeList },
       id: { notIn: excludeList },
       reports: { none: {} },
       ...(opts.format ? { questionType: opts.format } : {}),
-      ...(topicWords
-        ? {
-            OR: [
-              { chapter: { contains: topicWords, mode: "insensitive" } },
-              { topic: { contains: topicWords, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      ...topicFilter,
     },
     orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
     take: Math.min(120, opts.need * 6),
@@ -327,18 +344,12 @@ export async function selectDbFirstQuestions(opts: {
     where: {
       subject: opts.subject,
       validationStatus: "VALIDATED",
+      difficultyTier: { gte: minTier },
       language: "hindi",
       id: { notIn: [...excludeList, ...usedIds] },
       reports: { none: {} },
       ...(opts.format ? { questionType: opts.format } : {}),
-      ...(topicWords
-        ? {
-            OR: [
-              { chapter: { contains: topicWords, mode: "insensitive" } },
-              { topic: { contains: topicWords, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      ...topicFilter,
     },
     orderBy: [{ difficultyTier: "desc" }, { timesUsed: "asc" }, { createdAt: "desc" }],
     take: Math.min(120, (opts.need - merged.length) * 4),
@@ -351,8 +362,11 @@ export async function selectDbFirstQuestions(opts: {
     // Ensure the legacy row actually contains Hindi/Devanagari stem
     if (!hasDevanagari(r.text)) continue;
 
-    // Normalize standard NEET structural English options into Hindi & reject untranslated English prose options
-    const normOpts = normalizeBilingualOptions(optsArr, optsArr);
+    // Normalize standard NEET structural English options into Hindi & preserve empty English slots for Devanagari options so AI translator fills them
+    const normOpts = normalizeBilingualOptions(
+      optsArr.map((o) => (hasDevanagari(o) ? "" : o)),
+      optsArr
+    );
     if (!normOpts.allOptionsBilingualReady) continue;
 
     const explIsHi = hasDevanagari(r.explanation);
@@ -442,6 +456,32 @@ function mergeCanonicalPairs(
       reasonHi: hiDistractors[idx]?.reasonHi || "",
     }));
 
+    const columnIBilingual =
+      Array.isArray(enSd.columnIBilingual) && enSd.columnIBilingual.length > 0
+        ? enSd.columnIBilingual
+        : Array.isArray(hiSd.columnIHi) && hiSd.columnIHi.length > 0
+          ? hiSd.columnIHi
+          : Array.isArray(enSd.columnI)
+            ? enSd.columnI.map((c: any, idx: number) => ({
+                label: c.label || String.fromCharCode(65 + idx),
+                en: c.text || "",
+                hi: hiSd.columnIHi?.[idx]?.hi || "",
+              }))
+            : undefined;
+
+    const columnIIBilingual =
+      Array.isArray(enSd.columnIIBilingual) && enSd.columnIIBilingual.length > 0
+        ? enSd.columnIIBilingual
+        : Array.isArray(hiSd.columnIIHi) && hiSd.columnIIHi.length > 0
+          ? hiSd.columnIIHi
+          : Array.isArray(enSd.columnII)
+            ? enSd.columnII.map((c: any, idx: number) => ({
+                label: c.label || ["P", "Q", "R", "S"][idx] || String(idx + 1),
+                en: c.text || "",
+                hi: hiSd.columnIIHi?.[idx]?.hi || "",
+              }))
+            : undefined;
+
     out.push({
       ...enSd,
       id: canonId,
@@ -456,6 +496,10 @@ function mergeCanonicalPairs(
       optionsEn: enSd.optionsEn || enOpts,
       optionsHi: hiSd.optionsHi || hiOpts,
       statementsBilingual,
+      columnIBilingual,
+      columnIIBilingual,
+      passageEn: enSd.passageEn || enSd.passage,
+      passageHi: hiSd.passageHi,
       assertionEn: enSd.assertionEn || enSd.assertionText,
       assertionHi: hiSd.assertionHi,
       reasonEn: enSd.reasonEn || enSd.reasonText,
@@ -538,9 +582,14 @@ export async function fetchQuestionsByCanonicalIds(
   );
   const hiRows = rows.filter((r) => r.language === "hi" && r.canonicalQuestionId);
   const merged = mergeCanonicalPairs(hiRows, enByCanon, 2, cleanIds.length);
-  const foundSet = new Set(merged.map((m) => m.canonicalId));
+  // Preserve exact canonicalIds input order so mid-quiz language switching never scrambles answersByIndex
+  const mergedByCanon = new Map(merged.map((m) => [m.canonicalId || m.id, m]));
+  const ordered = cleanIds
+    .map((id) => mergedByCanon.get(id))
+    .filter((q): q is RichBilingualQuestion => Boolean(q));
+  const foundSet = new Set(ordered.map((m) => m.canonicalId));
   const missingHindiIds = cleanIds.filter((id) => !foundSet.has(id));
-  return { questions: merged, missingHindiIds };
+  return { questions: ordered, missingHindiIds };
 }
 
 /**
@@ -554,6 +603,8 @@ export async function persistValidatedQuestionsToBank(
 ): Promise<RichBilingualQuestion[]> {
   if (questions.length === 0) return [];
   const out: RichBilingualQuestion[] = [];
+  let dbFailureCount = 0;
+  let lastDbError: unknown;
 
   for (const rawQ of questions) {
     const englishOnlyReq = isEnglishOnlyMode(requestedLanguage);
@@ -637,6 +688,7 @@ export async function persistValidatedQuestionsToBank(
       tableRows: q.tableRows,
       flowchartSteps: q.flowchartSteps,
       passage: q.passage,
+      passageEn: q.passageEn || q.passage,
       ncertReference: q.ncertReference,
       pyqConceptRef: q.pyqConceptRef,
     };
@@ -648,6 +700,9 @@ export async function persistValidatedQuestionsToBank(
       optionsHi: hiOptions,
       assertionHi: q.assertionHi,
       reasonHi: q.reasonHi,
+      passageHi: q.passageHi,
+      columnIHi: q.columnIBilingual,
+      columnIIHi: q.columnIIBilingual,
       explainQuestionHi: q.explainQuestionHi,
       conceptHi: q.conceptHi,
       solutionHi: hiExplanation,
@@ -661,8 +716,9 @@ export async function persistValidatedQuestionsToBank(
     };
 
     try {
+      let resolvedCanonId = canonicalQuestionId;
       await prisma.$transaction(async (tx) => {
-        await tx.questionBank.upsert({
+        const savedEn = await tx.questionBank.upsert({
           where: { contentHash: enHash },
           update: { timesUsed: { increment: 1 } },
           create: {
@@ -687,14 +743,25 @@ export async function persistValidatedQuestionsToBank(
             pyqConceptRef: q.pyqConceptRef || null,
             imageUrl: q.imageUrl || null,
           },
+          select: { id: true, canonicalQuestionId: true },
         });
+        resolvedCanonId = savedEn.canonicalQuestionId || canonicalQuestionId;
+        if (!savedEn.canonicalQuestionId) {
+          await tx.questionBank.update({
+            where: { id: savedEn.id },
+            data: { canonicalQuestionId: resolvedCanonId },
+          });
+        }
 
         if (hasValidHi) {
           await tx.questionBank.upsert({
             where: { contentHash: hiHash },
-            update: { timesUsed: { increment: 1 } },
+            update: {
+              canonicalQuestionId: resolvedCanonId,
+              timesUsed: { increment: 1 },
+            },
             create: {
-              canonicalQuestionId,
+              canonicalQuestionId: resolvedCanonId,
               language: "hi",
               subject: q.subject,
               chapter: q.chapter,
@@ -723,16 +790,22 @@ export async function persistValidatedQuestionsToBank(
         projectQuestionForLanguage(
           {
             ...q,
-            id: canonicalQuestionId,
-            canonicalId: canonicalQuestionId,
+            id: resolvedCanonId,
+            canonicalId: resolvedCanonId,
             semanticFingerprint,
           },
           requestedLanguage
         )
       );
     } catch (err) {
+      dbFailureCount += 1;
+      lastDbError = err;
       console.warn("[PracticeEngine] Transactional EN+HI save rolled back:", err);
     }
+  }
+
+  if (out.length === 0 && dbFailureCount > 0) {
+    throw lastDbError instanceof Error ? lastDbError : new Error("QuestionBank database save failed");
   }
 
   return out;

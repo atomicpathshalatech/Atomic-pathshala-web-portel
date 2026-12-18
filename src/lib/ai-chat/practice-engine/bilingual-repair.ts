@@ -2,6 +2,7 @@ import { studioProviderRouter } from "@/lib/ai-studio";
 import { generateWithFallbackProviders } from "@/lib/ai-chat/multi-provider-fallback";
 import { inspectMissingBilingualFields, validateRichQuestion } from "./validator";
 import { bilingualMetrics } from "./bilingual-metrics";
+import { formatTerminologyHint } from "./terminology";
 import type { RichBilingualQuestion } from "./types";
 
 export interface RepairOutcome {
@@ -36,9 +37,10 @@ export async function repairBilingualQuestion(
   }
 
   // Only attempt bilingual repair if non-language structural validation passed or only language fields are missing
+  const termHint = formatTerminologyHint(initialOutcome.question.subject || "");
   const prompt = `Complete ONLY the missing bilingual fields (${missingFields.join(", ")}) for this NEET/JEE science question.
-Preserve all existing facts, numbers, units, chemical formulas, and correctIndex (${initialOutcome.question.correctIndex}).
-English must be natural scientific English; Hindi must be natural educational Hindi (Devanagari, not transliteration).
+Preserve all existing facts, numbers, units, chemical formulas, negation polarity (NOT/EXCEPT), and correctIndex (${initialOutcome.question.correctIndex}).
+English must be natural scientific English; Hindi must be natural educational Hindi (Devanagari, not transliteration).${termHint ? `\nNCERT Hindi Terminology Dictionary: ${termHint}` : ""}
 Return ONLY valid JSON object with the repaired fields:
 ${JSON.stringify({
   questionType: initialOutcome.question.questionType,

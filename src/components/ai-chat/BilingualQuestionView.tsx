@@ -37,8 +37,15 @@ export function BilingualQuestionView({
   const fallbackStatements = bilingualStatements.length === 0 ? question.statements ?? [] : [];
   const passageEn = question.passageEn || question.passage || "";
   const passageHi = showHindi ? question.passageHi || "" : "";
-  const colI = question.columnIBilingual ?? [];
-  const colII = question.columnIIBilingual ?? [];
+  const colI =
+    question.columnIBilingual && question.columnIBilingual.length > 0
+      ? question.columnIBilingual
+      : (question.columnI ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
+  const colII =
+    question.columnIIBilingual && question.columnIIBilingual.length > 0
+      ? question.columnIIBilingual
+      : (question.columnII ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
+  const colIII = (question.columnIII ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
 
   return (
     <div className="space-y-3">
@@ -142,9 +149,9 @@ export function BilingualQuestionView({
         </div>
       )}
 
-      {(colI.length > 0 || colII.length > 0) && (
+      {(colI.length > 0 || colII.length > 0 || colIII.length > 0) && (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-          <div className="grid min-w-[420px] grid-cols-2 gap-3 sm:min-w-0 print:min-w-0">
+          <div className={`grid min-w-[420px] ${colIII.length > 0 ? "grid-cols-3" : "grid-cols-2"} gap-3 sm:min-w-0 print:min-w-0`}>
           {colI.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -181,6 +188,21 @@ export function BilingualQuestionView({
                       <MathText text={item.hi} />
                     </div>
                   )}
+                </div>
+              ))}
+            </div>
+          )}
+          {colIII.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Column III{showHindi ? " / स्तंभ III" : ""}
+              </div>
+              {colIII.map((item, idx) => (
+                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
+                  <div className="font-medium text-slate-900 dark:text-white">
+                    {item.label ? `${item.label}. ` : `${["I", "II", "III", "IV"][idx] || idx + 1}. `}
+                    <MathText text={item.en} />
+                  </div>
                 </div>
               ))}
             </div>

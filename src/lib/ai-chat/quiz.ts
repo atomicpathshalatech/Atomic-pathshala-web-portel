@@ -433,16 +433,54 @@ export function parseQuizJson(content: string): QuizQuestion[] | null {
       return null;
     }
 
-    // A question that has a worked solution but no separate "explanation"
-    // is still complete — use the solution rather than dropping it.
+    // Normalize bilingual fields (textEn/textHi, assertionEn/reasonEn, optionsEn/optionsHi,
+    // solutionEn/solutionHi) onto canonical QuizQuestion fields before validation so
+    // strict bilingual AI responses are never silently dropped by isValidQuestion.
     const filled = list.map((raw) => {
-      const q = reconcileCorrectIndex(raw);
-      const x = q as Partial<QuizQuestion>;
-      if (x && typeof x === "object" && !(typeof x.explanation === "string" && x.explanation.trim())) {
-        const fallback = [x.solution, x.finalAnswer, x.concept].find((v) => typeof v === "string" && v.trim());
-        if (fallback) return { ...x, explanation: fallback };
+      if (raw && typeof raw === "object") {
+        const b = raw as Record<string, unknown>;
+        const textVal =
+          (typeof b.text === "string" && b.text.trim()) ||
+          (typeof b.textEn === "string" && b.textEn.trim()) ||
+          (typeof b.textHi === "string" && b.textHi.trim()) ||
+          "";
+        const optionsVal =
+          Array.isArray(b.options) && b.options.length === 4
+            ? b.options
+            : Array.isArray(b.optionsEn) && b.optionsEn.length === 4
+              ? b.optionsEn
+              : Array.isArray(b.optionsHi) && b.optionsHi.length === 4
+                ? b.optionsHi
+                : b.options;
+        const assertionVal =
+          (typeof b.assertionText === "string" && b.assertionText.trim()) ||
+          (typeof b.assertionEn === "string" && b.assertionEn.trim()) ||
+          (typeof b.assertionHi === "string" && b.assertionHi.trim()) ||
+          "";
+        const reasonVal =
+          (typeof b.reasonText === "string" && b.reasonText.trim()) ||
+          (typeof b.reasonEn === "string" && b.reasonEn.trim()) ||
+          (typeof b.reasonHi === "string" && b.reasonHi.trim()) ||
+          "";
+        const explVal =
+          (typeof b.explanation === "string" && b.explanation.trim()) ||
+          (typeof b.solutionEn === "string" && b.solutionEn.trim()) ||
+          (typeof b.solution === "string" && b.solution.trim()) ||
+          (typeof b.solutionHi === "string" && b.solutionHi.trim()) ||
+          (typeof b.finalAnswer === "string" && b.finalAnswer.trim()) ||
+          (typeof b.concept === "string" && b.concept.trim()) ||
+          "";
+        const normalizedRaw = {
+          ...b,
+          text: textVal,
+          options: optionsVal,
+          assertionText: assertionVal,
+          reasonText: reasonVal,
+          explanation: explVal,
+        };
+        return reconcileCorrectIndex(normalizedRaw);
       }
-      return q;
+      return reconcileCorrectIndex(raw);
     });
 
     // Drop any malformed/incomplete question instead of crashing the whole quiz.

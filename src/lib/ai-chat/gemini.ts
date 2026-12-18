@@ -279,7 +279,8 @@ export async function generateChatResponse(body: ChatRequestBody): Promise<strin
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);
@@ -366,7 +367,8 @@ export async function* generateChatResponseStream(
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);
@@ -408,10 +410,16 @@ export async function generateQuizQuestions(
   promptText: string,
   opts: { attemptTimeoutMs?: number } = {}
 ): Promise<string> {
-  const apiKeys = getApiKeys();
+  let apiKeys: string[] = [];
   let lastError: unknown;
+  try {
+    apiKeys = getApiKeys();
+  } catch (keyErr) {
+    lastError = keyErr;
+  }
 
   for (const modelName of usableModels(GEMINI_FAST_MODELS)) {
+    if (apiKeys.length === 0) break;
     const availableKeys = availableKeysForModel(modelName, apiKeys);
 
     for (let i = 0; i < availableKeys.length; i++) {
@@ -461,7 +469,8 @@ export async function generateQuizQuestions(
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);
@@ -532,7 +541,8 @@ export async function generateBoardExamContent(promptText: string): Promise<stri
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);
@@ -601,7 +611,8 @@ export async function generateStudyPlanContent(promptText: string): Promise<stri
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);
@@ -669,7 +680,8 @@ export async function generateCoachReply(promptText: string): Promise<string> {
         }
 
         if (!isRetryableGeminiError(error)) {
-          throw mapGeminiError(error);
+          lastError = error;
+          break;
         }
 
         markRetryableFailure(modelName, apiKey, error);

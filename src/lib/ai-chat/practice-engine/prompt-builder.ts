@@ -1,26 +1,35 @@
 import { QUESTION_TYPE_LABELS, type QuestionType, type QuizLevel } from "@/lib/ai-chat/quiz";
+import { ACTIVE_PROMPT_VERSION, resolvePromptBundle } from "./prompt-registry";
+import { formatTerminologyHint } from "./terminology";
 import type { DifficultyTier, TopicContext } from "./types";
 
-export const PROMPT_VERSION = "v3.0-strict-bilingual-contract";
+export const PROMPT_VERSION = ACTIVE_PROMPT_VERSION;
+
+function subjectRules(subject: string): string {
+  const s = subject.trim().toLowerCase();
+  if (s.includes("physics")) {
+    return "SUBJECT RULES (PHYSICS): Use SI units consistently, verify all numerical calculations step-by-step before setting correctIndex, and preserve mathematical expressions/vectors identically across languages.";
+  }
+  if (s.includes("chemistry")) {
+    return "SUBJECT RULES (CHEMISTRY): Use official IUPAC nomenclature, balanced chemical equations, exact oxidation states/formulas (e.g. H2SO4, KMnO4), and preserve chemical formulas unchanged in Hindi.";
+  }
+  if (s.includes("biology")) {
+    return "SUBJECT RULES (BIOLOGY): Strictly follow NCERT Class 11/12 taxonomy, scientific binomial names, physiological pathways, and NCERT Hindi terminology.";
+  }
+  return "";
+}
 
 function tierGuidance(tier: DifficultyTier, level: QuizLevel): string {
-  switch (tier) {
-    case 1:
-      return `PROGRESSIVE DIFFICULTY: TIER 1 (Foundational / First Attempt, requested level: ${level})
-- Focus on core NCERT definitions, mechanisms, and direct factual precision.
-- Avoid trivial one-word recall: test clear conceptual discrimination with plausible distractors.`;
-    case 2:
-      return `PROGRESSIVE DIFFICULTY: TIER 2 (Intermediate / Second Attempt, requested level: ${level})
-- Increase reasoning complexity: use multi-statement discrimination, Assertion-Reason, or Match-the-Column.
-- Distractors must represent real student misconceptions and subtle NCERT exceptions.`;
-    case 3:
-      return `PROGRESSIVE DIFFICULTY: TIER 3 (Advanced / Third+ Attempt, requested level: ${level})
-- Multi-concept integration, counting correct/incorrect statements, experimental/data interpretation, or multi-step Physics/Chemistry numericals.
-- High distractor similarity requiring careful elimination.`;
-    case 4:
-      return `PROGRESSIVE DIFFICULTY: TIER 4 (Mastery Ceiling, requested level: ${level})
-- Maximum NEET/JEE Main rigor within NCERT syllabus boundaries: exception-heavy, multi-concept synthesis, and subtle conceptual traps.`;
+  const effectiveTier: 3 | 4 = tier >= 4 ? 4 : 3;
+  if (effectiveTier === 4) {
+    return `PROGRESSIVE DIFFICULTY: TIER 4 (Mastery Ceiling — Tough NEET / JEE Main Rigor, requested level: ${level})
+- Maximum NEET / JEE Main rigor within NCERT syllabus boundaries: exception-heavy, multi-concept synthesis, and subtle conceptual traps.
+- LENGTHY & ANALYTICAL QUESTIONS MANDATORY: Write rich, detailed, multi-layered question stems (multi-statement combinations, assertion-reason, case/experimental data interpretation, or multi-step numericals). Strictly FORBID short one-line recall questions.`;
   }
+  return `PROGRESSIVE DIFFICULTY: TIER 3 (Advanced — Tough Multi-Concept Rigor, requested level: ${level})
+- Multi-concept integration, counting correct/incorrect statements, experimental/data interpretation, or multi-step Physics/Chemistry numericals.
+- High distractor similarity requiring careful elimination and deep conceptual reasoning.
+- LENGTHY & ANALYTICAL QUESTIONS MANDATORY: Write detailed, substantial, multi-sentence/multi-statement stems with full experimental/conceptual context. Strictly FORBID short, direct one-liner or trivial definition questions.`;
 }
 
 export function buildAdvancedPracticePrompt(opts: {
@@ -30,9 +39,17 @@ export function buildAdvancedPracticePrompt(opts: {
   level: QuizLevel;
   targetTier: DifficultyTier;
   format?: QuestionType;
+  language?: "en" | "hi";
+  promptVersion?: string;
   context: TopicContext;
   seenConcepts: string[];
 }): string {
+  const bundle = resolvePromptBundle(opts.promptVersion);
+  const lang = opts.language ?? "hi";
+  const isEnglishOnly = lang === "en";
+  const termHint = !isEnglishOnly ? formatTerminologyHint(opts.subject) : "";
+  const subjRule = subjectRules(opts.subject);
+
   const ncertBlock = opts.context.ncertExcerpts.length
     ? `STRICT UPLOADED NCERT PDF GROUNDING (MANDATORY FOR ${opts.subject.toUpperCase()}):
 - Base EVERY question directly on facts, mechanisms, exceptions, and lines from these uploaded NCERT PDF pages.
@@ -45,7 +62,7 @@ export function buildAdvancedPracticePrompt(opts: {
             `[NCERT PDF Source ${i + 1}: ${e.documentName}, Page ${e.pageNumber}]\n${e.excerpt}`
         )
         .join("\n\n") +
-      (opts.context.hindiNcertTerms?.length
+      (opts.context.hindiNcertTerms?.length && !isEnglishOnly
         ? `\n\n[UPLOADED HINDI NCERT TERMINOLOGY REFERENCE]\n${opts.context.hindiNcertTerms.join("\n")}`
         : "")
     : "No exact NCERT page text matched in local DB; stay strictly within official NCERT syllabus boundaries and do NOT invent page numbers or verbatim quotes.";
@@ -62,12 +79,23 @@ export function buildAdvancedPracticePrompt(opts: {
 
   const formatInstruction = opts.format
     ? `MANDATORY FORMAT: Every question MUST use questionType = "${opts.format}" (${QUESTION_TYPE_LABELS[opts.format]}).`
-    : `QUESTION PATTERN DIVERSITY: Intelligently mix formats suited to the concept (statement_based, two_statement, assertion_reason, match_2_column, match_conceptual, sequence, except, numerical, case_based, single_correct). Do NOT force every question into one template.`;
+    : `QUESTION PATTERN DIVERSITY: Intelligently mix tough, lengthy formats suited to deep analysis (statement_based, two_statement, multi_statement_combination, assertion_reason, match_2_column, match_conceptual, sequence, except, numerical, case_based). Avoid simple one-line single_correct recall.`;
 
-  return `ATOMIC_QUIZ_JSON_REQUEST (Prompt Version: ${PROMPT_VERSION})
+  const languageRulesBlock = isEnglishOnly
+    ? `2. ENGLISH COMPLETENESS (ENGLISH-ONLY MODE): Populate "text" and "textEn" (identical scientific English), "options" and "optionsEn" (4 items), and "solutionEn"/"explanation" in English. For assertion_reason populate "assertionEn"/"assertionText" and "reasonEn"/"reasonText". Omit Hindi fields to maximize precision.`
+    : `2. BILINGUAL EQUIVALENCE (MANDATORY ACROSS EVERY FORMAT): Every question MUST include BOTH accurate scientific English AND natural educational Hindi (Devanagari script with standard NCERT Hindi terminology; preserve numerical values, chemical formulas, math notation, units, negation/EXCEPT polarity, and scientific names; NEVER transliterate English into Devanagari or copy English into Hindi fields):
+   - "text" (English) AND "textEn" AND "textHi" (all non-empty; English must NEVER be omitted)
+   - "options" (4 English items), "optionsEn" (4 items), AND "optionsHi" (4 items in the exact same order, semantically identical)
+   - For statement_based / two_statement / multi_statement_combination: "statementsBilingual" with BOTH "en" and "hi" for every statement
+   - For assertion_reason: "assertionEn", "assertionHi", "reasonEn", "reasonHi" (all 4 non-empty)
+   - For match_2_column / match_conceptual: "columnIBilingual" and "columnIIBilingual" with BOTH "en" and "hi" for every item
+   - For case_based: "passageEn" and "passageHi" (both non-empty)
+   - "explainQuestionEn" / "explainQuestionHi", "conceptEn" / "conceptHi", "solutionEn" / "solutionHi"${termHint ? `\n   - NCERT HINDI TERMINOLOGY DICTIONARY: ${termHint}` : ""}`;
+
+  return `ATOMIC_QUIZ_JSON_REQUEST (Prompt Version: ${bundle.promptVersion}, Schema: ${bundle.schemaVersion})
 Generate ${opts.count} original, high-rigor ${opts.subject} questions for NEET 2027 / JEE preparation.
 ${opts.topic ? `TARGET TOPIC/CHAPTER: "${opts.topic}" (ALL questions must strictly test this topic).` : ""}
-
+${subjRule ? `${subjRule}\n` : ""}
 ${tierGuidance(opts.targetTier, opts.level)}
 
 ${formatInstruction}
@@ -82,14 +110,7 @@ ${seenBlock}
 
 ## STRICT QUALITY & BILINGUAL RULES
 1. COMPLETENESS: If questionType is statement_based / two_statement / multi_statement_combination, you MUST populate "statementsBilingual" (and "statements"). Never output "Consider the following statements" with empty statements.
-2. BILINGUAL EQUIVALENCE (MANDATORY ACROSS EVERY FORMAT): Every question MUST include BOTH accurate scientific English AND natural educational Hindi (Devanagari script with standard Hindi terminology; preserve chemical formulas, math notation, units, significant figures, and scientific names; NEVER transliterate English into Devanagari):
-   - "textEn" AND "textHi" (both non-empty; English must NEVER be omitted even if source context is Hindi)
-   - "optionsEn" (4 items) AND "optionsHi" (4 items in the exact same order, semantically identical)
-   - For statement_based / two_statement / multi_statement_combination: "statementsBilingual" with BOTH "en" and "hi" for every statement
-   - For assertion_reason: "assertionEn", "assertionHi", "reasonEn", "reasonHi" (all 4 non-empty)
-   - For match_2_column / match_conceptual: "columnIBilingual" and "columnIIBilingual" with BOTH "en" and "hi" for every item
-   - For case_based: "passageEn" and "passageHi" (both non-empty)
-   - "explainQuestionEn" / "explainQuestionHi", "conceptEn" / "conceptHi", "solutionEn" / "solutionHi"
+${languageRulesBlock}
 3. DISTRACTOR ANALYSIS: Populate "distractorAnalysis" explaining why each incorrect option is wrong.
 4. NO FABRICATED CITATIONS: Only cite an NCERT page number in "ncertReference" if it appears in the NCERT context above; otherwise write "NCERT ${opts.subject}${opts.topic ? ` · ${opts.topic}` : ""}".
 5. DIAGRAMS: Do NOT set "imageRequired": true unless you provide a detailed, self-contained "imageDescription" (>= 25 chars) that allows solving without an external image.
@@ -104,25 +125,21 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       "chapter": "${opts.context.chapter || opts.topic || opts.subject}",
       "topic": "${opts.context.topic || opts.topic || opts.subject}",
       "questionType": "statement_based",
+      "text": "Consider the following statements regarding ...",
       "textEn": "Consider the following statements regarding ...",
-      "textHi": "... के संबंध में निम्नलिखित कथनों पर विचार कीजिए:",
-      "statements": ["Statement I: ...", "Statement II: ..."],
+      ${isEnglishOnly ? "" : `"textHi": "... के संबंध में निम्नलिखित कथनों पर विचार कीजिए:",\n      `}"statements": ["Statement I: ...", "Statement II: ..."],
       "statementsBilingual": [
-        { "label": "I", "en": "...", "hi": "..." },
-        { "label": "II", "en": "...", "hi": "..." }
+        { "label": "I", "en": "..."${isEnglishOnly ? "" : `, "hi": "..."`} },
+        { "label": "II", "en": "..."${isEnglishOnly ? "" : `, "hi": "..."`} }
       ],
       "options": ["Only I is correct", "Only II is correct", "Both I and II are correct", "Neither I nor II is correct"],
       "optionsEn": ["Only I is correct", "Only II is correct", "Both I and II are correct", "Neither I nor II is correct"],
-      "optionsHi": ["केवल I सही है", "केवल II सही है", "I और II दोनों सही हैं", "न तो I और न ही II सही है"],
-      "correctIndex": 2,
+      ${isEnglishOnly ? "" : `"optionsHi": ["केवल I सही है", "केवल II सही है", "I और II दोनों सही हैं", "न तो I और न ही II सही है"],\n      `}"correctIndex": 2,
       "explainQuestionEn": "...",
-      "explainQuestionHi": "...",
-      "conceptEn": "...",
-      "conceptHi": "...",
-      "solutionEn": "Step-by-step reasoning and why other options are incorrect...",
-      "solutionHi": "चरणबद्ध व्याख्या और अन्य विकल्प गलत क्यों हैं...",
-      "finalAnswer": "Option (C)",
-      "explanation": "Complete English + Hindi summary",
+      ${isEnglishOnly ? "" : `"explainQuestionHi": "...",\n      `}"conceptEn": "...",
+      ${isEnglishOnly ? "" : `"conceptHi": "...",\n      `}"solutionEn": "Step-by-step reasoning and why other options are incorrect...",
+      ${isEnglishOnly ? "" : `"solutionHi": "चरणबद्ध व्याख्या और अन्य विकल्प गलत क्यों हैं...",\n      `}"finalAnswer": "Option (C)",
+      "explanation": "Complete ${isEnglishOnly ? "English" : "English + Hindi"} summary",
       "explanationSteps": ["Step 1: ...", "Step 2: ..."],
       "distractorAnalysis": [
         { "optionIndex": 0, "label": "A", "reasonEn": "Why A is wrong" }
@@ -135,10 +152,8 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       "assertionText": "",
       "reasonText": "",
       "assertionEn": "",
-      "assertionHi": "",
-      "reasonEn": "",
-      "reasonHi": "",
-      "columnI": [],
+      ${isEnglishOnly ? "" : `"assertionHi": "",\n      `}"reasonEn": "",
+      ${isEnglishOnly ? "" : `"reasonHi": "",\n      `}"columnI": [],
       "columnII": [],
       "columnIII": [],
       "columnIBilingual": [],
@@ -149,8 +164,7 @@ Return ONLY valid JSON inside [ATOMIC_QUIZ_JSON]...[/ATOMIC_QUIZ_JSON]:
       "flowchartSteps": [],
       "passage": "",
       "passageEn": "",
-      "passageHi": "",
-      "imageRequired": false,
+      ${isEnglishOnly ? "" : `"passageHi": "",\n      `}"imageRequired": false,
       "imageDescription": ""
     }
   ]

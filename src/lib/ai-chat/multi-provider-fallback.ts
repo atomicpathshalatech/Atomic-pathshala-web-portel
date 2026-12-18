@@ -24,7 +24,7 @@ export interface FallbackGenerationOptions {
 export async function generateWithFallbackProviders(
   opts: FallbackGenerationOptions
 ): Promise<string | null> {
-  const timeoutMs = Math.min(opts.timeoutMs ?? 12_000, 15_000);
+  const timeoutMs = Math.min(opts.timeoutMs ?? 25_000, 35_000);
   const maxTokens = opts.maxTokens ?? 8192;
   const temperature = opts.temperature ?? 0.2;
 
@@ -48,7 +48,7 @@ export async function generateWithFallbackProviders(
   for (const groqKey of groqKeys) {
     const groqModels = [
       process.env.GROQ_QUIZ_MODEL || "openai/gpt-oss-120b",
-      "llama-3.1-8b-instant",
+      "llama-3.3-70b-versatile",
     ];
     for (const model of groqModels) {
       const t0 = Date.now();

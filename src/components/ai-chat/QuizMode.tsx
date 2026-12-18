@@ -120,8 +120,15 @@ async function waitForImages(container: HTMLElement) {
       img.complete
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
-            img.onload = () => resolve();
-            img.onerror = () => resolve();
+            const timer = setTimeout(resolve, 4000);
+            img.onload = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            img.onerror = () => {
+              clearTimeout(timer);
+              resolve();
+            };
           })
     )
   );
@@ -145,9 +152,11 @@ function compareKey(text: string | null | undefined): string {
 function QuestionExtras({
   question,
   variant,
+  showHindi = false,
 }: {
   question: QuizQuestion;
   variant: "screen" | "pdf";
+  showHindi?: boolean;
 }) {
   const isPdf = variant === "pdf";
   const textStyle = isPdf ? { fontSize: "14.5px", lineHeight: 1.6 } : undefined;
@@ -169,17 +178,25 @@ function QuestionExtras({
     Boolean(question.columnI?.length) &&
     [...(question.columnI ?? []), ...(question.columnII ?? [])].every((it) => inStem(it.text));
 
+  const rq = question as RichBilingualQuestion;
+  const effectivePassage = (rq.passageEn || question.passage || "").trim();
+  const passageHi = showHindi ? (rq.passageHi || "").trim() : "";
+  const effectiveAssertion = (rq.assertionEn || question.assertionText || "").trim();
+  const assertionHi = showHindi ? (rq.assertionHi || "").trim() : "";
+  const effectiveReason = (rq.reasonEn || question.reasonText || "").trim();
+  const reasonHi = showHindi ? (rq.reasonHi || "").trim() : "";
+
   const hasColumns = Boolean(question.columnI?.length && question.columnII?.length) && !columnsInStem;
   const hasTable = Boolean(question.tableHeaders?.length && question.tableRows?.length);
   const hasStatements = statements.length > 0;
   const hasSequence = sequenceItems.length > 0;
   const hasFlowchart = flowchartSteps.length > 0;
   const hasImage = Boolean(question.imageRequired);
-  const hasPassage = !isPdf ? false : Boolean(question.passage?.trim()) && !inStem(question.passage);
+  const hasPassage = !isPdf ? false : Boolean(effectivePassage) && !inStem(effectivePassage);
   const hasAssertionReason =
     isPdf &&
-    Boolean(question.assertionText?.trim() && question.reasonText?.trim()) &&
-    !(inStem(question.assertionText) && inStem(question.reasonText));
+    Boolean(effectiveAssertion && effectiveReason) &&
+    !(inStem(effectiveAssertion) && inStem(effectiveReason));
   const hasStatementsFinal = isPdf && hasStatements;
 
   return (
@@ -189,7 +206,12 @@ function QuestionExtras({
           style={isPdf ? { ...textStyle, fontStyle: "italic", padding: "8px 12px", border: "1px solid #cbd5e1", marginBottom: "8px" } : undefined}
           className={isPdf ? undefined : "mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm italic dark:border-slate-700 dark:bg-slate-800"}
         >
-          <MathText text={question.passage ?? ""} />
+          <MathText text={effectivePassage} />
+          {isPdf && passageHi && passageHi !== effectivePassage && (
+            <div style={{ marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #cbd5e1", fontSize: "12.5px", color: "#334155" }}>
+              <MathText text={passageHi} />
+            </div>
+          )}
         </div>
       )}
 
@@ -197,12 +219,24 @@ function QuestionExtras({
         <div style={isPdf ? { marginBottom: "8px" } : undefined} className={isPdf ? undefined : "mb-3 space-y-2"}>
           <div style={textStyle} className={textClass}>
             <strong>Assertion (A): </strong>
-            <MathText text={question.assertionText ?? ""} />
+            <MathText text={effectiveAssertion} />
           </div>
+          {isPdf && assertionHi && (
+            <div style={{ fontSize: "12.5px", color: "#334155", marginBottom: "4px" }}>
+              <strong>अभिकथन (A): </strong>
+              <MathText text={assertionHi} />
+            </div>
+          )}
           <div style={textStyle} className={textClass}>
             <strong>Reason (R): </strong>
-            <MathText text={question.reasonText ?? ""} />
+            <MathText text={effectiveReason} />
           </div>
+          {isPdf && reasonHi && (
+            <div style={{ fontSize: "12.5px", color: "#334155" }}>
+              <strong>कारण (R): </strong>
+              <MathText text={reasonHi} />
+            </div>
+          )}
         </div>
       )}
 
@@ -360,22 +394,35 @@ function QuestionExtras({
   );
 }
 
-function estimateQuestionHeight(q: QuizQuestion): number {
+function estimateQuestionHeight(q: QuizQuestion, showHindi: boolean): number {
+  const rq = q as RichBilingualQuestion;
   let h = 24;
-  const textLen = q.text?.length || 40;
+  const textLen = (rq.textEn || q.text || "").length || 40;
   h += Math.ceil(textLen / 45) * 20;
-
-  if (q.passage?.trim()) {
-    h += 24 + Math.ceil(q.passage.length / 45) * 16;
+  if (showHindi && rq.textHi?.trim()) {
+    h += Math.ceil(rq.textHi.length / 42) * 18 + 6;
   }
-  if (q.columnI?.length && q.columnII?.length) {
-    h += 35 + Math.max(q.columnI.length, q.columnII.length) * 26;
+
+  const passageLen = (rq.passageEn || q.passage || "").length;
+  if (passageLen > 0) {
+    h += 24 + Math.ceil(passageLen / 45) * 16;
+    if (showHindi && rq.passageHi?.trim()) {
+      h += Math.ceil(rq.passageHi.length / 42) * 15 + 6;
+    }
+  }
+  const colLen = Math.max(
+    rq.columnIBilingual?.length ?? q.columnI?.length ?? 0,
+    rq.columnIIBilingual?.length ?? q.columnII?.length ?? 0
+  );
+  if (colLen > 0) {
+    h += 35 + colLen * (showHindi ? 42 : 26);
   }
   if (q.tableHeaders?.length && q.tableRows?.length) {
     h += 35 + q.tableRows.length * 24;
   }
-  if (q.statements?.length) {
-    h += 24 + q.statements.length * 22;
+  const stmtLen = rq.statementsBilingual?.length || q.statements?.length || 0;
+  if (stmtLen > 0) {
+    h += 24 + stmtLen * (showHindi ? 40 : 22);
   }
   if (q.sequenceItems?.length) {
     h += 45;
@@ -383,18 +430,18 @@ function estimateQuestionHeight(q: QuizQuestion): number {
   if (q.flowchartSteps?.length) {
     h += 50;
   }
-  if (q.assertionText?.trim() && q.reasonText?.trim()) {
-    h += 60;
+  if ((rq.assertionEn || q.assertionText)?.trim() && (rq.reasonEn || q.reasonText)?.trim()) {
+    h += showHindi ? 110 : 60;
   }
   if (q.imageRequired) {
     h += 130;
   }
 
-  const isShortOptions = q.options?.every((opt) => opt.length <= 18) ?? false;
+  const isShortOptions = !showHindi && (q.options?.every((opt) => opt.length <= 18) ?? false);
   if (isShortOptions) {
     h += Math.ceil((q.options?.length || 4) / 2) * 26 + 10;
   } else {
-    h += (q.options?.length || 4) * 28 + 10;
+    h += (q.options?.length || 4) * (showHindi ? 44 : 28) + 10;
   }
 
   return h;
@@ -407,7 +454,7 @@ interface QuestionPage {
   right: (QuizQuestion & { globalIndex: number })[];
 }
 
-function partitionQuestionsIntoPages(questions: QuizQuestion[]): QuestionPage[] {
+function partitionQuestionsIntoPages(questions: QuizQuestion[], showHindi: boolean): QuestionPage[] {
   const pages: QuestionPage[] = [];
   const MAX_COL_HEIGHT = 860;
   const SUBJECT_HEADER_HEIGHT = 45;
@@ -431,7 +478,7 @@ function partitionQuestionsIntoPages(questions: QuizQuestion[]): QuestionPage[] 
     let currentRightHeight = SUBJECT_HEADER_HEIGHT;
 
     subjQuestions.forEach((q) => {
-      const qHeight = estimateQuestionHeight(q);
+      const qHeight = estimateQuestionHeight(q, showHindi);
 
       if (currentCol === "left") {
         if (currentLeftHeight + qHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
@@ -469,7 +516,8 @@ function partitionQuestionsIntoPages(questions: QuizQuestion[]): QuestionPage[] 
   return pages;
 }
 
-function estimateSolutionHeight(q: QuizQuestion): number {
+function estimateSolutionHeight(q: QuizQuestion, showHindi: boolean): number {
+  const rq = q as RichBilingualQuestion;
   let h = 28;
   if (q.explanationSteps?.length) {
     h += q.explanationSteps.reduce(
@@ -477,7 +525,10 @@ function estimateSolutionHeight(q: QuizQuestion): number {
       0
     );
   } else {
-    h += Math.max(26, Math.ceil((q.explanation?.length || 50) / 45) * 16);
+    h += Math.max(26, Math.ceil(((rq.solutionEn || q.explanation || "").length || 50) / 45) * 16);
+  }
+  if (showHindi && rq.solutionHi?.trim()) {
+    h += Math.max(24, Math.ceil(rq.solutionHi.length / 42) * 15 + 8);
   }
   return h + 14;
 }
@@ -489,10 +540,10 @@ interface SolutionPage {
   right: (QuizQuestion & { globalIndex: number })[];
 }
 
-function partitionSolutionsIntoPages(questions: QuizQuestion[]): SolutionPage[] {
+function partitionSolutionsIntoPages(questions: QuizQuestion[], showHindi: boolean): SolutionPage[] {
   const pages: SolutionPage[] = [];
   const MAX_COL_HEIGHT = 860;
-  const ANSWER_KEY_HEIGHT = 140;
+  const ANSWER_KEY_HEIGHT = Math.max(120, Math.ceil(questions.length / 5) * 22 + 56);
 
   const indexedQuestions = questions.map((q, idx) => ({ ...q, globalIndex: idx + 1 }));
 
@@ -508,7 +559,7 @@ function partitionSolutionsIntoPages(questions: QuizQuestion[]): SolutionPage[] 
   let currentRightHeight = ANSWER_KEY_HEIGHT;
 
   indexedQuestions.forEach((q) => {
-    const sHeight = estimateSolutionHeight(q);
+    const sHeight = estimateSolutionHeight(q, showHindi);
 
     if (currentCol === "left") {
       if (currentLeftHeight + sHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
@@ -661,23 +712,83 @@ function PdfPageFooter({
 function PdfQuestionBlock({
   q,
   globalIndex,
+  showHindi,
 }: {
   q: QuizQuestion & { globalIndex: number };
   globalIndex: number;
+  showHindi: boolean;
 }) {
+  const rq = q as RichBilingualQuestion;
+  const stemEn = (rq.textEn || q.text || "").trim();
+  const stemHi = showHindi ? (rq.textHi || "").trim() : "";
+  const optsEn = rq.optionsEn && rq.optionsEn.length === 4 ? rq.optionsEn : q.options;
+  const optsHi = showHindi && rq.optionsHi && rq.optionsHi.length === 4 ? rq.optionsHi : undefined;
+  const hasBilingualStatements = Boolean(rq.statementsBilingual?.length);
+  const hasBilingualColumns = Boolean(rq.columnIBilingual?.length && rq.columnIIBilingual?.length);
+
   return (
     <div style={{ marginBottom: "18px", fontSize: "13.5px", lineHeight: 1.5, wordBreak: "break-word" }}>
       <div style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
         <strong style={{ minWidth: "22px", color: "#0f172a" }}>{globalIndex}.</strong>
         <div style={{ flex: 1 }}>
-          <MathText text={q.text} />
-          <QuestionExtras question={q} variant="pdf" />
+          {stemEn && <MathText text={stemEn} />}
+          {stemHi && stemHi !== stemEn && (
+            <div style={{ marginTop: "3px", fontSize: "12.5px", color: "#334155" }}>
+              <MathText text={stemHi} />
+            </div>
+          )}
+          {hasBilingualStatements && (
+            <div style={{ marginTop: "4px", paddingLeft: "8px", fontSize: "12.5px" }}>
+              {rq.statementsBilingual!.map((st, idx) => (
+                <div key={idx} style={{ marginBottom: "4px" }}>
+                  <div><strong>Statement {st.label || idx + 1}:</strong> <MathText text={st.en} /></div>
+                  {showHindi && st.hi?.trim() && (
+                    <div style={{ color: "#334155" }}><strong>कथन {st.label || idx + 1}:</strong> <MathText text={st.hi} /></div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {hasBilingualColumns && (
+            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "6px", fontSize: "12px" }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left", padding: "3px 6px", borderBottom: "1px solid #cbd5e1" }}>Column I</th>
+                  <th style={{ textAlign: "left", padding: "3px 6px", borderBottom: "1px solid #cbd5e1" }}>Column II</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rq.columnIBilingual!.map((c1, idx) => {
+                  const c2 = rq.columnIIBilingual![idx];
+                  return (
+                    <tr key={idx}>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top" }}>
+                        <div>{c1.label ? `${c1.label}. ` : ""}<MathText text={c1.en} /></div>
+                        {showHindi && c1.hi?.trim() && <div style={{ color: "#475569", fontSize: "11.5px" }}><MathText text={c1.hi} /></div>}
+                      </td>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top" }}>
+                        {c2 && (
+                          <>
+                            <div>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.en} /></div>
+                            {showHindi && c2.hi?.trim() && <div style={{ color: "#475569", fontSize: "11.5px" }}><MathText text={c2.hi} /></div>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {!hasBilingualStatements && !hasBilingualColumns && (
+            <QuestionExtras question={q} variant="pdf" showHindi={showHindi} />
+          )}
         </div>
       </div>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: q.options.every((opt) => opt.length <= 18) ? "1fr 1fr" : "1fr",
+          gridTemplateColumns: !optsHi && optsEn.every((opt) => opt.length <= 18) ? "1fr 1fr" : "1fr",
           columnGap: "10px",
           rowGap: "4px",
           marginTop: "6px",
@@ -685,14 +796,22 @@ function PdfQuestionBlock({
           paddingLeft: "26px",
         }}
       >
-        {q.options.map((opt, i) => (
-          <div key={i} style={{ display: "flex", gap: "4px" }}>
-            <span style={{ fontWeight: 600, color: "#334155" }}>({i + 1})</span>
-            <span>
-              <MathText text={opt} />
-            </span>
-          </div>
-        ))}
+        {optsEn.map((opt, i) => {
+          const hiOpt = optsHi?.[i]?.trim();
+          return (
+            <div key={i} style={{ display: "flex", gap: "4px" }}>
+              <span style={{ fontWeight: 600, color: "#334155" }}>({i + 1})</span>
+              <span>
+                <MathText text={opt} />
+                {hiOpt && hiOpt !== opt.trim() && (
+                  <span style={{ display: "block", fontSize: "12px", color: "#475569" }}>
+                    <MathText text={hiOpt} />
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -701,10 +820,16 @@ function PdfQuestionBlock({
 function PdfSolutionBlock({
   q,
   globalIndex,
+  showHindi,
 }: {
   q: QuizQuestion & { globalIndex: number };
   globalIndex: number;
+  showHindi: boolean;
 }) {
+  const rq = q as RichBilingualQuestion;
+  const solEn = rq.solutionEn || q.explanation || "Detailed solution not available.";
+  const solHi = showHindi ? (rq.solutionHi || "").trim() : "";
+
   return (
     <div style={{ marginBottom: "14px", fontSize: "13px", lineHeight: 1.5, wordBreak: "break-word" }}>
       <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
@@ -723,7 +848,12 @@ function PdfSolutionBlock({
             ))}
           </ol>
         ) : (
-          <MathText text={q.explanation || "Detailed solution not available."} />
+          <MathText text={solEn} />
+        )}
+        {solHi && solHi !== solEn.trim() && (
+          <div style={{ marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #cbd5e1", fontSize: "12px", color: "#475569" }}>
+            <MathText text={solHi} />
+          </div>
         )}
       </div>
     </div>
@@ -865,32 +995,55 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
     [questions, answersByIndex]
   );
 
+  const inflightGenerateRef = useRef(false);
+
   const runQuizRequest = useCallback(
     async (url: string, body: Record<string, unknown>, originStage: QuizStage = "modeSelect") => {
+      if (inflightGenerateRef.current) return;
+      inflightGenerateRef.current = true;
+      attemptIdRef.current = null;
+      setAttemptId(null);
+      dbQuizIdRef.current = null;
+      setDbQuizId(null);
       setStage("loading");
       setError(null);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 75_000);
       try {
+        const idempotencyKey =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         const response = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ ...body, idempotencyKey }),
+          signal: controller.signal,
         });
-        const data = (await response.json()) as {
+        const rawText = await response.text();
+        let data: {
           language?: string;
           questions?: QuizQuestion[];
           entries?: QuizConfigEntry[];
           quizId?: string;
           generationJobId?: string;
           error?: string;
-        };
-        if (!response.ok || !data.questions || !data.entries) {
-          setError(data.error ?? "Could not generate the quiz. Please try again.");
+          code?: string;
+          retryAvailable?: boolean;
+        } = {};
+        try {
+          data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+        } catch {
+          data = {};
+        }
+        if (!response.ok || !data.questions?.length || !data.entries?.length) {
+          setError(data.error ?? "Question generation is temporarily unavailable. Please try again.");
           setStage(originStage);
           return;
         }
         const respLang = normalizePracticeLanguage(data.language ?? body.language);
-        // Practice Mode always displays English + Hindi simultaneously
-        setActiveLanguage("hi");
+        // Sync active display language with the validated server response language
+        setActiveLanguage(respLang ?? "hi");
         if (respLang) {
           writeStoredPracticeLanguage(respLang);
         }
@@ -936,9 +1089,17 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
         );
         setTotalRemaining(totalSeconds);
         setStage("active");
-      } catch {
-        setError("Network error. Please try again.");
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === "AbortError";
+        setError(
+          isAbort
+            ? "Generation took too long and timed out. Please try again."
+            : "Network error. Please try again."
+        );
         setStage(originStage);
+      } finally {
+        clearTimeout(timeoutId);
+        inflightGenerateRef.current = false;
       }
     },
     []
@@ -1276,8 +1437,15 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
   }, [entries]);
   const totalMarks = questions.length * 4;
 
-  const questionPages = useMemo(() => partitionQuestionsIntoPages(questions), [questions]);
-  const solutionPages = useMemo(() => partitionSolutionsIntoPages(questions), [questions]);
+  const pdfShowHindi = isHindiMode(activeLanguage);
+  const questionPages = useMemo(
+    () => partitionQuestionsIntoPages(questions, pdfShowHindi),
+    [questions, pdfShowHindi]
+  );
+  const solutionPages = useMemo(
+    () => partitionSolutionsIntoPages(questions, pdfShowHindi),
+    [questions, pdfShowHindi]
+  );
   const totalNumberedPages = questionPages.length + solutionPages.length;
 
   const downloadReviewPdf = useCallback(async () => {
@@ -1314,7 +1482,9 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
           logging: false,
         });
 
-        const imgData = canvas.toDataURL("image/jpeg", 0.95);
+        const imgData = canvas.toDataURL("image/jpeg", 0.92);
+        canvas.width = 0;
+        canvas.height = 0;
         if (pageIndex > 0) {
           pdf.addPage();
         }
@@ -1322,9 +1492,11 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
         pageIndex++;
       }
 
-      const idPart = quizId || generateQuizId();
-      const chapterPart = (chapterLabel || "Full Syllabus").trim();
-      const topicPart = (topicLabel || "General").trim();
+      const sanitizeFilePart = (val: string) =>
+        val.replace(/[<>:"/\\|?*]+/g, "-").replace(/\s+/g, " ").trim();
+      const idPart = sanitizeFilePart(quizId || generateQuizId());
+      const chapterPart = sanitizeFilePart(chapterLabel || "Full Syllabus");
+      const topicPart = sanitizeFilePart(topicLabel || "General");
       const pdfFileName = `Quiz-${idPart}_${chapterPart}(${topicPart})-Atomic_Pathshala.pdf`;
 
       pdf.save(pdfFileName);
@@ -1343,7 +1515,6 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
       }
     } catch (err) {
       console.error("PDF generation failed:", err);
-      alert("PDF Error: " + String(err));
       setError("Could not generate PDF. Please try again.");
     } finally {
       setIsGeneratingPdf(false);
@@ -1560,12 +1731,12 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
               >
                 <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
                   {page.left.map((q) => (
-                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} />
+                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
                   ))}
                 </div>
                 <div style={{ paddingLeft: "12px" }}>
                   {page.right.map((q) => (
-                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} />
+                    <PdfQuestionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
                   ))}
                 </div>
               </div>
@@ -1671,12 +1842,12 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
               >
                 <div style={{ borderRight: "1px solid #e2e8f0", paddingRight: "12px" }}>
                   {sPage.left.map((q) => (
-                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} />
+                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
                   ))}
                 </div>
                 <div style={{ paddingLeft: "12px" }}>
                   {sPage.right.map((q) => (
-                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} />
+                    <PdfSolutionBlock key={q.id} q={q} globalIndex={q.globalIndex} showHindi={pdfShowHindi} />
                   ))}
                 </div>
               </div>
@@ -2300,7 +2471,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
             <div className="mb-2 mt-4">
               <BilingualQuestionView
                 question={currentQuestion as RichBilingualQuestion}
-                practiceLanguage="hi"
+                practiceLanguage={activeLanguage}
               />
             </div>
             <QuestionExtras question={currentQuestion} variant="screen" />
@@ -2361,7 +2532,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                         const optHi = rq.optionsHi?.[index];
                         const showSecondLine =
                           Boolean(optHi) &&
-                          isHindiMode("hi") &&
+                          isHindiMode(activeLanguage) &&
                           optHi!.trim() !== optEn.trim();
                         return (
                           <>
@@ -2390,7 +2561,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                 question={currentQuestion as RichBilingualQuestion}
                 selectedIndex={selectedIndexForCurrent}
                 showScoreBadge={true}
-                practiceLanguage="hi"
+                practiceLanguage={activeLanguage}
               />
             )}
 
@@ -2509,7 +2680,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                     <div className="mb-2">
                       <BilingualQuestionView
                         question={question as RichBilingualQuestion}
-                        practiceLanguage="hi"
+                        practiceLanguage={activeLanguage}
                       />
                     </div>
                     <QuestionExtras question={question} variant="screen" />
@@ -2548,7 +2719,7 @@ export function QuizMode({ onClose, showInstantFeedback = true, initialMode }: Q
                       question={question as RichBilingualQuestion}
                       selectedIndex={answer?.selectedIndex ?? null}
                       showScoreBadge={false}
-                      practiceLanguage="hi"
+                      practiceLanguage={activeLanguage}
                     />
                   </div>
                 );

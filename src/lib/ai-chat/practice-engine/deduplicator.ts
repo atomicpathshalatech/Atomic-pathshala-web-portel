@@ -30,19 +30,53 @@ export function jaccardSimilarity(a: string, b: string): number {
   return union === 0 ? 0 : intersection / union;
 }
 
+function extractQuestionBodyForSimilarity(
+  q: Pick<
+    RichBilingualQuestion,
+    | "text"
+    | "textEn"
+    | "assertionText"
+    | "assertionEn"
+    | "reasonText"
+    | "reasonEn"
+    | "statements"
+    | "passage"
+    | "passageEn"
+    | "columnI"
+    | "columnII"
+    | "columnIII"
+    | "sequenceItems"
+    | "tableRows"
+    | "flowchartSteps"
+  >
+): string {
+  return [
+    q.passageEn || q.passage || "",
+    q.textEn || q.text || "",
+    q.assertionEn || q.assertionText || "",
+    q.reasonEn || q.reasonText || "",
+    ...(q.statements || []),
+    ...(q.columnI || []).map((c) => `${c.label || ""}:${c.text || ""}`),
+    ...(q.columnII || []).map((c) => `${c.label || ""}:${c.text || ""}`),
+    ...(q.columnIII || []).map((c) => `${c.label || ""}:${c.text || ""}`),
+    ...(q.sequenceItems || []).map((s) => `${s.label || ""}:${s.text || ""}`),
+    ...(q.tableRows || []).map((r) => (Array.isArray(r) ? r.join(" ") : "")),
+    ...(q.flowchartSteps || []),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * Computes a structural + semantic fingerprint that catches:
  * - exact duplicates
  * - reordered options
  * - superficial number-change templates
+ * Includes match columns, passages, sequence items, and tables so distinct
+ * structured questions are never falsely flagged as duplicates.
  */
-export function computeSemanticFingerprint(q: Pick<RichBilingualQuestion, "text" | "textEn" | "assertionText" | "statements" | "options">): string {
-  const stem = [
-    q.textEn || q.text || "",
-    q.assertionText || "",
-    ...(q.statements || []),
-  ]
-    .join(" ")
+export function computeSemanticFingerprint(q: RichBilingualQuestion): string {
+  const stem = extractQuestionBodyForSimilarity(q)
     .toLowerCase()
     .replace(/\d+(\.\d+)?/g, "#") // collapse numbers to catch number-swap templates
     .replace(/\s+/g, " ")
@@ -66,11 +100,7 @@ export function isSemanticDuplicate(
   threshold: number = 0.78
 ): { duplicate: boolean; reason?: string } {
   const candFp = candidate.semanticFingerprint || computeSemanticFingerprint(candidate);
-  const candStem = [
-    candidate.textEn || candidate.text || "",
-    candidate.assertionText || "",
-    ...(candidate.statements || []),
-  ].join(" ");
+  const candStem = extractQuestionBodyForSimilarity(candidate);
 
   for (const item of existing) {
     if (item.semanticFingerprint && item.semanticFingerprint === candFp) {

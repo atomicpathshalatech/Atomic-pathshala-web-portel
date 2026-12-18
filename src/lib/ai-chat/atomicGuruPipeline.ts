@@ -26,13 +26,12 @@ function mapDifficultyToPrisma(diffStr?: string): Difficulty {
 }
 
 export async function resolveUserId(userId?: string | null): Promise<string | null> {
+  if (!userId || userId === "anonymous-student") {
+    return null;
+  }
   try {
-    if (userId) {
-      const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
-      if (existing) return existing.id;
-    }
-    const firstUser = await prisma.user.findFirst({ select: { id: true } });
-    return firstUser?.id || null;
+    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    return existing?.id || null;
   } catch {
     return null;
   }
@@ -224,8 +223,77 @@ export async function streamToQuestionBankDraft({
         D: q.options[3] || "",
       };
 
-      const isHindi = language === "hindi";
-      const fullStatement = formatFullQuestionStatement(q) || q.text;
+      const rich = q as QuizQuestion & {
+        textEn?: string;
+        textHi?: string;
+        optionsEn?: string[];
+        optionsHi?: string[];
+        solutionEn?: string;
+        solutionHi?: string;
+        assertionHi?: string;
+        reasonHi?: string;
+        passageHi?: string;
+        statementsBilingual?: Array<{ label?: string; en: string; hi: string }>;
+        columnIBilingual?: Array<{ label?: string; en: string; hi: string }>;
+        columnIIBilingual?: Array<{ label?: string; en: string; hi: string }>;
+      };
+      const isHindi = language === "hi" || language === "hindi";
+      const enStatement = formatFullQuestionStatement({ ...q, text: rich.textEn || q.text }) || rich.textEn || q.text;
+      const enOptionsArr = rich.optionsEn && rich.optionsEn.length === 4 ? rich.optionsEn : q.options;
+      const enOptionsMap: Record<string, string> = {
+        A: enOptionsArr[0] || "",
+        B: enOptionsArr[1] || "",
+        C: enOptionsArr[2] || "",
+        D: enOptionsArr[3] || "",
+      };
+
+      const translations: Array<{
+        language: "ENGLISH" | "HINDI";
+        statement: string;
+        options: Record<string, string>;
+        correctOptionIds: string[];
+        solution: string;
+      }> = [
+        {
+          language: "ENGLISH",
+          statement: enStatement,
+          options: enOptionsMap,
+          correctOptionIds: [correctLetter],
+          solution: rich.solutionEn || structured.solution,
+        },
+      ];
+
+      if (isHindi && rich.textHi?.trim() && Array.isArray(rich.optionsHi) && rich.optionsHi.length === 4) {
+        const hiStatement =
+          formatFullQuestionStatement({
+            ...q,
+            text: rich.textHi,
+            passage: rich.passageHi || undefined,
+            assertionText: rich.assertionHi || undefined,
+            reasonText: rich.reasonHi || undefined,
+            statements: rich.statementsBilingual?.map((s) => (s.label ? `${s.label}. ${s.hi}` : s.hi)),
+            columnI: rich.columnIBilingual?.map((c, idx) => ({
+              label: c.label || String.fromCharCode(65 + idx),
+              text: c.hi || c.en,
+            })),
+            columnII: rich.columnIIBilingual?.map((c, idx) => ({
+              label: c.label || ["P", "Q", "R", "S"][idx] || String(idx + 1),
+              text: c.hi || c.en,
+            })),
+          }) || rich.textHi;
+        translations.push({
+          language: "HINDI",
+          statement: hiStatement,
+          options: {
+            A: rich.optionsHi[0] || "",
+            B: rich.optionsHi[1] || "",
+            C: rich.optionsHi[2] || "",
+            D: rich.optionsHi[3] || "",
+          },
+          correctOptionIds: [correctLetter],
+          solution: rich.solutionHi || structured.solution,
+        });
+      }
 
       // Centralized create: fingerprint + concurrency-safe code + exact-dup
       // idempotency. `code` is honoured as the first attempt and reassigned on
@@ -244,15 +312,7 @@ export async function streamToQuestionBankDraft({
           tags: `ATOMIC_GURU_GENERATED, SOURCE_${sourceModule}${generationJobId ? `, JOB_${generationJobId}` : ""}`,
           createdById: safeUserId,
         },
-        [
-          {
-            language: isHindi ? "HINDI" : "ENGLISH",
-            statement: fullStatement,
-            options: optionsMap,
-            correctOptionIds: [correctLetter],
-            solution: structured.solution,
-          },
-        ],
+        translations,
         {
           versions: {
             create: {
@@ -260,8 +320,8 @@ export async function streamToQuestionBankDraft({
               editedById: safeUserId,
               changeType: "CREATE",
               snapshot: {
-                statement: fullStatement,
-                options: optionsMap,
+                statement: enStatement,
+                options: enOptionsMap,
                 correctOption: correctLetter,
                 explainQuestion: structured.explainQuestion,
                 concept: structured.concept,
