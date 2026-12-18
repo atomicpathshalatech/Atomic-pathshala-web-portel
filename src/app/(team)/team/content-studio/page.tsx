@@ -19,6 +19,7 @@ import {
   Pencil,
   Image as ImageIcon,
   BarChart3,
+  Film,
 } from "lucide-react";
 
 interface ProjectItem {
@@ -336,6 +337,19 @@ export default function ContentStudioHome() {
           hrefLabel="Open analytics"
         >
           <EmptyHint>Track reach, retention and what to make next with Analytics AI.</EmptyHint>
+        </CardShell>
+
+        {/* Post-Live Optimization */}
+        <CardShell
+          icon={<Film className="h-5 w-5" />}
+          title="Post-Live Optimization"
+          href="/team/content-studio/post-live"
+          hrefLabel="Open post-live"
+        >
+          <EmptyHint>
+            Turn a finished live class into chapters, a description, tags, a thumbnail review and
+            repurposing clips — preview &amp; copy, no auto-changes to YouTube.
+          </EmptyHint>
         </CardShell>
 
         {/* G. Saved Brand Assets */}

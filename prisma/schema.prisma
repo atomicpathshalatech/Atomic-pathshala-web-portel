@@ -10201,6 +10201,7 @@ model ContentProject {
   jobs              AiGenerationJob[]
   histories         ContentHistory[]
   packageSections   ContentPackageSection[]
+  youtubePackages   YoutubePackage[]
 
   @@index([ownerId])
   @@index([managerId])
@@ -11023,6 +11024,143 @@ model VideoReviewReport {
 
   @@index([videoId])
   @@map("video_review_reports")
+}
+
+// ==========================================================================
+// PROMPT 04: YOUTUBE GROWTH INTELLIGENCE & SEO ENGINE
+// ==========================================================================
+
+// §3+§7 — one consolidated "Complete YouTube Package" per build, versioned by row.
+// Stitches the real SeoPackage + thumbnail concepts + search intent + competitor
+// gap into a single optimization package. Never stores invented metrics.
+model YoutubePackage {
+  id                     String         @id @default(cuid())
+  projectId              String
+  project                ContentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  primaryTitle           String         @db.Text
+  primaryTitleReason     String?        @db.Text
+  titleOptions           Json?          // Array<{ title, type, scores..., misleadingRisk, reasoning }>
+  description            String?        @db.Text
+  openingLines           Json?          // string[] — first lines optimized for clarity
+  chapters               Json?          // Array<{ timestamp, title }>
+  hashtags               String[]       @default([])
+  tags                   String[]       @default([])
+  targetSearchPhrases    String[]       @default([])
+  relatedKeywords        String[]       @default([])
+  playlistRecommendation String?        @db.Text
+  pinnedComment          String?        @db.Text
+  cta                    String?        @db.Text
+  thumbnailConceptIds    Json?          // string[] of ThumbnailConcept ids referenced
+  audienceIntent         Json?          // { summary, intents: Array<{ query, why }> }
+  competitorGap          Json?          // { summary, gaps: string[], evidence: Array<{title,url}> }
+  publishingStrategy     String?        @db.Text
+  seoPackageId           String?        // soft link to source SeoPackage
+  searchIntentId         String?        // soft link to SearchIntentReport
+  sourceOpportunityId    String?        // soft link to ContentOpportunity (competitor gap source)
+  providerUsed           String?
+  modelUsed              String?
+  createdById            String
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  @@index([projectId, createdAt])
+  @@map("youtube_packages")
+}
+
+// §4 — Search Intent Analysis. Evidence-tagged; degrades gracefully without OAuth.
+model SearchIntentReport {
+  id                   String           @id @default(cuid())
+  projectId            String?
+  topic                String
+  category             ResearchCategory @default(NEET)
+  language             String           @default("hi")
+  primaryIntents       Json             // Array<{ query, why, evidence }>
+  questions            Json             // Array<{ question, evidence }>
+  nextTopics           Json             // Array<{ topic, why }>
+  ownVideosToRecommend Json?            // Array<{ videoId, title, url, why }> — from our OWN channel
+  evidenceJson         Json             // { sources: Array<{title,url,sourceType}>, limitations: string[] }
+  providerUsed         String?
+  modelUsed            String?
+  createdById          String
+  createdAt            DateTime         @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([category, createdAt])
+  @@map("search_intent_reports")
+}
+
+// §2 — Regional Search Intelligence. Every claim tagged OBSERVED | ESTIMATE | SUGGESTION.
+model RegionalInsightReport {
+  id                  String           @id @default(cuid())
+  region              String           // INDIA | UP | BIHAR | ...
+  category            ResearchCategory @default(NEET)
+  languagePreferences Json             // Array<{ label, note, classification }>
+  searchPhrases       Json             // Array<{ phrase, classification, evidence }>
+  contentGaps         Json             // Array<{ gap, classification }>
+  observedVsEstimate  Json             // { observed: string[], estimate: string[], suggestion: string[] }
+  evidenceJson        Json             // { sources: Array<{title,url,sourceType}>, limitations: string[] }
+  providerUsed        String?
+  modelUsed           String?
+  createdById         String
+  createdAt           DateTime         @default(now())
+
+  @@index([region, category, createdAt])
+  @@map("regional_insight_reports")
+}
+
+// ==========================================================================
+// PROMPT 05: POST-LIVE REPLAY INTELLIGENCE & VIDEO OPTIMIZATION
+// ==========================================================================
+
+// One Post-Live Optimization Report per analyzed video. Analysis + recommendations
+// only — this module never writes to a YouTube channel. Chapter/clip timestamps are
+// derived from the real transcript and clamped to the video duration (never invented).
+model PostLiveOptimization {
+  id                  String   @id @default(cuid())
+  sourceType          String   // URL | CHANNEL_VIDEO | LIVE_SESSION | PROJECT
+  youtubeVideoId      String
+  channelKey          String?  // APP | MAIN (when resolved from our own channel)
+  videoUrl            String
+  durationSec         Int?
+  currentMetadata     Json     // snapshot at import: { title, description, tags, categoryId, thumbnails, playlistIds, stats, access }
+  transcriptSource    String?  // GEMINI_URL | CAPTIONS | MANUAL
+  transcriptJson      Json?    // Array<{ startSec, endSec, text }>
+  contentMap          Json?    // Array<{ startSec, topic }>
+  chapters            Json?    // Array<{ startSec, timestamp, title, topic, subtopics[], keywords[], confidence, needsReview }>
+  proposedDescription String?  @db.Text
+  tagsIntelligence    Json?    // { primary[], secondary[], longTail[], relatedQueries[], regional[], questionBased[], note }
+  thumbnailReview     Json?    // { working[], weak[], topicClear, mobileReadable, matchesContent, notes }
+  thumbnailConcepts   Json?    // Array<ThumbnailConcept>
+  playlistRecommendation Json? // { playlistId, title, channelKey, reason, belongsToChannel }
+  repurposeClips      Json?    // Array<{ type, startSec, endSec, title, why, confidence }>
+  itemApprovals       Json?    // { <section>: { approved, editedAt } }
+  status              String   @default("ANALYZING") // ANALYZING | READY | FAILED
+  analysisNote        String?  @db.Text
+  providerUsed        String?
+  modelUsed           String?
+  createdById         String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([youtubeVideoId, createdAt])
+  @@index([createdById, createdAt])
+  @@map("post_live_optimizations")
+}
+
+// §5 — saved Playlist Library, synced from a connected channel via YouTube Data API.
+model YoutubePlaylistRef {
+  id           String   @id @default(cuid())
+  channelKey   String   // APP | MAIN
+  playlistId   String
+  title        String
+  itemCount    Int      @default(0)
+  lastSyncedAt DateTime @default(now())
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  @@unique([channelKey, playlistId])
+  @@index([channelKey])
+  @@map("youtube_playlist_refs")
 }
 
 model SlideDeckProject {
