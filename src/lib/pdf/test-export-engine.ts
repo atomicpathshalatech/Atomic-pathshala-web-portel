@@ -63,6 +63,8 @@ export interface FormattedExportTest {
   name: string;
   code: string;
   examType: string;
+  testType?: string | null;
+  scheduleType?: string | null;
   durationMin: number;
   totalMarks: number;
   totalQuestions: number;
@@ -363,6 +365,8 @@ export async function fetchCanonicalTestData(testId: string): Promise<FormattedE
     name: test.name,
     code: test.code || `AP-TEST-${test.id.slice(-6).toUpperCase()}`,
     examType: test.examType || "NEET(UG)",
+    testType: test.testType ?? null,
+    scheduleType: test.batchSchedule?.type ?? null,
     durationMin: test.durationMin || 180,
     totalMarks,
     totalQuestions,
@@ -390,8 +394,19 @@ export function generateTestPaperHtml(
   const { withSolution, brandName = "ATOMIC PATHSHALA", autoPrint = false } = options;
   // A Chapter Test receives a full booklet cover with Chapter title substitution.
   // A DPP is basic practice: title strip only without booklet cover.
-  const isChapterTest = Boolean(test.chapter) || Boolean(options.isChapterTest) || test.examType === "CHAPTER_TEST" || test.name?.toLowerCase().includes("chapter test");
-  const isDpp = !isChapterTest && String(options.testPattern || test.examType || "").toUpperCase() === "DPP";
+  const explicitDpp =
+    String(options.testPattern || test.examType || "").toUpperCase() === "DPP" ||
+    String(test.testType || "").toUpperCase() === "DPP" ||
+    String(test.scheduleType || "").toUpperCase() === "DPP" ||
+    Boolean(test.code?.startsWith("DPPT-")) ||
+    Boolean(options.dppCoverHtml);
+  const isChapterTest =
+    !explicitDpp &&
+    (Boolean(test.chapter) ||
+      Boolean(options.isChapterTest) ||
+      test.examType === "CHAPTER_TEST" ||
+      test.name?.toLowerCase().includes("chapter test"));
+  const isDpp = explicitDpp;
   const footerCode = isChapterTest
     ? `CH-${(test.chapter?.title || test.name).slice(0, 18).toUpperCase().replace(/[^A-Z0-9]/g, "-")}`
     : isDpp

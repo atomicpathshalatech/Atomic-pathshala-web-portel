@@ -22,7 +22,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     if (!backing) return apiError("Add questions to this DPP before downloading it.", 409);
     const type = request.nextUrl.searchParams.get("type") === "questions" ? "questions" : "solutions";
     // One PDF: front page, questions, then the answer key and solutions.
-    return NextResponse.redirect(new URL(`/api/tests/${backing.testId}/pdf?type=${type}`, request.url), 302);
+    return NextResponse.redirect(new URL(`/api/tests/${backing.testId}/pdf?type=${type}`, request.url), {
+      status: 302,
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+    });
   } catch (error) {
     return handleApiError(error);
   }

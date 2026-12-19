@@ -20,7 +20,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 
     const type = request.nextUrl.searchParams.get("type") === "questions" ? "questions" : "solutions";
     const redirectUrl = new URL(`/api/tests/${backing.testId}/pdf?type=${type}`, request.url);
-    return NextResponse.redirect(redirectUrl, 302);
+    return NextResponse.redirect(redirectUrl, {
+      status: 302,
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+    });
   } catch (error) {
     return handleApiError(error);
   }

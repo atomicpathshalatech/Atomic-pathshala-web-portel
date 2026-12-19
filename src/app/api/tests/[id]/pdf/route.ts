@@ -58,8 +58,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       dppCoverHtml: await buildDppCoverForTestCode(testData.code, { logoUrl, solutions: withSolution }),
     });
 
-    // "img3-split": decoupled Question_Paper vs Answer_Key_and_Solutions + KaTeX/Hindi fixes.
-    const version = createHash("sha1").update("img3-split").update(html).digest("hex").slice(0, 16);
+    // "img4-dpp-full": unified DPP (cover + questions + answer key + solutions) + embedded KaTeX woff2.
+    const version = createHash("sha1").update("img4-dpp-full").update(html).digest("hex").slice(0, 16);
     const key = `test-pdfs/${params.id}/${type}-${version}.pdf`;
     const date = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" })
       .format(testData.createdAt || new Date())
@@ -86,7 +86,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       contentType: "application/pdf",
       contentDisposition: `${dispositionType}; filename="${encodeURIComponent(filename)}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
     });
-    return NextResponse.redirect(url, 302);
+    return NextResponse.redirect(url, {
+      status: 302,
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+    });
   } catch (error) {
     console.error("[test_pdf_error]", error);
     return apiError("Could not prepare the PDF right now. Please try again in a minute.", 500);
