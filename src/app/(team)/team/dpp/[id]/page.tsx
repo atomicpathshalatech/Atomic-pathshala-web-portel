@@ -95,6 +95,14 @@ export default async function DppDetailPage({ params }: { params: { id: string }
             <span className="material-symbols-outlined text-[16px]">download</span>
             DPP PDF
           </a>
+          <a
+            href={`/api/team/dpp/${dpp.id}/docx`}
+            className="h-8 px-3 rounded-lg border border-indigo-200 dark:border-indigo-800 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 inline-flex items-center gap-1"
+            title="Download editable Word (.docx) with Hindi font and native equations"
+          >
+            <span className="material-symbols-outlined text-[16px]">description</span>
+            Word (.docx)
+          </a>
           {canPublish && <DppBrandSettingsButton />}
         </div>
       </div>

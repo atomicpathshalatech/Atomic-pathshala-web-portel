@@ -253,6 +253,13 @@ export default async function DppListPage({
                         >
                           <Download className="w-4 h-4" />
                         </a>
+                        <a
+                          href={`/api/team/dpp/${dpp.id}/docx`}
+                          title="Download DPP Word (.docx)"
+                          className="h-8 px-2 rounded-lg flex items-center justify-center text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40 transition"
+                        >
+                          DOCX
+                        </a>
                       </>
                     )}
                     {canPublish && <DppStatusActions dppId={dpp.id} status={dpp.status} />}
