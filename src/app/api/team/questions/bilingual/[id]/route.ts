@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { bilingualQuestionSchema } from "@/lib/validation/question-v2";
 import { resolveSubjectChapterNames, legacyTagsToString } from "@/lib/questions/legacy";
+import { validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
 import { generateQuestionId } from "@/lib/questions/id-generator";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
@@ -67,6 +68,19 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       data.subjectId,
       data.chapterId || undefined
     );
+
+    // F-06: reject an edit that would leave the two language versions marking
+    // different options correct (or a key pointing at a missing option).
+    const answerKeyCheck = validateBilingualAnswerKey(
+      data.translations.map((t) => ({
+        language: t.language,
+        options: toOptionsJson(t),
+        correctOptionIds: t.correctOptionIds,
+      }))
+    );
+    if (!answerKeyCheck.ok) {
+      return apiError(answerKeyCheck.error || "Inconsistent bilingual answer key.", 400);
+    }
 
     const now = new Date();
     const currentVersion = existing.version || 1;

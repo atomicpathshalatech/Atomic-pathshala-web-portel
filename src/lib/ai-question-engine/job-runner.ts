@@ -7,6 +7,8 @@ import { withNewQuestionCode, toDifficulty } from "@/lib/questions/create-with-c
 import { createQuestion } from "@/lib/questions/question-management-service";
 import { bankTypeOf } from "./type-formats";
 import { resolveDraftEligibility, DRAFTABLE_STATUSES } from "./draft-eligibility";
+import { estimateDifficulty, reconcileDifficulty } from "./difficulty-estimator";
+import { sanitizeCitation } from "./citation-verify";
 import { attachFigure } from "./prepare-figure";
 import { runMultiModelAudit } from "@/lib/ai-provider/multi-model-hub";
 import { QuestionSnapshot } from "@/lib/ai-provider/types";
@@ -52,6 +54,8 @@ export interface StartJobParams {
   sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
   imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
   figurePreference?: "AUTO" | "MANUAL";
+  /** F-08: optional teacher style/emphasis instructions; never overrides topic/answer/syllabus rules. */
+  customInstruction?: string;
   language: GenerationLanguage;
   totalQuestions: number;
   generationPlan: GenerationPlan;
@@ -306,6 +310,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       primaryNature: params.primaryNature,
       sourceText: sourceText || undefined,
       sourceImageDescriptions: sourceImages.length > 0 ? sourceImages : undefined,
+      imageMode: params.imageMode,
+      figurePreference: params.figurePreference,
+      customInstruction: params.customInstruction,
       deadlineMs: startedAt + GENERATE_BUDGET_MS,
     });
 
@@ -313,6 +320,19 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
     await prisma.aiGenerationBatch.update({ where: { id: batchId }, data: { progress: 50, currentStep: "Drawing figures for visual questions..." } });
     for (const q of rawQuestions) {
       if (q.figure || q.sourceImageId) await attachFigure(q, batchId);
+    }
+
+    // F-14: verify each claimed citation against the actual source text BEFORE
+    // persisting. Drops hallucinated excerpts and page numbers not present in
+    // the source; never invents a citation. For non-source (pure topic) mode
+    // there is nothing to cite, so citation fields are cleared.
+    for (const q of rawQuestions) {
+      const cleaned = sanitizeCitation(
+        { sourceExcerpt: q.sourceExcerpt, sourcePageNumbers: q.sourcePageNumbers },
+        sourceText
+      );
+      q.sourceExcerpt = cleaned.sourceExcerpt || undefined;
+      q.sourcePageNumbers = cleaned.sourcePageNumbers;
     }
 
     // Persist all generated questions immediately so they are never lost if a worker timeout occurs!
@@ -453,6 +473,33 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
           } else {
             scores.overallScore = Math.min(scores.overallScore || 50, 40);
           }
+        }
+
+        // F-05: independent difficulty estimate. We do NOT trust the model's
+        // self-declared difficulty, nor do we silently relabel it. We attach a
+        // transparent estimate and flag a large (≥2 band) mismatch for review.
+        try {
+          const estimate = estimateDifficulty({
+            statement: snapshot.statement,
+            options: snapshot.options,
+            solution: snapshot.solution,
+            subject: snapshot.subject,
+            questionType: q.questionType,
+          });
+          const reconciliation = reconcileDifficulty(q.difficulty, estimate);
+          (report as any).difficultyAssessment = {
+            requested: reconciliation.requested,
+            estimated: reconciliation.estimated,
+            score: estimate.score,
+            bandsApart: reconciliation.bandsApart,
+            agree: reconciliation.agree,
+            signals: estimate.signals,
+          };
+          if (reconciliation.flag) {
+            report.issues.push(reconciliation.flag);
+          }
+        } catch (diffErr) {
+          console.error(`[JobRunner] Difficulty estimate failed for Q#${i + 1}:`, diffErr);
         }
       }
 

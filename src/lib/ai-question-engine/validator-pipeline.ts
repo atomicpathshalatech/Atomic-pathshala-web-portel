@@ -69,6 +69,16 @@ export async function runQuestionValidationPipeline({
   batchQuestionsSoFar?: RawAiGeneratedQuestion[];
   /** Topics the teacher selected for the batch (empty = any topic of the chapter). */
   allowedTopics?: string[];
+  /**
+   * F-15: skip the single-model legacy AI validation (the `aiProvider` solve +
+   * audit below). The BATCH path (job-runner) sets this true because the
+   * adversarial multi-model QC engine (Gemini L1 / OpenAI L2 / Groq|Claude L3 +
+   * math/chem/consensus) already runs there and supersedes it. The legacy check
+   * is NOT dead code: the single-question REGENERATE path
+   * (src/app/api/team/ai-questions/regenerate/route.ts) calls this pipeline
+   * WITHOUT this flag, so the legacy AI validation still runs there. Do not
+   * delete it without re-wiring regenerate onto the multi-model engine.
+   */
   skipLegacyAiCheck?: boolean;
 }): Promise<{
   report: QuestionValidationReport;

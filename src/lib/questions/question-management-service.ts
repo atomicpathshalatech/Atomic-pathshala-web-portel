@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { questionFingerprint } from "@/lib/pyq/fingerprint";
 import { withNewQuestionCode } from "@/lib/questions/create-with-code";
-import { sanitizeTranslationsForCreate } from "@/lib/questions/question-integrity";
+import { sanitizeTranslationsForCreate, validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
 
 /**
  * ATOMIC QUESTION BANK — centralized question creation service.
@@ -130,6 +130,17 @@ export async function createQuestion(
   if (validTranslations.length === 0) {
     throw Object.assign(
       new Error("Question creation rejected: at least one translation with a non-empty statement is required."),
+      { statusCode: 400 }
+    );
+  }
+
+  // F-06: never persist a question whose English and Hindi versions mark
+  // different options correct, or whose answer key points at a non-existent
+  // option. Languages that don't declare a key (statement-only rows) are ignored.
+  const answerKeyCheck = validateBilingualAnswerKey(validTranslations);
+  if (!answerKeyCheck.ok) {
+    throw Object.assign(
+      new Error(`Question creation rejected: ${answerKeyCheck.error}`),
       { statusCode: 400 }
     );
   }

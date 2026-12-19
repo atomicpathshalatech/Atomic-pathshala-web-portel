@@ -4,8 +4,17 @@ import { authOptions } from "@/lib/auth";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
+import { prisma } from "@/lib/db";
 import { startGenerationJob } from "@/lib/ai-question-engine/job-runner";
 import { GenerationLanguage, NeetDifficulty } from "@/lib/ai-question-engine/types";
+
+// F-11: generous server-side limits on this expensive LLM endpoint. Sized for
+// real classroom use (a teacher queuing a few batches) while stopping runaway
+// loops / abuse. Enforced via the shared Postgres (reliable across serverless
+// lambdas, unlike in-memory counters) using the AiGenerationBatch records the
+// job already writes — no new infrastructure.
+const MAX_CONCURRENT_BATCHES = 3;
+const MAX_BATCHES_PER_MINUTE = 6;
 
 // The batch runs in the background of this request (waitUntil) — give it the
 // full 300 s; the worker keeps inside that budget.
@@ -16,6 +25,29 @@ export async function POST(request: NextRequest) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.QUESTION_CREATE);
+
+    // F-11: rate limit before doing any expensive work.
+    const since = new Date(Date.now() - 60_000);
+    const [recentCount, inProgressCount] = await Promise.all([
+      prisma.aiGenerationBatch.count({
+        where: { createdById: session.user.id, createdAt: { gte: since } },
+      }),
+      prisma.aiGenerationBatch.count({
+        where: { createdById: session.user.id, status: "PROCESSING" },
+      }),
+    ]);
+    if (inProgressCount >= MAX_CONCURRENT_BATCHES) {
+      return apiError(
+        `You already have ${MAX_CONCURRENT_BATCHES} generation batches running. Please wait for one to finish before starting another.`,
+        429
+      );
+    }
+    if (recentCount >= MAX_BATCHES_PER_MINUTE) {
+      return apiError(
+        "Too many generation requests in the last minute. Please wait a moment and try again.",
+        429
+      );
+    }
 
     const body = await request.json();
     const {
@@ -31,6 +63,7 @@ export async function POST(request: NextRequest) {
       sourceMode,
       imageMode,
       figurePreference,
+      customInstruction,
       language = "BOTH",
       totalQuestions = 10,
       generationPlan,
@@ -44,6 +77,26 @@ export async function POST(request: NextRequest) {
     }
     if (method === "PDF" && !sourcePdfId) {
       return apiError("sourcePdfId is mandatory for BY PDF generation mode.", 400);
+    }
+
+    // F-08: optional teacher custom instructions. Bounded server-side; the
+    // prompt builder applies them only where they do not override topic,
+    // syllabus, question-type, difficulty, or answer-key rules.
+    let customInstructionClean: string | undefined;
+    if (customInstruction !== undefined && customInstruction !== null) {
+      if (typeof customInstruction !== "string") {
+        return apiError("customInstruction must be a string.", 400);
+      }
+      const trimmed = customInstruction.trim();
+      if (trimmed.length > 1000) {
+        return apiError("customInstruction must be 1000 characters or fewer.", 400);
+      }
+      customInstructionClean = trimmed || undefined;
+    }
+
+    // F-07: reject a contradictory figure configuration up front.
+    if (imageMode === "NONE" && (questionTypes.includes("DIAGRAM_BASED") || questionTypes.includes("IMAGE_BASED"))) {
+      return apiError("Image mode NONE cannot be combined with diagram/image-based question types.", 400);
     }
 
     const qty = Math.max(1, Math.min(100, Number(totalQuestions) || 10));
@@ -76,6 +129,7 @@ export async function POST(request: NextRequest) {
       sourceMode,
       imageMode,
       figurePreference,
+      customInstruction: customInstructionClean,
       language: language as GenerationLanguage,
       totalQuestions: qty,
       generationPlan: plan,

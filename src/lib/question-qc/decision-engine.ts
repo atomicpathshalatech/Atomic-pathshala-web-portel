@@ -13,8 +13,12 @@ import {
   MathematicalValidationResult,
   QualityStatus,
   QuestionSnapshot,
+  ReviewQuorum,
   SingleModelReview,
 } from "../ai-provider/types";
+
+/** Minimum genuine (non-failed, non-abstaining) approvals required to auto-approve (F-09). */
+export const QUORUM_MIN_APPROVALS = 2;
 
 export function evaluateFinalQualityDecision(
   snapshot: QuestionSnapshot,
@@ -56,7 +60,9 @@ export function evaluateFinalQualityDecision(
       ncertAlignment: live[0]!.ncertAlignment,
       ambiguityDetected: false,
       multipleCorrectOptionsDetected: false,
-      decision: "APPROVE",
+      // F-09: an unavailable provider ABSTAINS. It is never silently converted
+      // into an APPROVE vote; approval must come from the reviewers that ran.
+      decision: "ABSTAIN",
       rejectionReasons: [],
     });
     if (isGeminiFailed) {
@@ -80,6 +86,30 @@ export function evaluateFinalQualityDecision(
     reasons.push(...failedProviders.map(p => `AI Provider Service Notice: ${p}`));
     disagreements.push(...failedProviders.map(p => `Provider unavailable: ${p}`));
   }
+
+  // F-09: honest quorum accounting. Failed providers are tracked separately
+  // from genuine reviewers and never counted as approvals.
+  const failedProvidersAll = [
+    isGeminiFailed ? "Gemini" : null,
+    isOpenAiFailed ? "OpenAI" : null,
+    isClaudeFailed ? (claudeReview.provider === "groq" ? "Groq" : "Claude") : null,
+  ].filter(Boolean) as string[];
+  const reviewTriple = [geminiReview, openaiReview, claudeReview];
+  const failedFlags = [isGeminiFailed, isOpenAiFailed, isClaudeFailed];
+  // Approvals are counted ONLY among reviewers that genuinely ran — a failed
+  // provider's leftover vote is never counted (F-09).
+  const genuineApprovals = reviewTriple.filter((r, i) => r.decision === "APPROVE" && !failedFlags[i]).length;
+  const abstainCount = reviewTriple.filter((r) => r.decision === "ABSTAIN").length;
+  const reviewQuorum: ReviewQuorum = {
+    completed: Math.max(0, reviewTriple.length - failedCount),
+    approved: genuineApprovals,
+    abstained: failedCount === 1 ? 1 : 0,
+    failed: failedCount > 1 ? failedCount : 0,
+    required: QUORUM_MIN_APPROVALS,
+    met: genuineApprovals >= QUORUM_MIN_APPROVALS,
+    abstainedProviders: failedCount === 1 ? failedProvidersAll : [],
+    failedProviders: failedCount > 1 ? failedProvidersAll : [],
+  };
 
   // 1. Cross-model answer key consistency comparison
   const storedKey = (snapshot.storedAnswer || []).map((k) => k.trim().toUpperCase()).sort().join(",");
@@ -193,14 +223,18 @@ export function evaluateFinalQualityDecision(
     } else if (disagreements.length > 0) {
       finalStatus = "MANUAL_REVIEW_REQUIRED";
     } else if (
-      geminiReview.decision === "APPROVE" &&
-      openaiReview.decision === "APPROVE" &&
-      claudeReview.decision === "APPROVE" &&
+      // F-09: approval requires a genuine quorum of APPROVE votes (≥ 2) with the
+      // remainder only abstaining — never a fabricated vote, never a single
+      // surviving reviewer. REJECT/NEEDS_REVISION are handled above or fall
+      // through to manual review.
+      reviewQuorum.met &&
+      genuineApprovals + abstainCount === reviewTriple.length &&
       mathValidation.valid &&
       chemValidation.valid
     ) {
-      // Unanimous approval (of the two that answered, when one abstained)
-      finalStatus = abstained ? "APPROVED_AFTER_VERIFICATION" : "APPROVED_BY_ALL";
+      // Unanimous approval of the reviewers that genuinely ran. When one
+      // abstained we report APPROVED_AFTER_VERIFICATION, never "unanimous by all three".
+      finalStatus = abstainCount > 0 ? "APPROVED_AFTER_VERIFICATION" : "APPROVED_BY_ALL";
       eligibleForApproval = true;
     } else {
       finalStatus = "MANUAL_REVIEW_REQUIRED";
@@ -277,6 +311,7 @@ export function evaluateFinalQualityDecision(
     finalStatus,
     reasons: Array.from(new Set(reasons)),
     eligibleForApproval,
+    reviewQuorum,
     evaluatedAt: new Date().toISOString(),
   };
 }

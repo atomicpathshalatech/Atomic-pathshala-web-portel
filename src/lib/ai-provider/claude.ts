@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { QuestionSnapshot, SingleModelReview } from "./types";
+import { wrapUntrustedSource } from "./source-safety";
 
 function getClaudeClient(): Anthropic | null {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -79,8 +80,7 @@ Stated Answer Key: ${(snapshot.storedAnswer || []).join(", ")}
 Stated Solution: ${snapshot.solution || "None"}
 Subject: ${snapshot.subject} | Chapter: ${snapshot.chapter || "N/A"} | Topic: ${snapshot.topic || "N/A"}
 
-${sourceContext ? `REFERENCE EVIDENCE:
-${sourceContext}` : ""}
+${wrapUntrustedSource("REFERENCE EVIDENCE", sourceContext)}
 
 Return ONLY a JSON response in this exact schema:
 {

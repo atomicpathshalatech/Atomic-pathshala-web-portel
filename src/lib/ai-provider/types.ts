@@ -21,7 +21,7 @@ export type QualityStatus =
   | "MANUAL_REVIEW_REQUIRED"
   | "API_FAILURE";
 
-export type ReviewDecision = "APPROVE" | "REJECT" | "NEEDS_REVISION";
+export type ReviewDecision = "APPROVE" | "REJECT" | "NEEDS_REVISION" | "ABSTAIN";
 
 export type NcertSupportStatus =
   | "DIRECT"       // Directly supported by NCERT text/diagram
@@ -135,6 +135,28 @@ export interface ChemicalValidationResult {
   details?: Record<string, any>;
 }
 
+/**
+ * Honest accounting of who actually reviewed (Finding F-09). A reviewer that
+ * failed/timed-out is NOT counted as an approval, and approval requires a
+ * genuine quorum — never a single surviving reviewer, never a fabricated vote.
+ */
+export interface ReviewQuorum {
+  /** Reviewers that genuinely completed a review (did not fail/abstain). */
+  completed: number;
+  /** Genuine APPROVE votes among completed reviewers. */
+  approved: number;
+  /** Reviewers that abstained (one provider down, judged by the rest). */
+  abstained: number;
+  /** Reviewers that failed/were unavailable. */
+  failed: number;
+  /** Minimum genuine approvals required for auto-approval eligibility. */
+  required: number;
+  /** True when `approved >= required`. */
+  met: boolean;
+  abstainedProviders: string[];
+  failedProviders: string[];
+}
+
 export interface FinalQualityDecision {
   finalQuestion: string;
   finalOptions: Record<string, string>;
@@ -163,7 +185,10 @@ export interface FinalQualityDecision {
   finalStatus: QualityStatus;
   reasons: string[];
   eligibleForApproval: boolean;
-  
+
+  // Quorum accounting (F-09)
+  reviewQuorum?: ReviewQuorum;
+
   // Timestamp
   evaluatedAt: string;
 }

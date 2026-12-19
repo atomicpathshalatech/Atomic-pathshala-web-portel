@@ -251,6 +251,9 @@ export class GeminiProvider implements AIProvider {
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
     avoidStatements?: string[];
+    imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
+    figurePreference?: "AUTO" | "MANUAL";
+    customInstruction?: string;
   }): Promise<RawAiGeneratedQuestion[]> {
     const prompt = buildQuestionGenerationPrompt(params);
 
@@ -356,6 +359,9 @@ export class GeminiProvider implements AIProvider {
     primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
+    imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
+    figurePreference?: "AUTO" | "MANUAL";
+    customInstruction?: string;
     deadlineMs?: number;
   }): Promise<RawAiGeneratedQuestion[]> {
     const totalRequested = Object.values(params.questionTypeCounts).reduce((a, b) => a + b, 0);

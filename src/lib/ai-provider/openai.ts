@@ -6,6 +6,7 @@
 import OpenAI from "openai";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { QuestionSnapshot, SingleModelReview } from "./types";
+import { wrapUntrustedSource } from "./source-safety";
 
 function cleanKey(raw?: string): string | null {
   if (!raw) return null;
@@ -83,8 +84,7 @@ Stated Answer Key: ${(snapshot.storedAnswer || []).join(", ")}
 Stated Solution: ${snapshot.solution || "None"}
 Subject: ${snapshot.subject} | Chapter: ${snapshot.chapter || "N/A"} | Topic: ${snapshot.topic || "N/A"}
 
-${sourceContext ? `SOURCE MATERIAL REFERENCE:
-${sourceContext}` : ""}
+${wrapUntrustedSource("SOURCE MATERIAL REFERENCE", sourceContext)}
 
 DO NOT take the stated answer for granted. Derive the answer step-by-step from fundamental principles.
 Check if any options are physically impossible, chemically invalid, or mathematically wrong.

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { getCurrentUser } from "@/lib/ai-chat/auth";
@@ -5,7 +6,10 @@ import {
   hasActiveSubscription,
   getDailyQuestionsUsed,
   recordQuestionUsage,
+  checkGuestUsage,
+  recordGuestUsage,
   DAILY_FREE_LIMIT,
+  GUEST_DAILY_LIMIT,
 } from "@/lib/ai-chat/access";
 import {
   persistPracticeQuiz,
@@ -38,6 +42,34 @@ export async function POST(request: NextRequest) {
     };
 
     const user = await getCurrentUser();
+
+    // F-12: meter unauthenticated (guest) LLM generation. Previously a request
+    // with no studentId skipped the subscription/limit check entirely, so guests
+    // had unlimited generation. We now enforce the existing guest daily cap,
+    // keyed by a privacy-preserving hash of IP + user-agent (the guestUsage
+    // table also stores the IP, matching its original design). This cannot be
+    // bypassed by changing the client-supplied requestId.
+    let guestId: string | null = null;
+    let guestIp = "";
+    if (!user?.id) {
+      const fwd = request.headers.get("x-forwarded-for") || "";
+      guestIp =
+        (fwd.split(",")[0] || "").trim() ||
+        (request.headers.get("x-real-ip") || "").trim() ||
+        "unknown";
+      const ua = request.headers.get("user-agent") || "";
+      guestId = "guest:" + crypto.createHash("sha256").update(`${guestIp}|${ua}`).digest("hex").slice(0, 24);
+      const gate = await checkGuestUsage(guestId, guestIp);
+      if (!gate.allowed) {
+        return NextResponse.json(
+          {
+            error: `Aaj ke free guest sawaal (${GUEST_DAILY_LIMIT}) khatam ho gaye. Login karke unlimited practice karein.`,
+            code: "GUEST_LIMIT_REACHED",
+          },
+          { status: 429 }
+        );
+      }
+    }
 
     const result = await executeGlobalGeneration(
       {
@@ -147,6 +179,11 @@ export async function POST(request: NextRequest) {
         },
         { status: result.status }
       );
+    }
+
+    // F-12: count this successful guest generation (skip cache hits).
+    if (guestId && !result.fromCache) {
+      await recordGuestUsage(guestId, guestIp).catch(() => undefined);
     }
 
     return NextResponse.json({

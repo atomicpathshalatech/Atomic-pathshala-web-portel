@@ -8,6 +8,7 @@
 import OpenAI from "openai";
 import { parseAiJson } from "@/lib/ai/latex-json";
 import { QuestionSnapshot, SingleModelReview } from "./types";
+import { wrapUntrustedSource } from "./source-safety";
 
 function cleanKey(raw?: string): string | null {
   if (!raw) return null;
@@ -165,7 +166,7 @@ ${JSON.stringify(snapshot.storedAnswer)}
 CLAIMED SOLUTION:
 ${snapshot.solution || "None"}
 
-${sourceContext ? `SOURCE NCERT REFERENCE:\n${sourceContext}\n` : ""}
+${wrapUntrustedSource("SOURCE NCERT REFERENCE", sourceContext)}
 
 TASKS:
 1. Solve independently. Which option letter is definitively correct?

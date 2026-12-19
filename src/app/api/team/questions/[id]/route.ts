@@ -7,7 +7,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { computeQuestionContentHash } from "@/lib/questions/content-hash";
-import { hasNonEmptyStatement, normalizeTranslationLanguage } from "@/lib/questions/question-integrity";
+import { hasNonEmptyStatement, normalizeTranslationLanguage, validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
@@ -121,6 +121,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             : fallbackCorrectIds,
         solution: resolvedSolution,
       };
+
+      // F-06: a single-language edit must not make this language disagree with
+      // the OTHER stored language about which option is correct. Project the
+      // post-edit translation set and validate before writing.
+      const projected = [
+        ...existing.translations
+          .filter((t) => normalizeTranslationLanguage(t.language) !== lang)
+          .map((t) => ({
+            language: t.language,
+            options: t.options,
+            correctOptionIds: t.correctOptionIds,
+          })),
+        { language: lang, options: translationPayload.options, correctOptionIds: translationPayload.correctOptionIds },
+      ];
+      const answerKeyCheck = validateBilingualAnswerKey(projected);
+      if (!answerKeyCheck.ok) {
+        return apiError(answerKeyCheck.error || "Inconsistent bilingual answer key.", 400);
+      }
 
       questionUpdateData.translations = {
         upsert: {
