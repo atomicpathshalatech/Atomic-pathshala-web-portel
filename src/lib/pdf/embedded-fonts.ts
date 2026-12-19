@@ -101,16 +101,15 @@ export function getEmbeddedKatexCss(): string {
     const raw = readFileSync(katexPath, "utf8");
     cachedKatexCss = raw.replace(/url\(fonts\/([^)]+)\)/g, (_match, file: string) => {
       const cleanFile = file.split("?")[0]!.split("#")[0]!.trim();
+      // Chromium only needs woff2; skipping legacy woff/ttf avoids tripling HTML size.
+      if (!cleanFile.endsWith(".woff2")) {
+        return `url(https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/fonts/${cleanFile})`;
+      }
       const fontPath = join(fontsDir, cleanFile);
       if (existsSync(fontPath)) {
         try {
           const b64 = readFileSync(fontPath).toString("base64");
-          const mime = cleanFile.endsWith(".woff2")
-            ? "font/woff2"
-            : cleanFile.endsWith(".woff")
-            ? "font/woff"
-            : "font/ttf";
-          return `url(data:${mime};base64,${b64})`;
+          return `url(data:font/woff2;base64,${b64})`;
         } catch {}
       }
       return `url(https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/fonts/${cleanFile})`;

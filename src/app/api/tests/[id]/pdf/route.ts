@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { apiError } from "@/lib/api/response";
 import { fetchCanonicalTestData, generateTestPaperHtml } from "@/lib/pdf/test-export-engine";
+import { validatePdfExportData } from "@/lib/pdf/dpp-pdf-qa";
 import { renderBookletPdf } from "@/lib/pdf/html-to-pdf";
 import { inlineBookletImages } from "@/lib/pdf/inline-images";
 import { studentPaperBlockReason } from "@/lib/tests/paper-access";
@@ -35,6 +36,15 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 
     const testData = await fetchCanonicalTestData(params.id);
     if (!testData) return apiError("Test not found", 404);
+
+    const qa = validatePdfExportData(testData, { withSolution });
+    if (qa.warnings.length > 0) {
+      console.warn("[test_pdf_qa_warnings]", { testId: params.id, warnings: qa.warnings });
+    }
+    if (!qa.ok) {
+      console.error("[test_pdf_qa_failed]", { testId: params.id, errors: qa.errors });
+      return apiError(`PDF validation failed: ${qa.errors.slice(0, 3).join("; ")}`, 422);
+    }
 
     const logoUrl = brandLogoDataUrl();
     const html = generateTestPaperHtml(testData, {

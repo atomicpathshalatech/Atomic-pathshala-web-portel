@@ -73,12 +73,12 @@ export async function renderBookletPdf(html: string, opts: { timeoutMs?: number 
   try {
     const page = await browser.newPage();
     await page.emulateMediaType("print");
-    // Wait for networkidle0 so KaTeX CSS/fonts & Noto Sans Devanagari finish loading;
-    // fall back to "load" if a third-party connection stays open past half the timeout.
+    // Wait briefly for networkidle0 (external images/CDN fonts), then fall back to
+    // domcontentloaded — embedded Times/Kokila/KaTeX fonts are already inline.
     try {
-      await page.setContent(html, { waitUntil: "networkidle0", timeout: Math.min(timeout, 25_000) });
+      await page.setContent(html, { waitUntil: "networkidle0", timeout: Math.min(timeout, 15_000) });
     } catch {
-      await page.setContent(html, { waitUntil: "load", timeout });
+      await page.setContent(html, { waitUntil: "domcontentloaded", timeout });
     }
     // The booklet lays itself out (pagination) and then marks <html> ready.
     await page.waitForSelector("html.booklet-ready", { timeout });

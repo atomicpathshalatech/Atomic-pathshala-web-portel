@@ -92,7 +92,11 @@ const nextConfig = {
     // export-pdf, the cron safety net, pptx export, …).
     outputFileTracingIncludes: {
       "*": ["public/brand/logo.png", "public/atomic-logo.png", "public/brand/signature.*"],
-      "/api/tests/[id]/pdf": ["node_modules/@sparticuz/chromium/bin/**"],
+      "/api/tests/[id]/pdf": [
+        "node_modules/@sparticuz/chromium/bin/**",
+        "public/fonts/**",
+        "node_modules/katex/dist/**",
+      ],
       // ID cards are printed to PDF by headless Chromium.
       "/api/id-card/pdf": ["node_modules/@sparticuz/chromium/bin/**"],
       "/api/team/id-cards/[userId]/pdf": ["node_modules/@sparticuz/chromium/bin/**"],
