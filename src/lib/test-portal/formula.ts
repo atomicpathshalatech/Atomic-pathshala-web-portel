@@ -8,6 +8,76 @@ type Segment = {
   level?: number;
 };
 
+function getBracedArg(str: string, pos: number): { arg: string; nextPos: number } | null {
+  if (pos >= str.length || str[pos] !== "{") return null;
+  let depth = 0;
+  const start = pos + 1;
+  for (let i = pos; i < str.length; i++) {
+    if (str[i] === "{") depth++;
+    else if (str[i] === "}") {
+      depth--;
+      if (depth === 0) return { arg: str.slice(start, i), nextPos: i + 1 };
+    }
+  }
+  return null;
+}
+
+/**
+ * Adds authentic vertical bond lines (|) to \underset/\overset chemical
+ * structures so branches render connected. No-op for math without such
+ * structures, so it is safe to call on every KaTeX fragment. Shared by the
+ * live preview and the PDF renderer so both show chemistry identically.
+ */
+export function enhanceChemicalBonds(latex: string): string {
+  if (!latex || (!latex.includes("\\underset") && !latex.includes("\\overset"))) return latex;
+  let result = "";
+  let i = 0;
+  while (i < latex.length) {
+    if (latex.startsWith("\\underset", i)) {
+      const b1 = getBracedArg(latex, i + 8);
+      if (b1) {
+        const b2 = getBracedArg(latex, b1.nextPos);
+        if (b2) {
+          const inner = b2.arg.trim();
+          if (inner.startsWith("\\overset")) {
+            const topArg = getBracedArg(inner, 7);
+            if (topArg) {
+              const centerArg = getBracedArg(inner, topArg.nextPos);
+              if (centerArg && !b1.arg.includes("|") && !topArg.arg.includes("|")) {
+                result += `\\underset{\\begin{subarray}{c}|\\\\[-1pt]${b1.arg}\\end{subarray}}{\\overset{\\begin{subarray}{c}${topArg.arg}\\\\[-1pt]|\\end{subarray}}{${centerArg.arg}}}`;
+                i = b2.nextPos;
+                continue;
+              }
+            }
+          }
+        }
+      }
+    } else if (latex.startsWith("\\overset", i)) {
+      const b1 = getBracedArg(latex, i + 7);
+      if (b1) {
+        const b2 = getBracedArg(latex, b1.nextPos);
+        if (b2) {
+          const inner = b2.arg.trim();
+          if (inner.startsWith("\\underset")) {
+            const botArg = getBracedArg(inner, 8);
+            if (botArg) {
+              const centerArg = getBracedArg(inner, botArg.nextPos);
+              if (centerArg && !botArg.arg.includes("|") && !b1.arg.includes("|")) {
+                result += `\\underset{\\begin{subarray}{c}|\\\\[-1pt]${botArg.arg}\\end{subarray}}{\\overset{\\begin{subarray}{c}${b1.arg}\\\\[-1pt]|\\end{subarray}}{${centerArg.arg}}}`;
+                i = b2.nextPos;
+                continue;
+              }
+            }
+          }
+        }
+      }
+    }
+    result += latex[i];
+    i++;
+  }
+  return result;
+}
+
 /**
  * LaTeX that went through JSON without its backslashes escaped: "\rho" was
  * stored as a carriage return + "ho", "\frac" as a form feed + "rac",
@@ -453,7 +523,7 @@ function renderResidualLatexInText(raw: string, bulleted = false): string {
     const mathCandidate = m[0].trim();
     if (/\\[a-zA-Z]+|\^|_/.test(mathCandidate)) {
       try {
-        result += katex.renderToString(mathCandidate, { throwOnError: false, displayMode: false });
+        result += katex.renderToString(enhanceChemicalBonds(mathCandidate), { throwOnError: false, displayMode: false });
       } catch {
         result += escapeHtmlAllowSubSup(mathCandidate);
       }
@@ -704,7 +774,7 @@ function renderSegments(segments: Segment[]): string {
         return `<img src="${escapeHtml(seg.content)}" style="${widthStyle} display: inline-block; vertical-align: middle; margin: 4px auto; border-radius: 6px; object-fit: contain;" alt="Diagram" />`;
       }
       try {
-        const cleanFormula = seg.content.trim();
+        const cleanFormula = enhanceChemicalBonds(seg.content.trim());
         return katex.renderToString(cleanFormula, {
           throwOnError: false,
           displayMode: seg.type === "block",

@@ -90,9 +90,19 @@ STEP-BY-STEP FORMATTING STANDARD (MANDATORY):
 - Keep each step to ONE short sentence — one idea per step. Prefer 2-4 steps total; never pad with filler.
 - End with a final line: "Answer: (<option>) <one short reason>" (Hindi: "उत्तर: (<option>) <एक छोटा कारण>").
 - solution_en and solution_hi must have the SAME number of steps and the SAME content.
-- For numericals, make formula, substitution, and result separate steps.
 - Do not repeat the question. Do not analyse every incorrect option unless one is a common trap worth exactly one short step.
 - Preserve subscripts, superscripts, and balanced LaTeX ($...$ / $$...$$).
+
+SUBJECT-SPECIFIC STEP SHAPE:
+- Physics / Chemistry / Maths NUMERICALS: use labelled lines, each on its OWN line, and never merge two operations on one line:
+  "Given: <values with units>"
+  "Formula: $<formula>$"
+  "Substitution: $<formula with numbers>$"
+  "Calculation: $<intermediate = ...>$"  (one meaningful operation per line; add more Calculation lines if needed)
+  "Answer: <final value with correct SI units> (Option X)"
+- Physics/Maths DERIVATIONS: one algebraic/physical transformation per step line; do not skip an essential intermediate step.
+- Chemistry REACTIONS/MECHANISMS: put each reaction/equation on its own line ($$...$$ or a clear line), separate from the explanation; keep arrows, reagents, conditions, charges and oxidation states intact.
+- Conceptual / Biology / Assertion-Reason / Match-the-Column: short reasoning steps as above; use correct NCERT terminology; no numerical-style "Given/Formula" headers.
 - Adapt step content to question type (Single Correct, Multiple Statement, Assertion-Reason, Match the Column, Numerical, Diagram Based, Graph Based, Experimental).
 
 FINAL OUTPUT CONTRACT:

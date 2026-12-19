@@ -1242,7 +1242,7 @@ export function UnifiedQuestionEditor({
   };
 
   // H. Action: SUBJECT-AWARE SOLUTION GENERATION (Inbuilt AI Solution Assistant)
-  const handleGenerateSolution = async (customPrompt?: string) => {
+  const handleGenerateSolution = async (customPrompt?: string, verifyAnswer?: string) => {
     if (!statementEn && !statementHi) {
       toast.error("Please enter a question statement first.");
       return;
@@ -1250,6 +1250,10 @@ export function UnifiedQuestionEditor({
 
     setIsGeneratingSolution(true);
     toast.info(`Generating ${subject} 4-part authoritative solution...`);
+
+    // When a "Verify Answer X" action is used, check the AI independently against
+    // that option WITHOUT overwriting the teacher-selected answer in the editor.
+    const answerToVerify = verifyAnswer || correctOption;
 
     try {
       const res = await fetch("/api/team/questions/ai", {
@@ -1263,8 +1267,8 @@ export function UnifiedQuestionEditor({
             statementHi: statementHi || statementEn,
             optionsEn: { A: optionAEn, B: optionBEn, C: optionCEn, D: optionDEn },
             optionsHi: { A: optionAHi, B: optionBHi, C: optionCHi, D: optionDHi },
-            correctAnswer: correctOption,
-            userSelectedAnswer: correctOption,
+            correctAnswer: answerToVerify,
+            userSelectedAnswer: answerToVerify,
             userProvidedSolution: solutionEn || solutionHi,
             customInstruction: customPrompt ?? solutionRefinePrompt,
           },
@@ -2412,6 +2416,51 @@ export function UnifiedQuestionEditor({
             >
               {isGeneratingSolution ? "Generating..." : "Apply Prompt"}
             </button>
+          </div>
+
+          {/* Quick Action buttons (Phase 6) — one-tap refinements, reuse the same generation API */}
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {[
+              { label: "Step-by-Step", icon: <Sliders className="w-3 h-3" />, instr: "Rewrite as a SHORT step-by-step solution: each important step on its own line prefixed 'Step 1:', 'Step 2:', ... and end with an 'Answer:' line. Concise, logical sequence, no skipped reasoning." },
+              { label: "Concise", icon: <Sparkles className="w-3 h-3" />, instr: "Rewrite as a compact, examination-oriented solution. Remove unnecessary wording but keep EVERY essential concept, formula, calculation and reasoning. End with the Answer line." },
+              { label: "Detailed Calc", icon: <FileText className="w-3 h-3" />, instr: "Show the FULL calculation with each part on its own line: Given, Formula, Substitution, each intermediate operation separately, simplification, and final calculation with correct SI units. Do not repeat calculations." },
+              { label: "Verify & Correct", icon: <CheckCircle2 className="w-3 h-3" />, instr: "Audit the current solution for wrong concepts, formulas, calculations, chemical reactions, units, missing reasoning or a wrong final answer. Fix ONLY the identified issues and regenerate the corrected step-by-step solution." },
+              { label: "NCERT-Based", icon: <BookOpen className="w-3 h-3" />, instr: "Rewrite using relevant NCERT terminology and concepts wherever applicable. Do NOT invent NCERT references or claim a statement is directly from NCERT unless certain." },
+              { label: "Improve Format", icon: <Wand2 className="w-3 h-3" />, instr: "Keep the scientific meaning, formulas and calculations EXACTLY the same. Only improve the layout: paragraph/line separation, step numbering, bullet points, equation placement and readability. Do not change correct scientific content." },
+            ].map((qa) => (
+              <button
+                key={qa.label}
+                type="button"
+                onClick={() => handleGenerateSolution(qa.instr)}
+                disabled={isGeneratingSolution}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-700 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+              >
+                {qa.icon}
+                <span>{qa.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Independent answer verification against a chosen option (Phase 6) */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Verify Answer:</span>
+            {["A", "B", "C", "D"].map((letter) => (
+              <button
+                key={letter}
+                type="button"
+                onClick={() =>
+                  handleGenerateSolution(
+                    `Independently solve and verify whether Option (${letter}) is the scientifically correct answer. Do NOT fabricate reasoning to justify Option (${letter}); if your verified answer is different, clearly state the mismatch and give the correct option. Keep the teacher-selected answer separate from your verified answer.`,
+                    letter
+                  )
+                }
+                disabled={isGeneratingSolution}
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 text-[11px] font-black transition disabled:opacity-50 cursor-pointer"
+                title={`Verify if Option ${letter} is correct`}
+              >
+                {letter}
+              </button>
+            ))}
           </div>
         </div>
 
