@@ -250,6 +250,10 @@ export async function runQuestionValidationPipeline({
 
   const report: QuestionValidationReport = {
     isValid: status === "PASSED",
+    // Mandatory deterministic checks only. The batch worker gates auto-draft on
+    // this AND the multi-model QC verdict, so a skipped legacy AI check (which
+    // demotes `isValid` to false) no longer makes every question undraftable.
+    structurallyValid: blocking.length === 0,
     validationStatus: status,
     solverVerifiedAnswer: ai?.solverVerifiedAnswer,
     solverConfidence: ai?.solverConfidence ?? 0,

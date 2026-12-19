@@ -323,7 +323,10 @@ export class GeminiProvider implements AIProvider {
           solutionHi: item.solutionHi ? String(item.solutionHi).trim() : undefined,
           subject: params.subject,
           chapter: params.chapter,
-          topic: matchedTopic || rawTopic || params.selectedTopics[0] || "General Topic",
+          // F-02: do NOT silently relabel an unmatched topic to selectedTopics[0]
+          // — that hid off-topic questions under a selected-topic label. Keep the
+          // model's own label so the validator / QC flags the topic mismatch.
+          topic: matchedTopic || rawTopic || "General Topic",
           subTopic: item.subTopic ? String(item.subTopic).trim() : undefined,
           difficulty: (item.difficulty as NeetDifficulty) || "MEDIUM",
           questionType: String(item.questionType || "SINGLE_CORRECT"),

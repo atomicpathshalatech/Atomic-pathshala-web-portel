@@ -48,6 +48,10 @@ export function generatePdfResourceId(): string {
   return `PDF-${datePart}-${randPart}`;
 }
 
+// F-02: deterministic chunk topic tagging lives in a dependency-free module so
+// it stays unit-testable; re-exported here for existing call sites.
+export { assignChunkTopics } from "./pdf-topic-tagging";
+
 /**
  * Processes source educational PDF:
  * 1. Checks SHA-256 hash for existing processed cache.

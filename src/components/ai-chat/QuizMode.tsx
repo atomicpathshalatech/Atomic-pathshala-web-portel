@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/ai-chat/MathText";
+import { MatchColumnsTable } from "@/components/questions/MatchColumnsTable";
+import { getMatchColumns } from "@/lib/questions/match-columns";
 import { BilingualQuestionView } from "@/components/ai-chat/BilingualQuestionView";
 import { ConsolidatedSolutionCard } from "@/components/ai-chat/ConsolidatedSolutionCard";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
@@ -186,7 +188,17 @@ function QuestionExtras({
   const effectiveReason = (rq.reasonEn || question.reasonText || "").trim();
   const reasonHi = showHindi ? (rq.reasonHi || "").trim() : "";
 
-  const hasColumns = isPdf && Boolean(question.columnI?.length && question.columnII?.length) && !columnsInStem;
+  // F-03 / F-13: render the canonical four-column match table on BOTH screen
+  // and PDF (previously PDF-only). The structure is taken from explicit columns
+  // or parsed from the stem, and label/content are shown as separate columns.
+  // Driven by explicit structured columns only (not a stem re-parse) so a match
+  // table already written into the stem is never rendered twice.
+  const matchColumns = getMatchColumns({
+    columnI: question.columnI,
+    columnII: question.columnII,
+    columnIII: question.columnIII,
+  });
+  const hasColumns = Boolean(matchColumns) && !columnsInStem;
   const hasTable = Boolean(question.tableHeaders?.length && question.tableRows?.length);
   const hasStatements = statements.length > 0;
   const hasSequence = sequenceItems.length > 0;
@@ -291,56 +303,8 @@ function QuestionExtras({
         </div>
       )}
 
-      {hasColumns && (
-        <table
-          style={isPdf ? { width: "100%", borderCollapse: "collapse", marginBottom: "8px" } : undefined}
-          className={isPdf ? undefined : "mb-3 mt-1 w-full border-collapse text-sm"}
-        >
-          <thead>
-            <tr>
-              <th style={isPdf ? { textAlign: "left", fontSize: "14px", padding: "3px 10px 3px 0" } : undefined} className={isPdf ? undefined : "px-1 pb-1 text-left text-xs font-semibold text-slate-500"}>
-                Column-I
-              </th>
-              <th style={isPdf ? { textAlign: "left", fontSize: "14px", padding: "3px 0" } : undefined} className={isPdf ? undefined : "px-1 pb-1 text-left text-xs font-semibold text-slate-500"}>
-                Column-II
-              </th>
-              {question.columnIII?.length ? (
-                <th style={isPdf ? { textAlign: "left", fontSize: "14px", padding: "3px 0" } : undefined} className={isPdf ? undefined : "px-1 pb-1 text-left text-xs font-semibold text-slate-500"}>
-                  Column-III
-                </th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {question.columnI!.map((item, idx) => {
-              const right = question.columnII?.[idx];
-              const third = question.columnIII?.[idx];
-              return (
-                <tr key={item.label}>
-                  <td style={isPdf ? { ...textStyle, padding: "3px 10px 3px 0", verticalAlign: "top" } : undefined} className={isPdf ? undefined : "px-1 py-1 align-top text-sm"}>
-                    <strong>({item.label})</strong> <MathText text={item.text} />
-                  </td>
-                  <td style={isPdf ? { ...textStyle, padding: "3px 10px 3px 0", verticalAlign: "top" } : undefined} className={isPdf ? undefined : "px-1 py-1 align-top text-sm"}>
-                    {right && (
-                      <>
-                        <strong>({right.label})</strong> <MathText text={right.text} />
-                      </>
-                    )}
-                  </td>
-                  {question.columnIII?.length ? (
-                    <td style={isPdf ? { ...textStyle, padding: "3px 0", verticalAlign: "top" } : undefined} className={isPdf ? undefined : "px-1 py-1 align-top text-sm"}>
-                      {third && (
-                        <>
-                          <strong>({third.label})</strong> <MathText text={third.text} />
-                        </>
-                      )}
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {hasColumns && matchColumns && (
+        <MatchColumnsTable data={matchColumns} variant={variant} />
       )}
 
       {hasTable && (
