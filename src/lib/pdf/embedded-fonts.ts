@@ -1,9 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import katex from "katex";
-
-const require = createRequire(import.meta.url);
 
 let cachedFontFaceCss: string | null = null;
 let cachedFontReport: {
@@ -86,15 +83,17 @@ let cachedKatexCss: string | null = null;
  */
 export function getEmbeddedKatexCss(): string {
   if (cachedKatexCss !== null) return cachedKatexCss;
+  const fallbackCss =
+    `@import url("https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/katex.min.css");\n` +
+    `.katex-mathml { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(1px, 1px, 1px, 1px) !important; opacity: 0 !important; pointer-events: none !important; }`;
   try {
-    let katexPath = "";
-    try {
-      katexPath = require.resolve("katex/dist/katex.min.css");
-    } catch {
-      katexPath = join(process.cwd(), "node_modules", "katex", "dist", "katex.min.css");
-    }
-    if (!katexPath || !existsSync(katexPath)) {
-      cachedKatexCss = "";
+    const candidates = [
+      join(process.cwd(), "node_modules", "katex", "dist", "katex.min.css"),
+      join(process.cwd(), ".next", "server", "node_modules", "katex", "dist", "katex.min.css"),
+    ];
+    const katexPath = candidates.find((p) => existsSync(p)) || "";
+    if (!katexPath) {
+      cachedKatexCss = fallbackCss;
       return cachedKatexCss;
     }
     const fontsDir = join(dirname(katexPath), "fonts");
@@ -116,7 +115,7 @@ export function getEmbeddedKatexCss(): string {
     });
     return cachedKatexCss;
   } catch {
-    cachedKatexCss = "";
+    cachedKatexCss = fallbackCss;
     return cachedKatexCss;
   }
 }
