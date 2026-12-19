@@ -1025,7 +1025,7 @@ export function generateTestPaperHtml(
   // Solutions booklet: answer key first, then each question followed by its
   // solution — no cover, rough pages or back cover.
   let questionPagesHtml = "";
-  if (!withSolution) {
+  if (!withSolution || isDpp) {
     test.sections.forEach((section, si) => {
       const dppStrip =
         isDpp && si === 0
@@ -1844,6 +1844,15 @@ export function generateTestPaperHtml(
       max-width: 100% !important;
       overflow-x: auto !important;
     }
+    .katex-mathml {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      overflow: hidden !important;
+      clip: rect(1px, 1px, 1px, 1px) !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
     .katex {
       font-size: 9.5pt !important;
       line-height: 1.25 !important;
@@ -2329,7 +2338,7 @@ export function generateTestPaperHtml(
 
     /* Answer key: columns of 45 */
     .ak-block { padding: 2px 0 8px; }
-    .ak-title { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 12pt; text-align: center; margin-bottom: 4px; }
+    .ak-title { font-family: 'Montserrat', 'Kokila', 'Noto Sans Devanagari', sans-serif; font-weight: 800; font-size: 12pt; text-align: center; margin-bottom: 4px; }
     .ak-title span { display: block; font-family: 'Tinos', 'Times New Roman', serif; font-weight: 700; font-size: 9.5pt; color: #333; }
     .ak-table { border-collapse: collapse; margin: 0 auto; font-family: 'Tinos', 'Times New Roman', serif; font-size: 9.5pt; line-height: 1; }
     .ak-table th, .ak-table td.ak-q, .ak-table td.ak-a { border: 1px solid #000; padding: 2px 10px; height: 16px; text-align: center; }
@@ -2395,12 +2404,10 @@ ${isDpp && options.dppCoverHtml ? DPP_COVER_CSS : ""}
 
   <div class="doc-container" id="doc-container">
     ${
-      withSolution
+      isDpp
+        ? (options.dppCoverHtml || "") + questionPagesHtml + (withSolution ? solutionsSectionHtml : "")
+        : withSolution
         ? solutionsSectionHtml
-        : isDpp && options.dppCoverHtml
-        ? options.dppCoverHtml + questionPagesHtml
-        : isDpp
-        ? questionPagesHtml
         : frontCoverHtml + questionPagesHtml + finalRoughPagesHtml + backCoverHtml
     }
   </div>

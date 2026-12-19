@@ -1,6 +1,9 @@
 import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import katex from "katex";
+
+const require = createRequire(import.meta.url);
 
 let cachedFontFaceCss: string | null = null;
 let cachedFontReport: {
@@ -84,16 +87,34 @@ let cachedKatexCss: string | null = null;
 export function getEmbeddedKatexCss(): string {
   if (cachedKatexCss !== null) return cachedKatexCss;
   try {
-    const katexPath = join(process.cwd(), "node_modules", "katex", "dist", "katex.min.css");
-    if (!existsSync(katexPath)) {
+    let katexPath = "";
+    try {
+      katexPath = require.resolve("katex/dist/katex.min.css");
+    } catch {
+      katexPath = join(process.cwd(), "node_modules", "katex", "dist", "katex.min.css");
+    }
+    if (!katexPath || !existsSync(katexPath)) {
       cachedKatexCss = "";
       return cachedKatexCss;
     }
+    const fontsDir = join(dirname(katexPath), "fonts");
     const raw = readFileSync(katexPath, "utf8");
-    cachedKatexCss = raw.replace(
-      /url\(fonts\//g,
-      `url(https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/fonts/`
-    );
+    cachedKatexCss = raw.replace(/url\(fonts\/([^)]+)\)/g, (_match, file: string) => {
+      const cleanFile = file.split("?")[0]!.split("#")[0]!.trim();
+      const fontPath = join(fontsDir, cleanFile);
+      if (existsSync(fontPath)) {
+        try {
+          const b64 = readFileSync(fontPath).toString("base64");
+          const mime = cleanFile.endsWith(".woff2")
+            ? "font/woff2"
+            : cleanFile.endsWith(".woff")
+            ? "font/woff"
+            : "font/ttf";
+          return `url(data:${mime};base64,${b64})`;
+        } catch {}
+      }
+      return `url(https://cdn.jsdelivr.net/npm/katex@${katex.version}/dist/fonts/${cleanFile})`;
+    });
     return cachedKatexCss;
   } catch {
     cachedKatexCss = "";
