@@ -11163,6 +11163,56 @@ model YoutubePlaylistRef {
   @@map("youtube_playlist_refs")
 }
 
+// Prompt 07 §4 — Animation Studio. Self-contained storyboard of animation
+// scenes (chemistry / molecular / diagram / concept / intro / logo / ad /
+// faculty intro). Scenes render stills via image gen or openchemlib and
+// optional motion clips via the existing video providers. createdById is a
+// plain id (no relation), matching the other standalone studio tables.
+model AnimationProject {
+  id            String   @id @default(cuid())
+  title         String
+  animationType String   @default("CONCEPT") // CHEMISTRY | MOLECULAR | DIAGRAM | CONCEPT | INTRO | LOGO | AD | FACULTY_INTRO
+  topic         String?
+  subject       String?
+  brief         String?  @db.Text
+  scenesJson    Json?    // Array<{ id, title, visualPrompt, chemistrySmiles?, chemistrySvg?, diagramSpec?, durationSec, cameraMovement?, transition?, narration?, motionLevel?, stillAssetId?, stillUrl?, clipVideoGenId?, clipUrl? }>
+  aspectRatio   String   @default("16:9")
+  status        String   @default("DRAFT") // DRAFT | READY | FAILED
+  note          String?  @db.Text
+  providerUsed  String?
+  modelUsed     String?
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([createdById, createdAt])
+  @@map("animation_projects")
+}
+
+// Prompt 07 §5 — Reference Video Workflow. Analyzes an accessible reference
+// video (URL via Gemini video understanding, or pasted notes) into an
+// ORIGINAL production brief. Never copies copyrighted material or reproduces
+// another creator's identity — stores an inspired-by brief only.
+model ReferenceVideoBrief {
+  id             String   @id @default(cuid())
+  sourceType     String   @default("URL") // URL | MANUAL
+  sourceUrl      String?
+  sourceLabel    String?
+  analysisJson   Json?    // { sceneComposition, cameraMovements, editingRhythm, transitionStyles, textPlacement, visualStructure, audioStyle }
+  productionBrief String? @db.Text
+  originalAngles Json?    // Array<{ title, hook, why }>
+  status         String   @default("ANALYZING") // ANALYZING | READY | FAILED
+  analysisNote   String?  @db.Text
+  providerUsed   String?
+  modelUsed      String?
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([createdById, createdAt])
+  @@map("reference_video_briefs")
+}
+
 model SlideDeckProject {
   id              String          @id @default(cuid())
   projectId       String

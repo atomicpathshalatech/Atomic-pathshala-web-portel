@@ -352,6 +352,19 @@ export default function ContentStudioHome() {
           </EmptyHint>
         </CardShell>
 
+        {/* Creative Studio — thumbnail, image refinement, presenter, animation, reference */}
+        <CardShell
+          icon={<Sparkles className="h-5 w-5" />}
+          title="Creative Studio"
+          href="/team/content-studio/creative"
+          hrefLabel="Open Creative Studio"
+        >
+          <EmptyHint>
+            Thumbnails, image refinement, presenter clips, educational animations and
+            reference-video briefs — one creative home, brand-consistent.
+          </EmptyHint>
+        </CardShell>
+
         {/* G. Saved Brand Assets */}
         <CardShell
           icon={<ImageIcon className="h-5 w-5" />}

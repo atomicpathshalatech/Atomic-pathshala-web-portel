@@ -220,6 +220,8 @@ export const IMAGE_REFINEMENT_ACTIONS = [
   { id: "IMPROVE_COLOR_GRADING", label: "Improve Color Grading" },
   { id: "IMPROVE_SUBJECT_PLACEMENT", label: "Improve Subject Placement" },
   { id: "IMPROVE_BACKGROUND", label: "Improve Background" },
+  { id: "REPLACE_BACKGROUND", label: "Replace Background" },
+  { id: "REMOVE_BACKGROUND", label: "Remove / Isolate Subject (Cutout)" },
   { id: "IMPROVE_READABILITY", label: "Improve Thumbnail Readability" },
   { id: "IMPROVE_MOBILE_VISIBILITY", label: "Improve Mobile Visibility" },
   { id: "REDUCE_CLUTTER", label: "Reduce Visual Clutter" },

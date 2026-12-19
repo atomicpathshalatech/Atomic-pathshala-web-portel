@@ -129,7 +129,7 @@ async function fireVideoProviderRequest(p: {
 }
 
 export async function submitVideoGenerationJob(params: {
-  projectId: string;
+  projectId?: string;
   sceneId?: string;
   provider: string;
   model: string;
@@ -196,7 +196,7 @@ export async function submitVideoGenerationJob(params: {
 
   const videoGen = await prisma.videoGeneration.create({
     data: {
-      projectId: params.projectId,
+      projectId: params.projectId ?? null,
       sceneId: params.sceneId ?? null,
       jobId: job.id,
       mode: params.mode,

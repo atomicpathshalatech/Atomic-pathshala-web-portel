@@ -40,7 +40,7 @@ type SubmoduleTab =
 const TABS: Array<{ id: SubmoduleTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "text", label: "Text Studio", icon: FileText },
   { id: "thumbnail", label: "Thumbnail Studio", icon: ImageIcon },
-  { id: "image", label: "Image Refinement", icon: Wand2 },
+  { id: "image", label: "Image Refinement Studio", icon: Wand2 },
   { id: "voice", label: "Creator Voice", icon: Mic2 },
   { id: "brand", label: "Brand Style", icon: Palette },
   { id: "quality", label: "Content Quality Check", icon: ShieldCheck },
@@ -51,6 +51,14 @@ export default function ContentAuthenticityStudioPage() {
   const [activeTab, setActiveTab] = useState<SubmoduleTab>("text");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Allow deep-linking a specific submodule, e.g. the Creative Studio home
+  // links here with ?tab=image to open the Image Refinement Studio directly.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    const valid: SubmoduleTab[] = ["text", "thumbnail", "image", "voice", "brand", "quality", "history"];
+    if (t && (valid as string[]).includes(t)) setActiveTab(t as SubmoduleTab);
+  }, []);
 
   const [voiceProfiles, setVoiceProfiles] = useState<CreatorVoiceProfileRow[]>([]);
   const [brandProfiles, setBrandProfiles] = useState<BrandStyleProfileRow[]>([]);
