@@ -61,25 +61,26 @@ export interface ExtractedQuestionData {
  * concise and accurate without repetitive headings, generic filler, or
  * redundant option-by-option boilerplate.
  */
-const SOLUTION_FORMAT_RULES = `COMPACT BILINGUAL SOLUTION FORMAT (Concise, accurate, zero filler):
-   Write a direct, print-friendly explanation tailored to the question type. Do NOT use Markdown headings (###), horizontal rules (---), repeated conclusions, or generic filler.
+const SOLUTION_FORMAT_RULES = `SHORT STEP-BY-STEP BILINGUAL SOLUTION FORMAT (Concise, accurate, zero filler):
+   Write the solution as a few short numbered steps — NEVER one long paragraph. Do NOT use Markdown headings (###), horizontal rules (---), bold, emojis, repeated conclusions, or generic filler.
+
+   Step Format:
+   - Start each step on its own line: "Step 1:", "Step 2:", "Step 3:" (Hindi: "चरण 1:", "चरण 2:", "चरण 3:").
+   - Keep each step to ONE short sentence — one idea per step. Prefer 2-4 steps total.
+   - End with a final line: "Answer: (<option>) <one short reason>" (Hindi: "उत्तर: (<option>) <एक छोटा कारण>").
+   - solutionEn and solutionHi must have the SAME number of steps and the SAME content.
 
    Question-Type Rules:
-   - Simple factual MCQs: 1-3 concise sentences explaining the core fact/rule.
-   - Conceptual MCQs: State the governing principle and essential reasoning in 2-4 crisp sentences.
-   - Numerical questions: Show formula on one line, substitution on the next, calculation, and final result with units.
-   - Assertion-Reason / Statement questions: Briefly state whether Assertion/Reason (or Statement I/II) is true or false and whether Reason explains Assertion.
-   - Diagram-based questions: Directly explain the relevant diagram/structure feature.
-   - Do NOT include option-by-option analysis unless distinguishing a subtle distractor is essential.
-   - Do NOT repeat the final answer at both the top and bottom.
-   - Optionally end with "NCERT: <Class & Chapter>" ONLY if 100% certain of the exact NCERT chapter; NEVER fabricate an NCERT reference.
+   - Simple factual MCQs: 1-2 steps giving the core fact/rule, then the Answer line.
+   - Conceptual MCQs: state the governing principle in step 1, the key reasoning in step 2, then the Answer line.
+   - Numerical questions: formula as one step, substitution as the next, result (with units) as the next, then the Answer line.
+   - Assertion-Reason / Statement questions: one step on the truth of each Assertion/Reason (or Statement I/II) and whether Reason explains Assertion, then the Answer line.
+   - Diagram-based questions: one step on the relevant diagram/structure feature, then the Answer line.
+   - Do NOT include option-by-option analysis unless a distractor is a common trap worth exactly one short step.
+   - Use $...$ / $$...$$ for all math/chemistry. Optionally append "NCERT: <Class & Chapter>" ONLY if 100% certain of the exact NCERT chapter; NEVER fabricate an NCERT reference.`;
 
-   Format:
-   - "solutionEn": Direct explanation in English (using $...$ / $$...$$ for math/chemistry). Optional final line: "NCERT: Class 11 Biology — The Living World" (only if certain).
-   - "solutionHi": Direct explanation in Hindi with accurate NCERT Hindi terminology. Optional final line: "NCERT: कक्षा 11 जीव विज्ञान — जीव जगत" (only if certain).`;
-
-const SOLUTION_EXAMPLE_EN = "A genus comprises a group of closely related species that share common correlated characters in biological classification.\\nNCERT: Class 11 Biology — The Living World";
-const SOLUTION_EXAMPLE_HI = "जीव विज्ञान के वर्गीकरण में वंश (Genus) संबंधित प्रजातियों का एक समूह है जिनमें समान सहसंबंधित लक्षण होते हैं।\\nNCERT: कक्षा 11 जीव विज्ञान — जीव जगत";
+const SOLUTION_EXAMPLE_EN = "Step 1: A genus groups closely related species that share common correlated characters.\\nStep 2: Species within one genus are more alike than species of different genera.\\nAnswer: (X) a group of related species.\\nNCERT: Class 11 Biology — The Living World";
+const SOLUTION_EXAMPLE_HI = "चरण 1: वंश (Genus) संबंधित प्रजातियों का समूह है जिनमें समान सहसंबंधित लक्षण होते हैं।\\nचरण 2: एक ही वंश की प्रजातियाँ अलग-अलग वंशों की प्रजातियों की तुलना में अधिक समान होती हैं।\\nउत्तर: (X) संबंधित प्रजातियों का समूह।\\nNCERT: कक्षा 11 जीव विज्ञान — जीव जगत";
 
 // Model order and retired / blocked handling live in one shared place.
 const GEMINI_MODELS = GEMINI_TEXT_MODELS;
