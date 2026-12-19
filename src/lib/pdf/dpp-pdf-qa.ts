@@ -47,7 +47,21 @@ export function validatePdfExportData(
     } else {
       const emptyEnOpts = q.options.filter((o) => !o.textEn?.trim());
       if (emptyEnOpts.length === q.options.length) {
-        errors.push(`Q${q.number} (${q.id}): All option texts are empty.`);
+        // Image-option questions (match-the-following, figure choices) carry their
+        // options inside a figure — an embedded markdown/HTML image in the statement,
+        // a diagram imageUrl, or a CamDraw SVG — so the stored option texts are just
+        // placeholder labels. Those render fine; only flag genuinely contentless ones.
+        const statement = `${q.statementEn || ""} ${q.statementHi || ""}`;
+        const hasFigure =
+          /!\[[^\]]*\]\([^)]+\)/.test(statement) ||
+          /<img[\s>]/i.test(statement) ||
+          Boolean(q.imageUrl) ||
+          Boolean(q.camDrawSvg);
+        if (hasFigure) {
+          warnings.push(`Q${q.number} (${q.id}): Option texts are empty; options shown in the question figure.`);
+        } else {
+          errors.push(`Q${q.number} (${q.id}): All option texts are empty.`);
+        }
       }
       if (!q.correctOptionKey || !q.options.some((o) => o.key === q.correctOptionKey)) {
         errors.push(`Q${q.number} (${q.id}): Invalid or unmapped correctOptionKey "${q.correctOptionKey}".`);
