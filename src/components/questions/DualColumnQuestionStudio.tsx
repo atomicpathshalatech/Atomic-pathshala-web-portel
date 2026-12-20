@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Plus, Download, ChevronRight, ChevronDown, ArrowLeft, Save, Sliders, CheckCircle2, FileText, Search, Sparkles, PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
@@ -76,6 +76,10 @@ export function DualColumnQuestionStudio({
   const [isSidebarHidden, setIsSidebarHidden] = useState(false);
   const [activeSubject, setActiveSubject] = useState(subjects[0]?.name || "Biology");
   const [currentQuestionNumber, setCurrentQuestionNumber] = useState(1);
+  // Scrollable workspace container that holds the active question editor. It
+  // stays mounted across slot changes (only the editor inside it remounts via
+  // its key), so its scroll position must be reset manually on navigation.
+  const workspaceScrollRef = useRef<HTMLDivElement>(null);
   const [jumpInput, setJumpInput] = useState("1");
   const [viewMode, setViewMode] = useState<"side-by-side" | "hindi" | "english">("side-by-side");
   const [showImportModal, setShowImportModal] = useState(false);
@@ -192,6 +196,16 @@ export function DualColumnQuestionStudio({
   }).length;
 
 
+
+  // When the active slot changes (Save & Next, Prev, or jump-to), scroll the
+  // workspace back to the top so the next question editor opens from its
+  // beginning instead of the previous question's scroll position. Runs after
+  // the remounted editor is committed to the DOM so the reset sticks.
+  useLayoutEffect(() => {
+    if (workspaceScrollRef.current) {
+      workspaceScrollRef.current.scrollTop = 0;
+    }
+  }, [currentQuestionNumber]);
 
   const handleNextQuestion = () => {
     if (currentQuestionNumber < totalQuestionsCount) {
@@ -688,7 +702,7 @@ export function DualColumnQuestionStudio({
           </div>
         ) : (
           /* ACTIVE DUAL-COLUMN QUESTION BUILDER VIA UNIFIED QUESTION EDITOR */
-          <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8 animate-in fade-in">
+          <div ref={workspaceScrollRef} className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8 animate-in fade-in">
             {(() => {
               const activeRange = activeSubjectObj ? sectionOffsets[activeSubjectObj.name] : null;
               const sectionRelativeOrder = activeRange
