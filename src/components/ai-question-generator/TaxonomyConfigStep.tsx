@@ -46,6 +46,8 @@ interface Props {
   onImageModeChange?: (im: string) => void;
   figurePreference?: string;
   onFigurePreferenceChange?: (fp: string) => void;
+  customInstruction?: string;
+  onCustomInstructionChange?: (v: string) => void;
   cognitiveLevel?: string;
   onCognitiveLevelChange?: (cl: string) => void;
   language: GenerationLanguage;
@@ -82,6 +84,8 @@ export function TaxonomyConfigStep({
   onImageModeChange,
   figurePreference = "AUTO",
   onFigurePreferenceChange,
+  customInstruction = "",
+  onCustomInstructionChange,
   cognitiveLevel = "L3 Apply",
   onCognitiveLevelChange,
   language,
@@ -769,6 +773,31 @@ export function TaxonomyConfigStep({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 5b. Optional teacher custom instructions (F-08) */}
+      <div className="bg-slate-50 border border-slate-200 rounded-3xl p-6 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-slate-900">
+            Custom Instructions <span className="font-medium text-slate-500">(optional)</span>
+          </h3>
+          <span className="text-[11px] font-semibold text-slate-400">
+            {customInstruction.length}/1000
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          Style / emphasis only — e.g. &ldquo;emphasise conceptual understanding&rdquo;, &ldquo;prefer
+          statement-based questions&rdquo;, &ldquo;include numericals&rdquo;. These never override the selected
+          topic, syllabus boundary, question type, or answer key.
+        </p>
+        <textarea
+          value={customInstruction}
+          maxLength={1000}
+          rows={3}
+          onChange={(e) => onCustomInstructionChange?.(e.target.value)}
+          placeholder="Optional guidance for the AI question setter..."
+          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 outline-none resize-y"
+        />
       </div>
 
       {/* 6. Quantity, Balanced Auto-Mix & Language (Section 22, 25) */}

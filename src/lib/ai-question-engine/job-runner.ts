@@ -6,6 +6,9 @@ import { runQuestionValidationPipeline } from "./validator-pipeline";
 import { withNewQuestionCode, toDifficulty } from "@/lib/questions/create-with-code";
 import { createQuestion } from "@/lib/questions/question-management-service";
 import { bankTypeOf } from "./type-formats";
+import { resolveDraftEligibility, DRAFTABLE_STATUSES } from "./draft-eligibility";
+import { estimateDifficulty, reconcileDifficulty } from "./difficulty-estimator";
+import { sanitizeCitation } from "./citation-verify";
 import { attachFigure } from "./prepare-figure";
 import { runMultiModelAudit } from "@/lib/ai-provider/multi-model-hub";
 import { QuestionSnapshot } from "@/lib/ai-provider/types";
@@ -51,6 +54,8 @@ export interface StartJobParams {
   sourceMode?: "NCERT_ONLY" | "NCERT_PYQ" | "NCERT_VERIFIED" | "OPEN_ACADEMIC";
   imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
   figurePreference?: "AUTO" | "MANUAL";
+  /** F-08: optional teacher style/emphasis instructions; never overrides topic/answer/syllabus rules. */
+  customInstruction?: string;
   language: GenerationLanguage;
   totalQuestions: number;
   generationPlan: GenerationPlan;
@@ -117,7 +122,7 @@ async function loadSourceContext(sourcePdfId: string, topics: string[]) {
       images: { orderBy: { pageNumber: "asc" } },
     },
   });
-  if (!pdf) return { sourceText: "", sourceImages: [] as Array<{ id: string; page: number; description: string }> };
+  if (!pdf) return { sourceText: "", sourceImages: [] as Array<{ id: string; page: number; description: string }>, insufficient: true };
 
   const words = topics.flatMap((t) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 3);
   const scoreOf = (c: { detectedTopic: string | null; heading: string | null; content: string }) => {
@@ -129,8 +134,11 @@ async function loadSourceContext(sourcePdfId: string, topics: string[]) {
 
   const ranked = pdf.chunks.map((c) => ({ c, score: scoreOf(c) }));
   const relevant = ranked.filter((r) => r.score > 0);
-  // Keep page order inside the budget; fall back to the whole file if nothing matched.
-  const picked = (relevant.length ? relevant : ranked)
+  // F-02: NEVER fall back to the whole file. If no chunk matches the selected
+  // topic the PDF simply does not cover it — the caller treats that as an
+  // insufficient-source outcome (NCERT grounding for the selected topic),
+  // rather than silently generating questions on the PDF's own topic.
+  const picked = relevant
     .sort((a, b) => b.score - a.score)
     .reduce<{ list: typeof ranked; chars: number }>(
       (acc, r) => (acc.chars + r.c.content.length > 15000 ? acc : { list: [...acc.list, r], chars: acc.chars + r.c.content.length }),
@@ -144,7 +152,7 @@ async function loadSourceContext(sourcePdfId: string, topics: string[]) {
     .filter((img) => pages.has(img.pageNumber) || (img.topic && matchSelectedTopic(img.topic, topics)))
     .slice(0, 10)
     .map((img) => ({ id: img.id, page: img.pageNumber, description: img.associatedText || `Figure on page ${img.pageNumber}` }));
-  return { sourceText, sourceImages };
+  return { sourceText, sourceImages, insufficient: relevant.length === 0 };
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
@@ -161,7 +169,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: nu
   return out;
 }
 
-const DRAFTABLE = new Set(["PASSED", "APPROVED_BY_ALL", "APPROVED_AFTER_VERIFICATION"]);
+const DRAFTABLE = DRAFTABLE_STATUSES;
 
 /**
  * Background worker: generate → validate (real AI audit) → persist.
@@ -174,13 +182,31 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
   try {
     let sourceText = "";
     let sourceImages: Array<{ id: string; page: number; description: string }> = [];
+    // F-02: when a PDF has no content for the selected topic, we fall back to
+    // NCERT grounding for that topic and tell the teacher — we never pretend
+    // the question came from the PDF.
+    let pdfSourceNote = "";
 
     if (params.method === "PDF" && params.sourcePdfId) {
       await prisma.aiGenerationBatch.update({
         where: { id: batchId },
         data: { progress: 15, currentStep: "Reading the PDF sections for the selected topics..." },
       });
-      ({ sourceText, sourceImages } = await loadSourceContext(params.sourcePdfId, params.selectedTopics));
+      const ctx = await loadSourceContext(params.sourcePdfId, params.selectedTopics);
+      sourceImages = ctx.sourceImages;
+      if (ctx.insufficient || !ctx.sourceText.trim()) {
+        // No matching chunks → do NOT use the whole file. Leave sourceText empty
+        // so the prompt uses NCERT grounding for the SELECTED topic only.
+        sourceText = "";
+        pdfSourceNote =
+          "The selected PDF had no content for the chosen topic — questions were generated from the NCERT syllabus for that topic instead (not from the PDF).";
+        await prisma.aiGenerationBatch.update({
+          where: { id: batchId },
+          data: { progress: 20, currentStep: "PDF had no matching sections for the selected topic — using NCERT grounding instead..." },
+        });
+      } else {
+        sourceText = ctx.sourceText;
+      }
     } else if (
       params.imageMode === "NCERT_FIGURE_ONLY" ||
       params.primaryNature === "Diagram-Based" ||
@@ -257,10 +283,11 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
     }
     // A question about a real photograph needs one to look at: without any
     // source image those are asked as diagram questions (drawn figure) instead.
-    let note = "";
+    let note = pdfSourceNote;
     if (questionTypeCounts.IMAGE_BASED && sourceImages.length === 0) {
       questionTypeCounts.DIAGRAM_BASED = (questionTypeCounts.DIAGRAM_BASED ?? 0) + questionTypeCounts.IMAGE_BASED;
-      note = `No source image for "Image Based" — ${questionTypeCounts.IMAGE_BASED} asked as "Diagram Based" (drawn figure).`;
+      const imgNote = `No source image for "Image Based" — ${questionTypeCounts.IMAGE_BASED} asked as "Diagram Based" (drawn figure).`;
+      note = note ? `${note} ${imgNote}` : imgNote;
       delete questionTypeCounts.IMAGE_BASED;
     }
 
@@ -283,6 +310,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       primaryNature: params.primaryNature,
       sourceText: sourceText || undefined,
       sourceImageDescriptions: sourceImages.length > 0 ? sourceImages : undefined,
+      imageMode: params.imageMode,
+      figurePreference: params.figurePreference,
+      customInstruction: params.customInstruction,
       deadlineMs: startedAt + GENERATE_BUDGET_MS,
     });
 
@@ -290,6 +320,19 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
     await prisma.aiGenerationBatch.update({ where: { id: batchId }, data: { progress: 50, currentStep: "Drawing figures for visual questions..." } });
     for (const q of rawQuestions) {
       if (q.figure || q.sourceImageId) await attachFigure(q, batchId);
+    }
+
+    // F-14: verify each claimed citation against the actual source text BEFORE
+    // persisting. Drops hallucinated excerpts and page numbers not present in
+    // the source; never invents a citation. For non-source (pure topic) mode
+    // there is nothing to cite, so citation fields are cleared.
+    for (const q of rawQuestions) {
+      const cleaned = sanitizeCitation(
+        { sourceExcerpt: q.sourceExcerpt, sourcePageNumbers: q.sourcePageNumbers },
+        sourceText
+      );
+      q.sourceExcerpt = cleaned.sourceExcerpt || undefined;
+      q.sourcePageNumbers = cleaned.sourcePageNumbers;
     }
 
     // Persist all generated questions immediately so they are never lost if a worker timeout occurs!
@@ -400,14 +443,20 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
             report.issues.push(...qcPayload.finalDecision.reasons);
           }
 
-          // Safe Approval Gate: Never let multi-model consensus overwrite deterministic structural/format/duplicate failures.
-          const finalStatus = qcPayload.finalDecision.finalStatus;
-          const eligible = Boolean(qcPayload.finalDecision.eligibleForApproval && report.isValid);
-          if (report.isValid) {
-            report.validationStatus = finalStatus;
-          } else if (report.validationStatus !== "FAILED") {
-            report.validationStatus = "NEEDS_REVIEW";
-          }
+          // Safe Approval Gate (F-01): draft eligibility is derived from the
+          // deterministic structural result AND the multi-model QC consensus —
+          // never from `report.isValid`, which the skip-legacy pipeline path
+          // pre-demotes to false (that made EVERY question undraftable, even
+          // when all three QC models approved it).
+          const { validationStatus: resolvedStatus, draftable: eligible } = resolveDraftEligibility({
+            structurallyValid: report.structurallyValid === true,
+            pipelineStatus: report.validationStatus,
+            qc: {
+              finalStatus: qcPayload.finalDecision.finalStatus,
+              eligibleForApproval: Boolean(qcPayload.finalDecision.eligibleForApproval),
+            },
+          });
+          report.validationStatus = resolvedStatus;
           report.isValid = eligible;
           (report as any).qcPayload = qcPayload;
 
@@ -424,6 +473,33 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
           } else {
             scores.overallScore = Math.min(scores.overallScore || 50, 40);
           }
+        }
+
+        // F-05: independent difficulty estimate. We do NOT trust the model's
+        // self-declared difficulty, nor do we silently relabel it. We attach a
+        // transparent estimate and flag a large (≥2 band) mismatch for review.
+        try {
+          const estimate = estimateDifficulty({
+            statement: snapshot.statement,
+            options: snapshot.options,
+            solution: snapshot.solution,
+            subject: snapshot.subject,
+            questionType: q.questionType,
+          });
+          const reconciliation = reconcileDifficulty(q.difficulty, estimate);
+          (report as any).difficultyAssessment = {
+            requested: reconciliation.requested,
+            estimated: reconciliation.estimated,
+            score: estimate.score,
+            bandsApart: reconciliation.bandsApart,
+            agree: reconciliation.agree,
+            signals: estimate.signals,
+          };
+          if (reconciliation.flag) {
+            report.issues.push(reconciliation.flag);
+          }
+        } catch (diffErr) {
+          console.error(`[JobRunner] Difficulty estimate failed for Q#${i + 1}:`, diffErr);
         }
       }
 

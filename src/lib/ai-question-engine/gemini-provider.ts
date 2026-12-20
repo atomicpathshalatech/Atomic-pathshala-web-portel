@@ -251,6 +251,9 @@ export class GeminiProvider implements AIProvider {
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
     avoidStatements?: string[];
+    imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
+    figurePreference?: "AUTO" | "MANUAL";
+    customInstruction?: string;
   }): Promise<RawAiGeneratedQuestion[]> {
     const prompt = buildQuestionGenerationPrompt(params);
 
@@ -323,7 +326,10 @@ export class GeminiProvider implements AIProvider {
           solutionHi: item.solutionHi ? String(item.solutionHi).trim() : undefined,
           subject: params.subject,
           chapter: params.chapter,
-          topic: matchedTopic || rawTopic || params.selectedTopics[0] || "General Topic",
+          // F-02: do NOT silently relabel an unmatched topic to selectedTopics[0]
+          // — that hid off-topic questions under a selected-topic label. Keep the
+          // model's own label so the validator / QC flags the topic mismatch.
+          topic: matchedTopic || rawTopic || "General Topic",
           subTopic: item.subTopic ? String(item.subTopic).trim() : undefined,
           difficulty: (item.difficulty as NeetDifficulty) || "MEDIUM",
           questionType: String(item.questionType || "SINGLE_CORRECT"),
@@ -353,6 +359,9 @@ export class GeminiProvider implements AIProvider {
     primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
+    imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
+    figurePreference?: "AUTO" | "MANUAL";
+    customInstruction?: string;
     deadlineMs?: number;
   }): Promise<RawAiGeneratedQuestion[]> {
     const totalRequested = Object.values(params.questionTypeCounts).reduce((a, b) => a + b, 0);

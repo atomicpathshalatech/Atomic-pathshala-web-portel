@@ -3,6 +3,8 @@
 import React from "react";
 import { MathText } from "@/components/ai-chat/MathText";
 import { isHindiMode } from "@/lib/ai-chat/language";
+import { MatchColumnsTable } from "@/components/questions/MatchColumnsTable";
+import { getMatchColumns, stripMatchTableText } from "@/lib/questions/match-columns";
 import type { RichBilingualQuestion } from "@/lib/ai-chat/practice-engine/types";
 
 interface BilingualQuestionViewProps {
@@ -37,15 +39,32 @@ export function BilingualQuestionView({
   const fallbackStatements = bilingualStatements.length === 0 ? question.statements ?? [] : [];
   const passageEn = question.passageEn || question.passage || "";
   const passageHi = showHindi ? question.passageHi || "" : "";
-  const colI =
-    question.columnIBilingual && question.columnIBilingual.length > 0
-      ? question.columnIBilingual
-      : (question.columnI ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
-  const colII =
-    question.columnIIBilingual && question.columnIIBilingual.length > 0
-      ? question.columnIIBilingual
-      : (question.columnII ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
-  const colIII = (question.columnIII ?? []).map((c) => ({ label: c.label, en: c.text, hi: "" }));
+  // F-03/F-13: canonical four-column Match layout (label/content separate,
+  // bilingual, aligned by row) via the shared renderer — replaces the old
+  // side-by-side merged-label lists.
+  const match = getMatchColumns({
+    columnIBilingual: question.columnIBilingual,
+    columnIIBilingual: question.columnIIBilingual,
+    columnIIIBilingual: (question.columnIII ?? []).map((c) => ({ label: c.label, en: c.text })),
+    columnI: question.columnI,
+    columnII: question.columnII,
+    columnIII: question.columnIII,
+    statement: stemEn,
+    statementHi: stemHi,
+  });
+  // In English mode, drop the Hindi sub-line from the match cells.
+  const matchForView =
+    match && !showHindi
+      ? {
+          ...match,
+          colI: match.colI.map(({ textHi: _h, ...c }) => c),
+          colII: match.colII.map(({ textHi: _h, ...c }) => c),
+          colIII: match.colIII?.map(({ textHi: _h, ...c }) => c),
+        }
+      : match;
+  // If the match grid lives inside the stem, strip it so it is not shown twice.
+  const stemEnClean = match ? stripMatchTableText(stemEn) : stemEn;
+  const stemHiClean = match ? stripMatchTableText(stemHi) : stemHi;
 
   return (
     <div className="space-y-3">
@@ -62,20 +81,20 @@ export function BilingualQuestionView({
         </div>
       )}
 
-      {(stemEn.trim() || stemHi.trim()) && (
+      {(stemEnClean.trim() || stemHiClean.trim()) && (
         <div className="space-y-1.5">
-          {stemEn.trim() ? (
+          {stemEnClean.trim() ? (
             <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-white">
-              <MathText text={stemEn} />
+              <MathText text={stemEnClean} />
             </div>
           ) : (
             <div className="inline-block rounded bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
               English statement pending for this legacy question
             </div>
           )}
-          {showHindi && stemHi.trim() && stemHi.trim() !== stemEn.trim() && (
+          {showHindi && stemHiClean.trim() && stemHiClean.trim() !== stemEnClean.trim() && (
             <div className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              <MathText text={stemHi} />
+              <MathText text={stemHiClean} />
             </div>
           )}
         </div>
@@ -149,65 +168,9 @@ export function BilingualQuestionView({
         </div>
       )}
 
-      {(colI.length > 0 || colII.length > 0 || colIII.length > 0) && (
+      {matchForView && (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-          <div className={`grid min-w-[420px] ${colIII.length > 0 ? "grid-cols-3" : "grid-cols-2"} gap-3 sm:min-w-0 print:min-w-0`}>
-          {colI.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                Column I{showHindi ? " / स्तंभ I" : ""}
-              </div>
-              {colI.map((item, idx) => (
-                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
-                  <div className="font-medium text-slate-900 dark:text-white">
-                    {item.label ? `${item.label}. ` : `${String.fromCharCode(65 + idx)}. `}
-                    <MathText text={item.en} />
-                  </div>
-                  {showHindi && item.hi?.trim() && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                      <MathText text={item.hi} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {colII.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                Column II{showHindi ? " / स्तंभ II" : ""}
-              </div>
-              {colII.map((item, idx) => (
-                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
-                  <div className="font-medium text-slate-900 dark:text-white">
-                    {item.label ? `${item.label}. ` : `${["P", "Q", "R", "S"][idx] || idx + 1}. `}
-                    <MathText text={item.en} />
-                  </div>
-                  {showHindi && item.hi?.trim() && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                      <MathText text={item.hi} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {colIII.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                Column III{showHindi ? " / स्तंभ III" : ""}
-              </div>
-              {colIII.map((item, idx) => (
-                <div key={idx} className="space-y-0.5 rounded-lg bg-white/80 p-2 text-xs dark:bg-slate-900/60">
-                  <div className="font-medium text-slate-900 dark:text-white">
-                    {item.label ? `${item.label}. ` : `${["I", "II", "III", "IV"][idx] || idx + 1}. `}
-                    <MathText text={item.en} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          </div>
+          <MatchColumnsTable data={matchForView} variant="screen" />
         </div>
       )}
 

@@ -4,8 +4,9 @@ import { authOptions } from "@/lib/auth";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
-import { processSourcePdf } from "@/lib/ai-question-engine/pdf-processor";
+import { processSourcePdf, assignChunkTopics } from "@/lib/ai-question-engine/pdf-processor";
 import { defaultAiProvider } from "@/lib/ai-question-engine/gemini-provider";
+import { prisma } from "@/lib/db";
 
 export const maxDuration = 120; // 2 minutes timeout for large PDF processing
 
@@ -69,6 +70,32 @@ export async function POST(request: NextRequest) {
         });
       } catch (topicErr) {
         console.warn("[UploadPdfRoute] Topic detection warning:", topicErr);
+      }
+
+      // F-02: persist the detected topic onto each chunk so generation-time
+      // retrieval can match the teacher-selected topic against a real label
+      // (instead of a whole-file word scan). Best-effort; never blocks upload.
+      if (detectedTopics.length > 0 && processed.chunks.length > 0) {
+        try {
+          const assignments = assignChunkTopics(processed.chunks, detectedTopics);
+          const byTopic = new Map<string, string[]>();
+          for (const a of assignments) {
+            if (!a.detectedTopic) continue;
+            const ids = byTopic.get(a.detectedTopic) ?? [];
+            ids.push(a.id);
+            byTopic.set(a.detectedTopic, ids);
+          }
+          await Promise.all(
+            Array.from(byTopic.entries()).map(([topic, ids]) =>
+              prisma.aiSourcePdfChunk.updateMany({
+                where: { id: { in: ids } },
+                data: { detectedTopic: topic },
+              })
+            )
+          );
+        } catch (tagErr) {
+          console.warn("[UploadPdfRoute] Chunk topic tagging warning:", tagErr);
+        }
       }
     }
 

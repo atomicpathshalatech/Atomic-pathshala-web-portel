@@ -34,6 +34,8 @@ import {
   Compass,
 } from "lucide-react";
 import { EquationLivePreview } from "./EquationLivePreview";
+import { MatchColumnsTable } from "@/components/questions/MatchColumnsTable";
+import { getMatchColumns } from "@/lib/questions/match-columns";
 import { FormulaInsertToolbar } from "./FormulaInsertToolbar";
 import { QuestionIdBadge } from "./QuestionIdBadge";
 import { QuestionMetadataDrawer } from "./QuestionMetadataDrawer";
@@ -2277,6 +2279,20 @@ export function UnifiedQuestionEditor({
                   className="mt-1.5"
                 />
               )}
+              {(() => {
+                // F-03/F-13: show the canonical four-column Match preview so the
+                // editor matches the student/PDF rendering.
+                const m = getMatchColumns({ statement: statementEn });
+                if (!m) return null;
+                return (
+                  <div className="mt-1.5 rounded-xl border border-slate-200 bg-white p-2">
+                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                      Match Preview (four columns)
+                    </div>
+                    <MatchColumnsTable data={m} variant="screen" />
+                  </div>
+                );
+              })()}
             </div>
 
             {/* English Options A, B, C, D */}

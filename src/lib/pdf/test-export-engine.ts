@@ -7,6 +7,7 @@ import { DPP_COVER_CSS } from "@/lib/dpp/cover-html";
 import { renderChapterTestCoverHtml } from "@/lib/pdf/chapter-test-cover";
 import { getEmbeddedPdfFontsCss, getEmbeddedKatexCss } from "@/lib/pdf/embedded-fonts";
 import { CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
+import { expandMatchTableMarkdown } from "@/lib/questions/match-columns";
 
 export interface TestExportOptions {
   withSolution: boolean;
@@ -924,8 +925,10 @@ export function generateTestPaperHtml(
   };
 
   const questionPartsHtml = (q: FormattedExportQuestion, withSolutionPart: boolean) => {
-    const stmtHi = statementChunks(renderFormulaContent(q.statementHi || q.statementEn));
-    const stmtEn = statementChunks(renderFormulaContent(q.statementEn || q.statementHi));
+    // F-03/F-13: expand a Match-the-Following pipe-table into label+content
+    // columns so the PDF shows four visual columns (matches the on-screen table).
+    const stmtHi = statementChunks(renderFormulaContent(expandMatchTableMarkdown(q.statementHi || q.statementEn)));
+    const stmtEn = statementChunks(renderFormulaContent(expandMatchTableMarkdown(q.statementEn || q.statementHi)));
     // Finer still: each line of text (Assertion / Reason / …) on its own.
     const lineHi = stmtHi.flatMap(lines);
     const lineEn = stmtEn.flatMap(lines);

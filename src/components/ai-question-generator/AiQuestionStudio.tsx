@@ -61,6 +61,7 @@ export function AiQuestionStudio() {
   const [primaryNature, setPrimaryNature] = useState<string>("Diagram-Based");
   const [imageMode, setImageMode] = useState<string>("NCERT_FIGURE_ONLY");
   const [figurePreference, setFigurePreference] = useState<string>("AUTO");
+  const [customInstruction, setCustomInstruction] = useState<string>("");
   const [cognitiveLevel, setCognitiveLevel] = useState<string>("L3 Apply");
 
   // Generation Config
@@ -263,6 +264,7 @@ export function AiQuestionStudio() {
         sourceMode,
         imageMode,
         figurePreference,
+        customInstruction: customInstruction.trim() || undefined,
         language,
         totalQuestions,
         generationPlan,
@@ -678,6 +680,8 @@ export function AiQuestionStudio() {
               onImageModeChange={setImageMode}
               figurePreference={figurePreference}
               onFigurePreferenceChange={setFigurePreference}
+              customInstruction={customInstruction}
+              onCustomInstructionChange={setCustomInstruction}
               cognitiveLevel={cognitiveLevel}
               onCognitiveLevelChange={setCognitiveLevel}
               language={language}

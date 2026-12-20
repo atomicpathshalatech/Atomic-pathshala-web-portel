@@ -48,6 +48,10 @@ export function generatePdfResourceId(): string {
   return `PDF-${datePart}-${randPart}`;
 }
 
+// F-02: deterministic chunk topic tagging lives in a dependency-free module so
+// it stays unit-testable; re-exported here for existing call sites.
+export { assignChunkTopics } from "./pdf-topic-tagging";
+
 /**
  * Processes source educational PDF:
  * 1. Checks SHA-256 hash for existing processed cache.
@@ -119,6 +123,21 @@ export async function processSourcePdf(params: {
 
   const pageCount = doc.numPages;
   const pageTexts: Array<{ pageNumber: number; text: string }> = [];
+  // Pages whose text references a figure/diagram. Recorded for diagnostics only
+  // — NOT turned into image records (see F-04 note below).
+  const figureReferencePages: number[] = [];
+
+  // F-04: real figure/image records are intentionally NOT fabricated here.
+  // The previous implementation pushed a placeholder image row with a fake
+  // `/api/files/placeholder-diagram?...` URL and invented 800x600 dimensions
+  // whenever a page merely *mentioned* a figure. That is not a real extracted
+  // image — it misled the generator into attaching a non-existent picture to
+  // "image-based" questions. Per the repair brief, we never fabricate a figure.
+  // `detectedImages` stays empty until genuine raster extraction (page/region
+  // render via the confirmed @napi-rs/canvas + pdfjs-dist capability, with real
+  // bytes stored through uploadFile) is implemented and runtime-verified. Until
+  // then the generation engine correctly treats image-dependent questions as
+  // having no source image.
   const detectedImages: Array<{
     pageNumber: number;
     publicUrl: string;
@@ -138,18 +157,15 @@ export async function processSourcePdf(params: {
 
     pageTexts.push({ pageNumber: p, text: rawPageText });
 
-    // Check if page mentions diagrams, figures, or apparatus
     if (/(?:figure\s*\d+|fig\.\s*\d+|diagram|structure\s*of|pathway\s*shown|labeled\s*part)/i.test(rawPageText)) {
-      const match = rawPageText.match(/(?:figure|fig\.)\s*([0-9\.]+[^.\n]*)/i);
-      const caption = match ? match[0] : "Extracted scientific diagram";
-      detectedImages.push({
-        pageNumber: p,
-        publicUrl: `/api/files/placeholder-diagram?page=${p}&doc=${encodeURIComponent(params.fileName)}`,
-        width: 800,
-        height: 600,
-        associatedText: `${caption} (Found on Page ${p})`,
-      });
+      figureReferencePages.push(p);
     }
+  }
+
+  if (figureReferencePages.length > 0) {
+    console.info(
+      `[PdfProcessor] ${figureReferencePages.length} page(s) reference a figure but no real image was extracted (F-04): pages ${figureReferencePages.join(", ")}.`
+    );
   }
 
   const fullExtractedText = pageTexts.map((p) => `[Page ${p.pageNumber}]\n${p.text}`).join("\n\n");

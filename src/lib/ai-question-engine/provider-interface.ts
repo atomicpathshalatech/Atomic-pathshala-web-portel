@@ -37,6 +37,9 @@ export interface AIProvider {
     primaryNature?: string;
     sourceText?: string;
     sourceImageDescriptions?: Array<{ id: string; page: number; description: string }>;
+    imageMode?: "NCERT_FIGURE_ONLY" | "NCERT_GENERATED" | "GENERATED_DIAGRAM" | "USER_UPLOADED" | "NONE";
+    figurePreference?: "AUTO" | "MANUAL";
+    customInstruction?: string;
     /** Stop starting new chunks after this time (epoch ms) and return what was made. */
     deadlineMs?: number;
   }): Promise<RawAiGeneratedQuestion[]>;

@@ -19,6 +19,7 @@ import {
 import { renderFormulaContent } from "@/lib/test-portal/formula";
 import { launchBrowser } from "@/lib/pdf/html-to-pdf";
 import { inlineBookletImages } from "@/lib/pdf/inline-images";
+import { splitLabelledCell } from "@/lib/questions/match-columns";
 
 let cachedFontCss: string | null = null;
 async function getEmbeddedFontCss(): Promise<string> {
@@ -115,6 +116,38 @@ function renderTableBlockHtml(
 ): string {
   const cls = block.isMatchColumn ? "ppt-table ppt-match-table" : "ppt-table";
   const langCls = isHindi ? "lang-hi" : "lang-en";
+
+  // F-03/F-13: a Match-the-Following table must show each column as a LABEL
+  // cell + a CONTENT cell (four visual columns), never "(A) Benzene" merged —
+  // matching the on-screen MatchColumnsTable so preview and PDF agree.
+  if (block.isMatchColumn) {
+    const thead =
+      block.headers.length > 0
+        ? `<thead><tr>${block.headers
+            .map(
+              (h) =>
+                `<th colspan="2" class="${containsDevanagari(h) ? "lang-hi" : "lang-en"}">${renderRichHtml(h)}</th>`
+            )
+            .join("")}</tr></thead>`
+        : "";
+    const tbody = `<tbody>${block.rows
+      .map(
+        (r) =>
+          `<tr>${r
+            .map((cell) => {
+              const { label, text } = splitLabelledCell(cell);
+              const cellLang = containsDevanagari(cell) ? "lang-hi" : langCls;
+              return (
+                `<td class="ppt-match-label ${cellLang}">${label ? `(${label})` : ""}</td>` +
+                `<td class="${cellLang}">${renderRichHtml(text)}</td>`
+              );
+            })
+            .join("")}</tr>`
+      )
+      .join("")}</tbody>`;
+    return `<table class="${cls} ${langCls}">${thead}${tbody}</table>`;
+  }
+
   const thead =
     block.headers.length > 0
       ? `<thead><tr>${block.headers
@@ -570,8 +603,14 @@ export async function generatePracticeQuestionsHtml(
       page-break-inside: avoid;
     }
     .ppt-match-table th, .ppt-match-table td {
-      width: 50%;
       vertical-align: top;
+    }
+    .ppt-match-table th { text-align: center; }
+    .ppt-match-table .ppt-match-label {
+      width: 1%;
+      white-space: nowrap;
+      text-align: center;
+      font-weight: 700;
     }
     .ppt-options {
       margin-top: 0.08in;

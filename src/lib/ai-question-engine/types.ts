@@ -244,9 +244,45 @@ export interface RawAiGeneratedQuestion {
   imageUrl?: string;
 }
 
+/**
+ * Validation statuses a generated question can carry. The first group is set by
+ * the deterministic structural/legacy pipeline; the second group mirrors the
+ * multi-model QC decision engine's QualityStatus so the batch worker can store
+ * the real QC reason (not a generic "NEEDS_REVIEW") against the question.
+ */
+export type QuestionValidationStatus =
+  | "PROCESSING"
+  | "PASSED"
+  | "NEEDS_REVIEW"
+  | "FAILED"
+  | "ANSWER_VALIDATION_FAILED"
+  | "BILINGUAL_VALIDATION_FAILED"
+  | "APPROVED_BY_ALL"
+  | "APPROVED_AFTER_VERIFICATION"
+  | "MANUAL_REVIEW_REQUIRED"
+  | "API_FAILURE"
+  | "SOURCE_UNVERIFIED"
+  | "ANSWER_KEY_MISMATCH"
+  | "SCIENTIFIC_ERROR"
+  | "SOLUTION_ERROR"
+  | "NCERT_MISMATCH"
+  | "TOPIC_MISMATCH"
+  | "REJECTED_BY_GEMINI"
+  | "REJECTED_BY_OPENAI"
+  | "REJECTED_BY_CLAUDE"
+  | "REJECTED_BY_GROQ";
+
 export interface QuestionValidationReport {
   isValid: boolean;
-  validationStatus: "PASSED" | "NEEDS_REVIEW" | "FAILED" | "ANSWER_VALIDATION_FAILED" | "BILINGUAL_VALIDATION_FAILED";
+  /**
+   * True when the question passed every MANDATORY deterministic check
+   * (structure, options, answer-in-options, required languages, format, picture
+   * presence). Independent of the AI/QC verdict, so the batch worker can gate
+   * auto-draft on "structurally valid AND QC-approved" instead of on `isValid`,
+   * which the skip-legacy path pre-demotes to false. (Finding F-01.)
+   */
+  structurallyValid?: boolean;
+  validationStatus: QuestionValidationStatus;
   solverVerifiedAnswer?: string[];
   solverConfidence: number;
   solverReasoning: string;
