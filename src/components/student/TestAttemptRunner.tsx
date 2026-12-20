@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { MatchColumnsTable } from "@/components/questions/MatchColumnsTable";
+import { getMatchColumns, stripMatchTableText } from "@/lib/questions/match-columns";
 
 type Question = {
   id: string;
@@ -22,6 +24,24 @@ type AttemptData = {
 };
 
 const OPTION_KEYS = ["A", "B", "C", "D"] as const;
+
+/**
+ * F-03/F-13: render a Match-the-Following stem as the canonical four-column
+ * table (label + content separate), stripping the raw markdown table out of the
+ * body so it is not shown twice. Non-match bodies render unchanged.
+ */
+function QuestionBody({ body }: { body: string }) {
+  const match = getMatchColumns({ statement: body });
+  const text = match ? stripMatchTableText(body) : body;
+  return (
+    <>
+      {text.trim() && (
+        <p className="font-body-md text-body-lg text-on-surface whitespace-pre-wrap">{text}</p>
+      )}
+      {match && <MatchColumnsTable data={match} variant="screen" />}
+    </>
+  );
+}
 
 function formatClock(totalSec: number) {
   const s = Math.max(0, totalSec);
@@ -226,7 +246,7 @@ export function TestAttemptRunner({ testId }: { testId: string }) {
                   <span className="text-label-sm text-on-surface-variant">Saving…</span>
                 )}
               </div>
-              <p className="font-body-md text-body-lg text-on-surface whitespace-pre-wrap">{question.body}</p>
+              <QuestionBody body={question.body} />
 
               {question.type !== "INTEGER" && question.type !== "NUMERICAL" ? (
                 <div className="space-y-2">

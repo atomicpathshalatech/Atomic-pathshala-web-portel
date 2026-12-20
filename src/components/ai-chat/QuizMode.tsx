@@ -786,13 +786,13 @@ function PdfQuestionBlock({
                 </div>
               )}
               {hasBilingualColumns && (
-                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px", border: "1px solid #cbd5e1" }}>
                   <thead>
                     <tr>
-                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column I</th>
-                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column II</th>
+                      <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>Column I</th>
+                      <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>Column II</th>
                       {q.columnIII?.length ? (
-                        <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>Column III</th>
+                        <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>Column III</th>
                       ) : null}
                     </tr>
                   </thead>
@@ -802,16 +802,27 @@ function PdfQuestionBlock({
                       const c3 = q.columnIII?.[idx];
                       return (
                         <tr key={idx}>
-                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                            {c1.label ? `${c1.label}. ` : ""}<MathText text={c1.en} />
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                            {c1.label ? `(${c1.label})` : ""}
                           </td>
-                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                            {c2 ? <>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.en} /></> : null}
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                            <MathText text={c1.en} />
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                            {c2?.label ? `(${c2.label})` : ""}
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                            {c2 ? <MathText text={c2.en} /> : null}
                           </td>
                           {q.columnIII?.length ? (
-                            <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                              {c3 ? <>{c3.label ? `${c3.label}. ` : ""}<MathText text={c3.text} /></> : null}
-                            </td>
+                            <>
+                              <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                                {c3?.label ? `(${c3.label})` : ""}
+                              </td>
+                              <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                                {c3 ? <MathText text={c3.text} /> : null}
+                              </td>
+                            </>
                           ) : null}
                         </tr>
                       );
@@ -876,13 +887,13 @@ function PdfQuestionBlock({
                 </div>
               )}
               {hasBilingualColumns && (
-                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "5px", fontSize: "11.5px", border: "1px solid #cbd5e1" }}>
                   <thead>
                     <tr>
-                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ I</th>
-                      <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ II</th>
+                      <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>स्तंभ I</th>
+                      <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>स्तंभ II</th>
                       {q.columnIII?.length ? (
-                        <th style={{ textAlign: "left", padding: "2px 4px", borderBottom: "1px solid #cbd5e1" }}>स्तंभ III</th>
+                        <th colSpan={2} style={{ textAlign: "center", padding: "2px 4px", border: "1px solid #cbd5e1" }}>स्तंभ III</th>
                       ) : null}
                     </tr>
                   </thead>
@@ -892,16 +903,27 @@ function PdfQuestionBlock({
                       const c3 = q.columnIII?.[idx];
                       return (
                         <tr key={idx}>
-                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                            {c1.label ? `${c1.label}. ` : ""}<MathText text={c1.hi?.trim() || c1.en} />
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                            {c1.label ? `(${c1.label})` : ""}
                           </td>
-                          <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                            {c2 ? <>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.hi?.trim() || c2.en} /></> : null}
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                            <MathText text={c1.hi?.trim() || c1.en} />
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                            {c2?.label ? `(${c2.label})` : ""}
+                          </td>
+                          <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                            {c2 ? <MathText text={c2.hi?.trim() || c2.en} /> : null}
                           </td>
                           {q.columnIII?.length ? (
-                            <td style={{ padding: "2px 4px", verticalAlign: "top" }}>
-                              {c3 ? <>{c3.label ? `${c3.label}. ` : ""}<MathText text={c3.text} /></> : null}
-                            </td>
+                            <>
+                              <td style={{ padding: "2px 4px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                                {c3?.label ? `(${c3.label})` : ""}
+                              </td>
+                              <td style={{ padding: "2px 4px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                                {c3 ? <MathText text={c3.text} /> : null}
+                              </td>
+                            </>
                           ) : null}
                         </tr>
                       );
@@ -964,11 +986,11 @@ function PdfQuestionBlock({
             </div>
           )}
           {hasBilingualColumns && (
-            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "6px", fontSize: "12px" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "6px", fontSize: "12px", border: "1px solid #cbd5e1" }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: "left", padding: "3px 6px", borderBottom: "1px solid #cbd5e1" }}>Column I</th>
-                  <th style={{ textAlign: "left", padding: "3px 6px", borderBottom: "1px solid #cbd5e1" }}>Column II</th>
+                  <th colSpan={2} style={{ textAlign: "center", padding: "3px 6px", border: "1px solid #cbd5e1" }}>Column I</th>
+                  <th colSpan={2} style={{ textAlign: "center", padding: "3px 6px", border: "1px solid #cbd5e1" }}>Column II</th>
                 </tr>
               </thead>
               <tbody>
@@ -976,14 +998,20 @@ function PdfQuestionBlock({
                   const c2 = rq.columnIIBilingual![idx];
                   return (
                     <tr key={idx}>
-                      <td style={{ padding: "3px 6px", verticalAlign: "top" }}>
-                        <div>{c1.label ? `${c1.label}. ` : ""}<MathText text={c1.en} /></div>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                        {c1.label ? `(${c1.label})` : ""}
+                      </td>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
+                        <div><MathText text={c1.en} /></div>
                         {showHindi && c1.hi?.trim() && <div style={{ color: "#475569", fontSize: "11.5px" }}><MathText text={c1.hi} /></div>}
                       </td>
-                      <td style={{ padding: "3px 6px", verticalAlign: "top" }}>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top", fontWeight: 700, textAlign: "center", border: "1px solid #cbd5e1", whiteSpace: "nowrap" }}>
+                        {c2?.label ? `(${c2.label})` : ""}
+                      </td>
+                      <td style={{ padding: "3px 6px", verticalAlign: "top", border: "1px solid #cbd5e1" }}>
                         {c2 && (
                           <>
-                            <div>{c2.label ? `${c2.label}. ` : ""}<MathText text={c2.en} /></div>
+                            <div><MathText text={c2.en} /></div>
                             {showHindi && c2.hi?.trim() && <div style={{ color: "#475569", fontSize: "11.5px" }}><MathText text={c2.hi} /></div>}
                           </>
                         )}

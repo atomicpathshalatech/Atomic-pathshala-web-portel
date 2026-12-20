@@ -22,6 +22,23 @@ export function MatchColumnsTable({
   const rowCount = Math.max(data.colI.length, data.colII.length, data.colIII?.length ?? 0);
   const hasThird = Boolean(data.colIII && data.colIII.length);
 
+  const Content = ({ cell }: { cell?: { text: string; textHi?: string } }) => {
+    if (!cell) return null;
+    return (
+      <>
+        <MathText text={cell.text} />
+        {cell.textHi ? (
+          <div
+            style={isPdf ? { fontSize: "12.5px", color: "#334155", marginTop: "2px" } : undefined}
+            className={isPdf ? undefined : "mt-0.5 text-[11px] text-slate-600 dark:text-slate-300"}
+          >
+            <MathText text={cell.textHi} />
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
   const tableStyle: React.CSSProperties | undefined = isPdf
     ? { width: "100%", borderCollapse: "collapse", marginBottom: "8px", border: "1px solid #334155", fontSize: "14px" }
     : undefined;
@@ -67,13 +84,13 @@ export function MatchColumnsTable({
                 {a?.label ? `(${a.label})` : ""}
               </td>
               <td style={contentCell} className={isPdf ? undefined : "border border-slate-200 px-2 py-1 align-top dark:border-slate-700"}>
-                {a ? <MathText text={a.text} /> : null}
+                <Content cell={a} />
               </td>
               <td style={labelCell} className={isPdf ? undefined : "border border-slate-200 px-2 py-1 text-center align-top font-semibold dark:border-slate-700"}>
                 {b?.label ? `(${b.label})` : ""}
               </td>
               <td style={contentCell} className={isPdf ? undefined : "border border-slate-200 px-2 py-1 align-top dark:border-slate-700"}>
-                {b ? <MathText text={b.text} /> : null}
+                <Content cell={b} />
               </td>
               {hasThird && (
                 <>
@@ -81,7 +98,7 @@ export function MatchColumnsTable({
                     {c?.label ? `(${c.label})` : ""}
                   </td>
                   <td style={contentCell} className={isPdf ? undefined : "border border-slate-200 px-2 py-1 align-top dark:border-slate-700"}>
-                    {c ? <MathText text={c.text} /> : null}
+                    <Content cell={c} />
                   </td>
                 </>
               )}
