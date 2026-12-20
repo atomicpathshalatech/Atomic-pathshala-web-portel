@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { isUsableQuestion } from "@/lib/questions/create-with-code";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 import {
   type DppImportValidationItem,
   type DppQuickImportSummary,
@@ -96,8 +97,7 @@ export async function POST(
       const alreadyInDpp = alreadyLinkedQuestionIds.has(q.id);
       const isApprovedOrPublished = isUsableQuestion(q);
       const statementSnippet =
-        q.translations.find((t) => t.language === "ENGLISH")?.statement ||
-        q.translations[0]?.statement ||
+        resolveTestQuestionTranslations(q.translations).body ||
         "No statement text";
 
       let isEligible = true;

@@ -6,6 +6,7 @@ import { requirePermission, UnauthorizedError, ForbiddenError } from "@/lib/rbac
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { canManageTest, getTestOr404 } from "@/lib/test-engine/access";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
+import { recalculateAuditReportSummary } from "@/lib/test-audit/audit-engine";
 
 export async function POST(
   request: NextRequest,
@@ -29,6 +30,7 @@ export async function POST(
       }
 
       await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"test-audit:" + params.id}))`;
         await tx.testAuditLog.create({
           data: {
             testId: params.id,
@@ -63,7 +65,9 @@ export async function POST(
     }
 
     if (action === "MARK_VERIFIED") {
-      await prisma.$transaction(async (tx) => {
+      const recalc = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"test-audit:" + params.id}))`;
+
         await tx.testQuestionAudit.update({
           where: { id: questionAuditId },
           data: {
@@ -85,9 +89,11 @@ export async function POST(
             reason: reason?.trim() || "Question verified by academic admin.",
           },
         });
+
+        return recalculateAuditReportSummary(tx, qa.reportId, params.id);
       });
 
-      return apiSuccess({ success: true, status: "VERIFIED" });
+      return apiSuccess({ success: true, status: "VERIFIED", recalculated: Boolean(recalc) });
     }
 
     if (action === "IGNORE_ISSUE") {
@@ -95,7 +101,9 @@ export async function POST(
         return apiError("Please provide a reason for ignoring this issue.", 400);
       }
 
-      await prisma.$transaction(async (tx) => {
+      const recalc = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"test-audit:" + params.id}))`;
+
         await tx.testQuestionAudit.update({
           where: { id: questionAuditId },
           data: {
@@ -117,9 +125,11 @@ export async function POST(
             reason: reason.trim(),
           },
         });
+
+        return recalculateAuditReportSummary(tx, qa.reportId, params.id);
       });
 
-      return apiSuccess({ success: true, status: "IGNORED" });
+      return apiSuccess({ success: true, status: "IGNORED", recalculated: Boolean(recalc) });
     }
 
     return apiError("Invalid audit action specified.", 400);

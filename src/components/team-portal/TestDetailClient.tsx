@@ -9,6 +9,7 @@ import { TemplateSummaryCard } from "@/components/team-portal/TemplateSummaryCar
 import { PublishTestButton } from "@/components/team-portal/PublishTestButton";
 import { TestPdfDownloadModal } from "@/components/test-portal/TestPdfDownloadModal";
 import { ShareTestModal } from "@/components/test-portal/ShareTestModal";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 
 interface TestDetailClientProps {
   test: {
@@ -78,7 +79,7 @@ export function TestDetailClient({ test, isDraft, canPublish, opensAt = null }: 
   }
 
   function questionStatement(translations: { language: string; statement: string }[]) {
-    return translations.find((t) => t.language === "ENGLISH")?.statement ?? translations[0]?.statement ?? "";
+    return resolveTestQuestionTranslations(translations).body;
   }
 
   return (

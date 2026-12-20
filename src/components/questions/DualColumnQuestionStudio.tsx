@@ -5,6 +5,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Plus, Download, ChevronRight, ChevronDown, ArrowLeft, Save, Sliders, CheckCircle2, FileText, Search, Sparkles, PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
 import { UnifiedQuestionEditor, type SyllabusChapter } from "./UnifiedQuestionEditor";
+import { normalizeTranslationLanguage } from "@/lib/questions/question-integrity";
+import { mergeSavedQuestionIntoStudioEntry, persistImportedQuestionToTest } from "@/lib/questions/studio-state";
 
 export interface QuestionEntry {
   id?: string;
@@ -84,6 +86,7 @@ export function DualColumnQuestionStudio({
   const [viewMode, setViewMode] = useState<"side-by-side" | "hindi" | "english">("side-by-side");
   const [showImportModal, setShowImportModal] = useState(false);
   const [importQuery, setImportQuery] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
   const [activeAuthoringSlots, setActiveAuthoringSlots] = useState<Record<number, boolean>>({});
   // Palette sections the teacher opened/closed (unset = open only while active).
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
@@ -239,8 +242,9 @@ export function DualColumnQuestionStudio({
   // Import question by ID or Code
   const handleImportQuestionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!importQuery.trim()) return;
+    if (!importQuery.trim() || isImporting) return;
 
+    setIsImporting(true);
     try {
       const res = await fetch(`/api/team/questions/engine?query=${encodeURIComponent(importQuery.trim())}`);
       const json = await res.json();
@@ -251,8 +255,20 @@ export function DualColumnQuestionStudio({
         return;
       }
 
-      const trEn = question.translations?.find((t: any) => t.language === "ENGLISH");
-      const trHi = question.translations?.find((t: any) => t.language === "HINDI");
+      if (testId) {
+        const persisted = await persistImportedQuestionToTest({ testId, questionId: question.id });
+        if (!persisted.ok) {
+          if (persisted.isDuplicate) {
+            toast.warning(persisted.error);
+          } else {
+            toast.error(persisted.error);
+          }
+          return;
+        }
+      }
+
+      const trEn = question.translations?.find((t: any) => normalizeTranslationLanguage(t.language) === "ENGLISH");
+      const trHi = question.translations?.find((t: any) => normalizeTranslationLanguage(t.language) === "HINDI");
       const optEn = (trEn?.options as any) || {};
       const optHi = (trHi?.options as any) || {};
       const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "A";
@@ -294,9 +310,11 @@ export function DualColumnQuestionStudio({
       setActiveAuthoringSlots((prev) => ({ ...prev, [currentQuestionNumber]: true }));
       setShowImportModal(false);
       setImportQuery("");
-      toast.success(`Question ${question.questionCode} imported into slot #${currentQuestionNumber}!`);
+      toast.success(`Question ${question.questionCode} imported and saved to slot #${currentQuestionNumber}!`);
     } catch {
       toast.error("Failed to import question from question bank.");
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -728,15 +746,12 @@ export function DualColumnQuestionStudio({
                   onSaveSuccess={(saved) => {
                     setQuestionsMap((prev) => ({
                       ...prev,
-                      [currentQuestionNumber]: {
-                        ...currentQ,
-                        ...saved,
-                        id: saved?.id || currentQ.id,
-                        questionCode: saved?.questionCode || currentQ.questionCode,
-                        questionNumber: currentQuestionNumber,
-                        subject: saved?.subject || currentQ.subject || activeSubject,
-                        isSaved: true,
-                      },
+                      [currentQuestionNumber]: mergeSavedQuestionIntoStudioEntry(
+                        currentQ,
+                        saved,
+                        currentQuestionNumber,
+                        activeSubject
+                      ),
                     }));
                     setActiveAuthoringSlots((prev) => ({ ...prev, [currentQuestionNumber]: true }));
                   }}
@@ -800,9 +815,10 @@ export function DualColumnQuestionStudio({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md transition"
+                  disabled={isImporting}
+                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md transition disabled:opacity-50"
                 >
-                  Import Question
+                  {isImporting ? "Importing..." : "Import Question"}
                 </button>
               </div>
             </form>

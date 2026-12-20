@@ -57,12 +57,22 @@ export async function ensureDppTest(dppId: string): Promise<{ testId: string; pu
             targetCount: wanted.length,
             marksPerQuestion: dpp.correctMarks,
             negativeMarks: dpp.incorrectMarks,
-            questions: { create: wanted.map((questionId, order) => ({ questionId, order })) },
           },
         },
       },
-      select: { id: true },
+      select: { id: true, sections: { select: { id: true }, take: 1 } },
     });
+    const createdSectionId = created.sections[0]?.id;
+    if (createdSectionId && wanted.length > 0) {
+      await prisma.sectionQuestion.createMany({
+        data: wanted.map((questionId, order) => ({
+          testId: created.id,
+          sectionId: createdSectionId,
+          questionId,
+          order,
+        })),
+      });
+    }
     return { testId: created.id, published };
   }
 
@@ -82,7 +92,7 @@ export async function ensureDppTest(dppId: string): Promise<{ testId: string; pu
                 targetCount: wanted.length,
                 marksPerQuestion: dpp.correctMarks,
                 negativeMarks: dpp.incorrectMarks,
-                questions: { create: wanted.map((questionId, order) => ({ questionId, order })) },
+                questions: { create: wanted.map((questionId, order) => ({ testId: existing.id, questionId, order })) },
               },
             }),
           ]
@@ -96,7 +106,7 @@ export async function ensureDppTest(dppId: string): Promise<{ testId: string; pu
               targetCount: wanted.length,
               marksPerQuestion: dpp.correctMarks,
               negativeMarks: dpp.incorrectMarks,
-              questions: { create: wanted.map((questionId, order) => ({ questionId, order })) },
+              questions: { create: wanted.map((questionId, order) => ({ testId: existing.id, questionId, order })) },
             },
           }),
         ]),

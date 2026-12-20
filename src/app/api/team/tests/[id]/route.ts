@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
         batchSchedule: { include: { batch: { select: { id: true, name: true } } } },
         sections: {
           orderBy: { order: "asc" },
-          include: { questions: { orderBy: { order: "asc" }, include: { question: true } } },
+          include: { questions: { orderBy: { order: "asc" }, include: { question: { include: { translations: true } } } } },
         },
       },
     });

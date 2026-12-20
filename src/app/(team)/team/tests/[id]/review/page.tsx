@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { canManageTest } from "@/lib/test-engine/access";
 import { TestReviewClient, type ReviewQuestion } from "@/components/team-portal/TestReviewClient";
+import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
 
 export const metadata: Metadata = {
   title: "Review Test (Laptop & Mobile Mode) | Atomic Pathshala",
@@ -50,22 +51,20 @@ export default async function TestReviewPage({ params }: { params: { id: string 
   for (const section of test.sections) {
     for (const sq of section.questions) {
       const q = sq.question;
-      const enTrans = q.translations.find((t) => t.language === "ENGLISH") || q.translations[0];
-      const hiTrans = q.translations.find((t) => t.language === "HINDI");
-
-      const enOpts = (enTrans?.options as Record<string, string>) || {};
-      const hiOpts = (hiTrans?.options as Record<string, string>) || {};
+      const { enTrans, hiTrans, primaryTrans, body, bodyHi, enOpts, hiOpts } =
+        resolveTestQuestionTranslations(q.translations);
+      const keySource = enTrans ?? primaryTrans ?? hiTrans;
 
       let correctKeys: string[] = [];
-      if (Array.isArray(enTrans?.correctOptionIds)) {
-        correctKeys = (enTrans.correctOptionIds as string[]).map((k) => String(k).trim().toUpperCase());
-      } else if (typeof enTrans?.correctOptionIds === "string") {
+      if (Array.isArray(keySource?.correctOptionIds)) {
+        correctKeys = (keySource.correctOptionIds as string[]).map((k) => String(k).trim().toUpperCase());
+      } else if (typeof keySource?.correctOptionIds === "string") {
         try {
-          const parsed = JSON.parse(enTrans.correctOptionIds);
+          const parsed = JSON.parse(keySource.correctOptionIds);
           if (Array.isArray(parsed)) correctKeys = parsed.map((k) => String(k).trim().toUpperCase());
-          else correctKeys = [String(enTrans.correctOptionIds).trim().toUpperCase()];
+          else correctKeys = [String(keySource.correctOptionIds).trim().toUpperCase()];
         } catch {
-          correctKeys = [String(enTrans.correctOptionIds).trim().toUpperCase()];
+          correctKeys = [String(keySource.correctOptionIds).trim().toUpperCase()];
         }
       }
 
@@ -73,12 +72,12 @@ export default async function TestReviewPage({ params }: { params: { id: string 
         id: q.id,
         order: sq.order,
         subject: section.subject || q.subject || "General",
-        bodyEn: enTrans?.statement || "",
-        bodyHi: hiTrans?.statement || null,
+        bodyEn: body,
+        bodyHi,
         optionsEn: enOpts,
         optionsHi: hiOpts,
         correctOptionKeys: correctKeys,
-        solutionEn: enTrans?.solution || null,
+        solutionEn: enTrans?.solution || primaryTrans?.solution || null,
         solutionHi: hiTrans?.solution || null,
         marks: sq.marksOverride ?? section.marksPerQuestion ?? test.correctMarks ?? 4,
         negativeMarks: sq.negativeMarksOverride ?? section.negativeMarks ?? test.incorrectMarks ?? -1,

@@ -4,7 +4,9 @@
  * scoring algorithms, and database persistence.
  */
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { computeRecalculatedAuditSummary } from "./recalculate-report";
 import {
   analyzeDuplicates,
   QuestionAuditCandidate,
@@ -324,9 +326,10 @@ export async function runTestAudit(options: AuditRunOptions): Promise<TestAuditR
 
   const currentFindings = questionAuditList.flatMap((qa) => extractFindingsFromQuestionAudit(qa));
 
-  // 5. Atomic persistence into database
+  // 5. Atomic persistence into database (serialized per-test via advisory lock)
   let computedLifecycle: FindingLifecycleSummary | undefined;
   const report = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"test-audit:" + testId}))`;
     // Check previous version count and latest valid prior report for lifecycle diffing
     const prevCount = await tx.testAuditReport.count({ where: { testId } });
     const nextVersion = prevCount + 1;
@@ -467,4 +470,69 @@ export async function markTestAuditsOutdatedForQuestion(questionId: string): Pro
   } catch {
     // Non-blocking invalidation
   }
+}
+
+/**
+ * Recalculates an active (non-SUPERSEDED) TestAuditReport's metrics, penalty
+ * score, finding lifecycle, and parent Test.auditStatus inside a transaction.
+ * Preserves all historical SUPERSEDED reports untouched.
+ */
+export async function recalculateAuditReportSummary(
+  tx: Prisma.TransactionClient,
+  reportId: string,
+  testId: string
+) {
+  const report = await tx.testAuditReport.findUnique({
+    where: { id: reportId },
+    include: {
+      test: { select: { id: true, auditStatus: true, lastAuditReportId: true } },
+      questionAudits: {
+        select: {
+          questionId: true,
+          severity: true,
+          status: true,
+          answerValid: true,
+          diagramStatus: true,
+          duplicateType: true,
+          issues: true,
+        },
+      },
+    },
+  });
+
+  if (!report || report.testId !== testId || report.status === "SUPERSEDED") {
+    return null;
+  }
+
+  const recalc = computeRecalculatedAuditSummary({
+    questionAudits: report.questionAudits,
+    existingMetrics: (report.metrics as Record<string, unknown>) ?? {},
+    existingSummary: (report.summary as Record<string, unknown>) ?? {},
+    neetAlignment: report.neetAlignment,
+    reportStatus: report.status,
+    currentTestAuditStatus: report.test?.auditStatus,
+  });
+
+  await tx.testAuditReport.update({
+    where: { id: report.id },
+    data: {
+      overallScore: recalc.overallScore,
+      scoreBreakdown: recalc.scoreBreakdown as Prisma.InputJsonValue,
+      metrics: recalc.metrics as Prisma.InputJsonValue,
+      summary: recalc.summary as Prisma.InputJsonValue,
+    },
+  });
+
+  if (
+    recalc.nextTestAuditStatus &&
+    report.test?.lastAuditReportId === report.id &&
+    recalc.nextTestAuditStatus !== report.test.auditStatus
+  ) {
+    await tx.test.update({
+      where: { id: testId },
+      data: { auditStatus: recalc.nextTestAuditStatus },
+    });
+  }
+
+  return recalc;
 }

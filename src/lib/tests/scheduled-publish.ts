@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { evaluateAuditPublishGate } from "@/lib/tests/publish-gate";
 
 /**
  * Scheduled tests: a test made for a set time (its openTime) stays a draft
@@ -120,25 +121,48 @@ export async function publishTestNow(testId: string, actorUserId: string | null)
     };
   }
 
-  // Module 11 Quality Audit Gate: If auditStatus is FLAGGED and not OVERRIDDEN_APPROVED, block publication
-  if (test.auditStatus === "FLAGGED") {
-    // Check if there are unresolved critical questions
-    const criticalCount = await prisma.testQuestionAudit.count({
+  // Module 11 Quality Audit Gate: Enforce fresh COMPLETED active report validation.
+  // OUTDATED audits and missing/mismatched/non-COMPLETED reports fail safe (422).
+  let activeReportForGate = null;
+  if (test.auditStatus === "FLAGGED" && test.lastAuditReportId) {
+    const reportRow = await prisma.testAuditReport.findFirst({
       where: {
-        report: { testId },
-        severity: "CRITICAL",
-        status: { notIn: ["VERIFIED", "IGNORED", "RESOLVED"] },
+        id: test.lastAuditReportId,
+        testId,
+        status: "COMPLETED",
       },
+      select: { id: true, testId: true, status: true },
     });
-
-    if (criticalCount > 0) {
-      return {
-        ok: false,
-        status: 422,
-        error: `Test publication blocked: ${criticalCount} unresolved critical quality issues exist. View Quality Audit Report to review or apply an administrative override.`,
-        criticalIssuesCount: criticalCount,
+    if (reportRow) {
+      const unresolvedCriticalCount = await prisma.testQuestionAudit.count({
+        where: {
+          reportId: reportRow.id,
+          severity: "CRITICAL",
+          status: { notIn: ["VERIFIED", "IGNORED", "RESOLVED"] },
+        },
+      });
+      activeReportForGate = {
+        id: reportRow.id,
+        testId: reportRow.testId,
+        status: reportRow.status,
+        unresolvedCriticalCount,
       };
     }
+  }
+
+  const gate = evaluateAuditPublishGate({
+    testId,
+    auditStatus: test.auditStatus,
+    lastAuditReportId: test.lastAuditReportId,
+    activeReport: activeReportForGate,
+  });
+  if (!gate.allowed) {
+    return {
+      ok: false,
+      status: gate.status,
+      error: gate.error,
+      ...(gate.criticalIssuesCount !== undefined ? { criticalIssuesCount: gate.criticalIssuesCount } : {}),
+    };
   }
 
   const publishedBy = actorUserId ?? test.createdById ?? null;

@@ -9,6 +9,7 @@ import { DualColumnQuestionStudio } from "@/components/questions/DualColumnQuest
 import { isTestEditable, publishDueTests } from "@/lib/tests/scheduled-publish";
 import { ensureChapterTestSection } from "@/lib/tests/chapter-test";
 import { testSyllabus } from "@/lib/tests/paper-syllabus";
+import { normalizeTranslationLanguage } from "@/lib/questions/question-integrity";
 
 export const metadata: Metadata = {
   title: "Test Question Authoring Studio — Atomic Pathshala",
@@ -74,8 +75,8 @@ export default async function TestAuthorPage({ params }: { params: { id: string 
 
     sec.questions.forEach((sq, qIdx) => {
       const q = sq.question;
-      const trEn = q.translations.find((t) => t.language === "ENGLISH");
-      const trHi = q.translations.find((t) => t.language === "HINDI");
+      const trEn = q.translations.find((t) => normalizeTranslationLanguage(t.language) === "ENGLISH");
+      const trHi = q.translations.find((t) => normalizeTranslationLanguage(t.language) === "HINDI");
       const optEn = (trEn?.options as any) || {};
       const optHi = (trHi?.options as any) || {};
       const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "A";
