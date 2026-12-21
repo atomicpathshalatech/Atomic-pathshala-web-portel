@@ -1,0 +1,113 @@
+{
+  "grandTotal": 639,
+  "papers": [
+    {
+      "filename": "BSEB_2026_Class12_Biology_119_SetA.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "Biology (119)",
+      "class": "12th",
+      "pagesProvided": "22/40",
+      "missingPages": [],
+      "totalDetected": 96,
+      "totalExtracted": 96,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    },
+    {
+      "filename": "BSEB_2026_Class12_Chemistry_118_SetA.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "Chemistry (118)",
+      "class": "12th",
+      "pagesProvided": "39/40",
+      "missingPages": [
+        2
+      ],
+      "totalDetected": 96,
+      "totalExtracted": 96,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [
+        "SECTION_A Q1",
+        "SECTION_A Q2",
+        "SECTION_A Q52",
+        "SECTION_A Q61",
+        "SECTION_B_LONG Q26"
+      ],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    },
+    {
+      "filename": "BSEB_2026_Class12_English_105_SetD.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "English (Compulsory) (105/124/205/223)",
+      "class": "12th",
+      "pagesProvided": "32/32",
+      "missingPages": [],
+      "totalDetected": 107,
+      "totalExtracted": 107,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    },
+    {
+      "filename": "BSEB_2026_Class12_Hindi_106_SetA.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "Hindi (Compulsory) (106/125/206/224)",
+      "class": "12th",
+      "pagesProvided": "24/24",
+      "missingPages": [],
+      "totalDetected": 106,
+      "totalExtracted": 106,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    },
+    {
+      "filename": "BSEB_2026_Class12_Mathematics_121_SetC.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "Mathematics (121/327)",
+      "class": "12th",
+      "pagesProvided": "39/40",
+      "missingPages": [
+        2
+      ],
+      "totalDetected": 138,
+      "totalExtracted": 138,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    },
+    {
+      "filename": "BSEB_2026_Class12_Physics_117_SetA.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "year": 2026,
+      "subject": "Physics (117)",
+      "class": "12th",
+      "pagesProvided": "39/40",
+      "missingPages": [
+        2
+      ],
+      "totalDetected": 96,
+      "totalExtracted": 96,
+      "missingQuestions": 0,
+      "errors": [],
+      "diagrams": [],
+      "answerKeyAvailable": false,
+      "reconciled": true
+    }
+  ]
+}

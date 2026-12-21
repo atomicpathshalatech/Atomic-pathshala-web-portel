@@ -1,0 +1,329 @@
+{
+  "sourceMeta": {
+    "filename": "BSEB_2026_Class12_English_105_SetD.pdf",
+    "board": "BIHAR_BOARD",
+    "boardLabel": "Bihar School Examination Board (BSEB)",
+    "examination": "INTERMEDIATE EXAMINATION-2026 (ANNUAL)",
+    "year": 2026,
+    "className": "12th",
+    "stream": "I.Sc. & I.Com.",
+    "subject": "English (Compulsory)",
+    "subjectCode": "105/124/205/223",
+    "bookletCode": "TH/XII/0110",
+    "setCode": "D",
+    "language": "english",
+    "fullMarks": 100,
+    "timeAllowed": "3 Hours 15 Minutes",
+    "totalPrintedPages": 32,
+    "pagesProvidedInScan": 32,
+    "missingPages": [],
+    "declaredTotalQuestions": "100 + 7 = 107",
+    "answerKeyAvailable": false,
+    "notes": [
+      "Original language is English (with 8 Hindi sentences in Section B Q6(e) for translation into English).",
+      "Right margin is slightly clipped on a few lines of Page 28 (Section B Q4 & Q5).",
+      "Student pencil tick marks appear on some options; ignored as they are not official answer keys."
+    ]
+  },
+  "instructions": [
+    { "number": 1, "en": "Candidate must enter his / her Question Booklet Serial No. (10 Digits) in the OMR Answer Sheet." },
+    { "number": 2, "en": "Candidates are required to give their answers in their own words as far as practicable." },
+    { "number": 3, "en": "Figures in the right hand margin indicate full marks." },
+    { "number": 4, "en": "An extra time of 15 minutes has been allotted for the candidates to read the questions carefully." },
+    { "number": 5, "en": "This question booklet is divided into two sections — Section-A and Section-B." },
+    { "number": 6, "en": "In Section-A, there are 100 objective type questions, out of which any 50 questions are to be answered. If more than 50 questions are answered, then only first 50 will be evaluated. Each question carries 1 mark. For answering these darken the circle with blue / black ball pen against the correct option on OMR Answer Sheet provided to you. Do not use whitener / liquid / blade / nail etc. on OMR Answer Sheet, otherwise the result will be treated as invalid." },
+    { "number": 7, "en": "In Section - B, there are 7 Descriptive Type Questions. While answering the questions, candidates should adhere to the word limit as far as practicable." },
+    { "number": 8, "en": "Use of any electronic appliances is strictly prohibited." }
+  ],
+  "sections": [
+    {
+      "code": "SECTION_A",
+      "titleEn": "Objective Type Questions",
+      "instructionEn": "Question Nos. 1 to 100 have four options out of which only one is correct. You have to mark your selected option on the OMR Sheet. Out of 100 questions you have to attempt only 50 questions.",
+      "totalQuestions": 100,
+      "attemptRequired": 50,
+      "marksPerQuestion": 1,
+      "totalMarks": 50,
+      "questions": [
+        { "questionNumber": 1, "type": "MCQ", "marks": 1, "sourcePage": 3, "textEn": "He requested me to keep the door open. ( Choose the correct direct narration )", "optionsEn": { "A": "He said to me, \"Please keep the door open.\"", "B": "He says, \"Keep the door open.\"", "C": "He will say, \"Keep the door open.\"", "D": "He said, \"Never keep the door open.\"" }, "flags": [] },
+        { "questionNumber": 2, "type": "MCQ", "marks": 1, "sourcePage": 3, "textEn": "Choose the correctly spelt word :", "optionsEn": { "A": "Jandice", "B": "Jandece", "C": "Jaundice", "D": "Jaundece" }, "flags": [] },
+        { "questionNumber": 3, "type": "MCQ", "marks": 1, "sourcePage": 4, "textEn": "India will win the world cup. That is certain. ( Choose the correct combination )", "optionsEn": { "A": "It is certain that India will win the world cup", "B": "India will certainly win the world cup", "C": "Certainly, India will win the world cup", "D": "India will win the world cup certainly" }, "flags": [] },
+        { "questionNumber": 4, "type": "MCQ", "marks": 1, "sourcePage": 4, "textEn": "Choose the correct sentence :", "optionsEn": { "A": "The boys runs fast in the race", "B": "The boys run fast in the race", "C": "The boy run fast in the race", "D": "The boy running fast in the race" }, "flags": [] },
+        { "questionNumber": 5, "type": "MCQ", "marks": 1, "sourcePage": 4, "textEn": "I got late for the flight .................. there was so much traffic on the road. ( Choose the correct option )", "optionsEn": { "A": "because", "B": "until", "C": "more", "D": "after" }, "flags": [] },
+        { "questionNumber": 6, "type": "MCQ", "marks": 1, "sourcePage": 5, "textEn": "We located the key .................. the lock. ( Choose the correct option )", "optionsEn": { "A": "during", "B": "since", "C": "unless", "D": "for" }, "flags": [] },
+        { "questionNumber": 7, "type": "MCQ", "marks": 1, "sourcePage": 5, "textEn": "You need to buy .................. refrigerator. ( Choose the correct option )", "optionsEn": { "A": "a", "B": "the", "C": "an", "D": "no article" }, "flags": [] },
+        { "questionNumber": 8, "type": "MCQ", "marks": 1, "sourcePage": 5, "textEn": "We saw a .................. of lions at the sanctuary. ( Choose the correct option )", "optionsEn": { "A": "herd", "B": "flock", "C": "pride", "D": "bunch" }, "flags": [] },
+        { "questionNumber": 9, "type": "MCQ", "marks": 1, "sourcePage": 5, "textEn": "Choose the odd one out :", "optionsEn": { "A": "Wheat", "B": "Paddy", "C": "Barley", "D": "Mustard" }, "flags": [] },
+        { "questionNumber": 10, "type": "MCQ", "marks": 1, "sourcePage": 6, "textEn": "I like the books .................. have interesting stories. ( Choose the correct option )", "optionsEn": { "A": "who", "B": "that", "C": "whom", "D": "what" }, "flags": [] },
+        { "questionNumber": 11, "type": "MCQ", "marks": 1, "sourcePage": 6, "textEn": "I have no .................. to you going for a movie. ( Choose the correct option )", "optionsEn": { "A": "object", "B": "objecting", "C": "objection", "D": "objective" }, "flags": [] },
+        { "questionNumber": 12, "type": "MCQ", "marks": 1, "sourcePage": 6, "textEn": "You .................. cross the road when the traffic light is red. ( Choose the correct option )", "optionsEn": { "A": "have to", "B": "must", "C": "musn't", "D": "had to" }, "flags": [] },
+        { "questionNumber": 13, "type": "MCQ", "marks": 1, "sourcePage": 6, "textEn": "Ankita .................. come yet ; the whole class is waiting for her. ( Choose the correct option )", "optionsEn": { "A": "hadn't", "B": "haven't", "C": "hasn't", "D": "didn't" }, "flags": [] },
+        { "questionNumber": 14, "type": "MCQ", "marks": 1, "sourcePage": 7, "textEn": "Let us organise a get-together party. ( Choose the correct passive voice )", "optionsEn": { "A": "We should be organising a get-together party", "B": "Get-together party must be surely organised", "C": "A get-together party should be organised", "D": "A get-together party would be organised by us." }, "flags": [] },
+        { "questionNumber": 15, "type": "MCQ", "marks": 1, "sourcePage": 7, "textEn": "Milan is .................. Italian city. ( Choose the correct option )", "optionsEn": { "A": "a", "B": "the", "C": "an", "D": "no article" }, "flags": [] },
+        { "questionNumber": 16, "type": "MCQ", "marks": 1, "sourcePage": 7, "textEn": "Rolls-Royce cars are ( Choose the correct option )", "optionsEn": { "A": "cheap", "B": "expensive", "C": "blue", "D": "tall" }, "flags": [] },
+        { "questionNumber": 17, "type": "MCQ", "marks": 1, "sourcePage": 7, "textEn": ".................. languages does Aryan speak ? ( Choose the correct option )", "optionsEn": { "A": "How", "B": "How many", "C": "How much", "D": "Where" }, "flags": [] },
+        { "questionNumber": 18, "type": "MCQ", "marks": 1, "sourcePage": 8, "textEn": "That's my book. Can I have .................. back please ? ( Choose the correct option )", "optionsEn": { "A": "it", "B": "them", "C": "you", "D": "my" }, "flags": [] },
+        { "questionNumber": 19, "type": "MCQ", "marks": 1, "sourcePage": 8, "textEn": "Choose the correct synonym of 'Jealous' :", "optionsEn": { "A": "Remorse", "B": "Envious", "C": "Regretful", "D": "Unhappy" }, "flags": [] },
+        { "questionNumber": 20, "type": "MCQ", "marks": 1, "sourcePage": 8, "textEn": "The .................. duty of every citizen is to respect the country. ( Choose the correct option )", "optionsEn": { "A": "each and every", "B": "first and foremost", "C": "over and above", "D": "unless and until" }, "flags": [] },
+        { "questionNumber": 21, "type": "MCQ", "marks": 1, "sourcePage": 8, "textEn": "Make sure you .................. at least two hours before your flight. ( Choose the correct option )", "optionsEn": { "A": "check off", "B": "check up", "C": "check out", "D": "check in" }, "flags": [] },
+        { "questionNumber": 22, "type": "MCQ", "marks": 1, "sourcePage": 9, "textEn": "Sheetal ran fast. She wanted to win the race. ( Choose the correct combination )", "optionsEn": { "A": "Sheetal running fast for winning the race", "B": "Sheetal is running fast to win the race", "C": "Running fast is Sheetal for winning the race", "D": "Sheetal ran fast to win the race" }, "flags": [] },
+        { "questionNumber": 23, "type": "MCQ", "marks": 1, "sourcePage": 9, "textEn": "He broke the lock .................. a hammer. ( Choose the correct option )", "optionsEn": { "A": "without hail", "B": "with the help of", "C": "with a vengeance", "D": "with an eye to" }, "flags": [] },
+        { "questionNumber": 24, "type": "MCQ", "marks": 1, "sourcePage": 9, "textEn": "Abriti has decided .................. more. ( Choose the correct option )", "optionsEn": { "A": "to earned", "B": "will earn", "C": "to earning", "D": "to earn" }, "flags": [] },
+        { "questionNumber": 25, "type": "MCQ", "marks": 1, "sourcePage": 10, "textEn": "It is impossible to do this. ( Choose the correct passive voice )", "optionsEn": { "A": "This is impossible to be done", "B": "To do this by it is impossible", "C": "It is impossible to have done this", "D": "It can't be done" }, "flags": [] },
+        { "questionNumber": 26, "type": "MCQ", "marks": 1, "sourcePage": 10, "textEn": "\"Call the witness,\" said the judge. ( Choose the correct indirect speech )", "optionsEn": { "A": "The judge commanded to call the witness", "B": "The judge commanded them to call the witness", "C": "The judge commanded that the witness be called", "D": "The judge commanded the witness to be called" }, "flags": [] },
+        { "questionNumber": 27, "type": "MCQ", "marks": 1, "sourcePage": 11, "textEn": "The doctor advised him to rest for .................. days. ( Choose the correct option )", "optionsEn": { "A": "few", "B": "a few", "C": "a little", "D": "little" }, "flags": [] },
+        { "questionNumber": 28, "type": "MCQ", "marks": 1, "sourcePage": 11, "textEn": "A thorough search of the aircraft was carried .................. in the airport. ( Choose the correct option )", "optionsEn": { "A": "out", "B": "on", "C": "off", "D": "along" }, "flags": [] },
+        { "questionNumber": 29, "type": "MCQ", "marks": 1, "sourcePage": 11, "textEn": "As she became tired, error began to creep .................. her work. ( Choose the correct option )", "optionsEn": { "A": "with", "B": "off", "C": "into", "D": "up" }, "flags": [] },
+        { "questionNumber": 30, "type": "MCQ", "marks": 1, "sourcePage": 11, "textEn": "Choose a one-word substitution for — 'The absence of government in a country' :", "optionsEn": { "A": "Ascetic", "B": "Amnesia", "C": "Aphasia", "D": "Anarchy" }, "flags": [] },
+        { "questionNumber": 31, "type": "MCQ", "marks": 1, "sourcePage": 12, "textEn": ".................. have that dress specially made ? ( Choose the correct option )", "optionsEn": { "A": "Has you", "B": "Could you", "C": "Should you", "D": "Did you have" }, "flags": [] },
+        { "questionNumber": 32, "type": "MCQ", "marks": 1, "sourcePage": 12, "textEn": "Learning .................. is not easy. ( Choose the correct option )", "optionsEn": { "A": "for Sanskrit", "B": "Sanskrit", "C": "the Sanskrit", "D": "of Sanskrit" }, "flags": [] },
+        { "questionNumber": 33, "type": "MCQ", "marks": 1, "sourcePage": 12, "textEn": "I saw two crows .................. poking their heads at the flowerpot. ( Choose the correct option )", "optionsEn": { "A": "play", "B": "played", "C": "playing", "D": "playfully" }, "flags": [] },
+        { "questionNumber": 34, "type": "MCQ", "marks": 1, "sourcePage": 12, "textEn": "Please have .................. more rice, you haven't taken much. ( Choose the correct option )", "optionsEn": { "A": "some", "B": "any", "C": "no", "D": "several" }, "flags": [] },
+        { "questionNumber": 35, "type": "MCQ", "marks": 1, "sourcePage": 13, "textEn": "Work .................. to score good marks. ( Choose the correct option )", "optionsEn": { "A": "so hard", "B": "hard", "C": "much hard", "D": "hardly" }, "flags": [] },
+        { "questionNumber": 36, "type": "MCQ", "marks": 1, "sourcePage": 13, "textEn": "Someone was knocking .................. the door. ( Choose the correct option )", "optionsEn": { "A": "by", "B": "to", "C": "since", "D": "at" }, "flags": [] },
+        { "questionNumber": 37, "type": "MCQ", "marks": 1, "sourcePage": 13, "textEn": "She needs some new clothes, .................. ? ( Choose the correct option )", "optionsEn": { "A": "need she", "B": "needn't she", "C": "does she", "D": "doesn't she" }, "flags": [] },
+        { "questionNumber": 38, "type": "MCQ", "marks": 1, "sourcePage": 13, "textEn": "The synonym of 'Marvellous' is ( Choose the correct option )", "optionsEn": { "A": "Wonderful", "B": "Simple", "C": "Ordinary", "D": "Attractive" }, "flags": [] },
+        { "questionNumber": 39, "type": "MCQ", "marks": 1, "sourcePage": 14, "textEn": "The antonym of 'Fixed' is ( Choose the correct option )", "optionsEn": { "A": "Established", "B": "Confirmed", "C": "Undecided", "D": "Immobile" }, "flags": [] },
+        { "questionNumber": 40, "type": "MCQ", "marks": 1, "sourcePage": 14, "textEn": "The synonym of 'Hoard' is ( Choose the correct option )", "optionsEn": { "A": "Destroy", "B": "Hide", "C": "Store", "D": "Divide" }, "flags": [] },
+        { "questionNumber": 41, "type": "MCQ", "marks": 1, "sourcePage": 14, "textEn": "The antonym of 'Moisture' is", "optionsEn": { "A": "Wetness", "B": "Dryness", "C": "Dampness", "D": "Roughness" }, "flags": [] },
+        { "questionNumber": 42, "type": "MCQ", "marks": 1, "sourcePage": 14, "textEn": "Sumit asked her if she was ill. ( Choose the correct direct narration )", "optionsEn": { "A": "Sumit asked her, \"You are ill.\"", "B": "Sumit told her, \"Was she ill.\"", "C": "Sumit said to her, \"Are you ill ?\"", "D": "Sumit said to her, \"Is she ill ?\"" }, "flags": [] },
+        { "questionNumber": 43, "type": "MCQ", "marks": 1, "sourcePage": 15, "textEn": "Choose the correct meaning of — \"To keep one's temper\" :", "optionsEn": { "A": "To become hungry", "B": "To be aloof", "C": "To remain calm", "D": "To preserve one's energy" }, "flags": [] },
+        { "questionNumber": 44, "type": "MCQ", "marks": 1, "sourcePage": 15, "textEn": "Choose the correct meaning of — \"To cry wolf\" :", "optionsEn": { "A": "To listen eagerly", "B": "To turn pale", "C": "To be hungry", "D": "To give a false alarm" }, "flags": [] },
+        { "questionNumber": 45, "type": "MCQ", "marks": 1, "sourcePage": 15, "textEn": "They decided to .................. his number in the yellow pages. ( Choose the correct option )", "optionsEn": { "A": "look into", "B": "look up", "C": "look at", "D": "look onto" }, "flags": [] },
+        { "questionNumber": 46, "type": "MCQ", "marks": 1, "sourcePage": 15, "textEn": "After a prolonged suffering he 'passed away'. ( Choose the correct option of the underlined phrase )", "optionsEn": { "A": "went away", "B": "expired", "C": "left", "D": "yielded" }, "flags": [] },
+        { "questionNumber": 47, "type": "MCQ", "marks": 1, "sourcePage": 15, "textEn": "We have no alternative plan to .................. on. ( Choose the correct option )", "optionsEn": { "A": "fall back", "B": "fall for", "C": "fall out", "D": "fall off" }, "flags": [] },
+        { "questionNumber": 48, "type": "MCQ", "marks": 1, "sourcePage": 16, "textEn": "She came across some papers she was looking for. ( Choose the correct option of the underlined words )", "optionsEn": { "A": "saw from a distance", "B": "touched", "C": "found unexpectedly", "D": "read quickly" }, "flags": [] },
+        { "questionNumber": 49, "type": "MCQ", "marks": 1, "sourcePage": 16, "textEn": "Sunaina loves .................. to music. ( Choose the correct option )", "optionsEn": { "A": "listening", "B": "listens", "C": "to listen", "D": "listen" }, "flags": [] },
+        { "questionNumber": 50, "type": "MCQ", "marks": 1, "sourcePage": 16, "textEn": "There .................. an armchair in my bedroom. ( Choose the correct option )", "optionsEn": { "A": "any", "B": "are", "C": "is", "D": "some" }, "flags": [] },
+        { "questionNumber": 51, "type": "MCQ", "marks": 1, "sourcePage": 16, "textEn": "The boys .................. very tired today because they were at a party last night. ( Choose the correct option )", "optionsEn": { "A": "is", "B": "were", "C": "was", "D": "are" }, "flags": [] },
+        { "questionNumber": 52, "type": "MCQ", "marks": 1, "sourcePage": 17, "textEn": "Rohini said, \"I have a stomach-ache.\" ( Choose the correct option )", "optionsEn": { "A": "Rohini says that she have a stomach-ache.", "B": "Rohini said that she had got a stomach-ache.", "C": "Rohini said that she has a stomach-ache.", "D": "Rohini said that she got a stomach-ache." }, "flags": [] },
+        { "questionNumber": 53, "type": "MCQ", "marks": 1, "sourcePage": 17, "textEn": "The meeting .................. at half-past eight. ( Choose the correct option )", "optionsEn": { "A": "starts", "B": "starting", "C": "start", "D": "will be started" }, "flags": [] },
+        { "questionNumber": 54, "type": "MCQ", "marks": 1, "sourcePage": 17, "textEn": "Choose the correct meaning of — 'Docile' :", "optionsEn": { "A": "Very bad", "B": "Obedient", "C": "Respect", "D": "Disfigure" }, "flags": [] },
+        { "questionNumber": 55, "type": "MCQ", "marks": 1, "sourcePage": 17, "textEn": "Choose a one-word substitution — 'Ceremony of crowning a king' :", "optionsEn": { "A": "Contagious", "B": "Coronation", "C": "Dexterous", "D": "Denizen" }, "flags": [] },
+        { "questionNumber": 56, "type": "MCQ", "marks": 1, "sourcePage": 18, "textEn": "Choose the correct meaning of — \"Blow one's own trumpet\" :", "optionsEn": { "A": "Entirely", "B": "Ready to obey order", "C": "To praise oneself", "D": "With all belongings" }, "flags": [] },
+        { "questionNumber": 57, "type": "MCQ", "marks": 1, "sourcePage": 18, "textEn": "The two friends had a .................. talk after a long time. ( Choose the correct option )", "optionsEn": { "A": "hold good", "B": "heart to heart", "C": "in no time", "D": "in the air" }, "flags": [] },
+        { "questionNumber": 58, "type": "MCQ", "marks": 1, "sourcePage": 18, "textEn": "Choose the correct antonym of 'Humility' :", "optionsEn": { "A": "Dignity", "B": "Anger", "C": "Cruelty", "D": "Pride" }, "flags": [] },
+        { "questionNumber": 59, "type": "MCQ", "marks": 1, "sourcePage": 18, "textEn": "Choose the correct synonym of 'Relish' :", "optionsEn": { "A": "Realize", "B": "Enjoy", "C": "Taste", "D": "Reveal" }, "flags": [] },
+        { "questionNumber": 60, "type": "MCQ", "marks": 1, "sourcePage": 18, "textEn": "Choose the correct antonym of 'Scorn' :", "optionsEn": { "A": "Joy", "B": "Admiration", "C": "Contempt", "D": "Pity" }, "flags": [] },
+        { "questionNumber": 61, "type": "MCQ", "marks": 1, "sourcePage": 19, "textEn": "The poet is .................. the snake.", "optionsEn": { "A": "in awe of", "B": "ashamed of", "C": "afraid of", "D": "disgusted by" }, "flags": [] },
+        { "questionNumber": 62, "type": "MCQ", "marks": 1, "sourcePage": 19, "textEn": "\"Tower of silence\" is related to .................. religion.", "optionsEn": { "A": "Hindu", "B": "Parsi", "C": "Sikh", "D": "Christian" }, "flags": [] },
+        { "questionNumber": 63, "type": "MCQ", "marks": 1, "sourcePage": 19, "textEn": ".................. is sweltering with the heat of injustice and oppression.", "optionsEn": { "A": "New York", "B": "Texas", "C": "Chicago", "D": "Mississippi" }, "flags": [] },
+        { "questionNumber": 64, "type": "MCQ", "marks": 1, "sourcePage": 19, "textEn": "Every human death by starvation is preceded by a long period of", "optionsEn": { "A": "sorrow", "B": "anxiety", "C": "happiness", "D": "ignorance" }, "flags": [] },
+        { "questionNumber": 65, "type": "MCQ", "marks": 1, "sourcePage": 20, "textEn": "The Norman Conquest made England into little more than a colony of", "optionsEn": { "A": "Italy", "B": "France", "C": "Germany", "D": "Russia" }, "flags": [] },
+        { "questionNumber": 66, "type": "MCQ", "marks": 1, "sourcePage": 20, "textEn": "Langland is a well known writer of .................. English literature.", "optionsEn": { "A": "Old", "B": "Modern", "C": "Middle", "D": "Post-modern" }, "flags": [] },
+        { "questionNumber": 67, "type": "MCQ", "marks": 1, "sourcePage": 20, "textEn": "The Anglo-Saxons invaded England in the .................. century.", "optionsEn": { "A": "fifth", "B": "sixth", "C": "seventh", "D": "eighth" }, "flags": [] },
+        { "questionNumber": 68, "type": "MCQ", "marks": 1, "sourcePage": 20, "textEn": "In the poem Snake, Lawrence denounces the artificialities of .................. life.", "optionsEn": { "A": "ancient", "B": "medieval", "C": "modern", "D": "industrial" }, "flags": [] },
+        { "questionNumber": 69, "type": "MCQ", "marks": 1, "sourcePage": 20, "textEn": "\"His footprints are not found in any file of .................. yard.\"", "optionsEn": { "A": "Ireland", "B": "Scotland", "C": "Iceland", "D": "Netherland" }, "flags": [] },
+        { "questionNumber": 70, "type": "MCQ", "marks": 1, "sourcePage": 21, "textEn": "Different varieties of English will together form a", "optionsEn": { "A": "Standard Spoken English", "B": "Grammar Rules Forum", "C": "World Pronunciation Rules", "D": "English Grammar" }, "flags": [] },
+        { "questionNumber": 71, "type": "MCQ", "marks": 1, "sourcePage": 21, "textEn": ".................. does not have the largest number of native speakers.", "optionsEn": { "A": "Chinese", "B": "English", "C": "Japanese", "D": "Hindi" }, "flags": [] },
+        { "questionNumber": 72, "type": "MCQ", "marks": 1, "sourcePage": 21, "textEn": "Who were the rulers of ancient Egypt ?", "optionsEn": { "A": "Pharoahs", "B": "Porus", "C": "Gods", "D": "Alfred" }, "flags": [] },
+        { "questionNumber": 73, "type": "MCQ", "marks": 1, "sourcePage": 21, "textEn": "Nanukaka has a unique quality of telling", "optionsEn": { "A": "truths", "B": "stories", "C": "incidents", "D": "lies" }, "flags": [] },
+        { "questionNumber": 74, "type": "MCQ", "marks": 1, "sourcePage": 21, "textEn": ".................. discrimination was disapproved by Martin Luther King, Jr.", "optionsEn": { "A": "Sex", "B": "Caste", "C": "Religious", "D": "Racial" }, "flags": [] },
+        { "questionNumber": 75, "type": "MCQ", "marks": 1, "sourcePage": 22, "textEn": "Natalia and .................. are quarrelling for the Ox-Meadows.", "optionsEn": { "A": "Romov", "B": "Lomov", "C": "Choobookov", "D": "Tomov" }, "flags": [] },
+        { "questionNumber": 76, "type": "MCQ", "marks": 1, "sourcePage": 22, "textEn": "English is a", "optionsEn": { "A": "hindrance in progress", "B": "disgrace to the world", "C": "blessing in disguise", "D": "window to the world" }, "flags": [] },
+        { "questionNumber": 77, "type": "MCQ", "marks": 1, "sourcePage": 22, "textEn": "What figure of speech has been used in \"My Grandmother's House\" ?", "optionsEn": { "A": "Simile", "B": "Personification", "C": "Metaphor", "D": "Alliteration" }, "flags": [] },
+        { "questionNumber": 78, "type": "MCQ", "marks": 1, "sourcePage": 22, "textEn": ".................. is the prime instrument of nation building.", "optionsEn": { "A": "Education", "B": "Agriculture", "C": "Trade", "D": "Industry" }, "flags": [] },
+        { "questionNumber": 79, "type": "MCQ", "marks": 1, "sourcePage": 22, "textEn": "\"I Have a Dream\" is part of a", "optionsEn": { "A": "drama", "B": "poem", "C": "novel", "D": "speech" }, "flags": [] },
+        { "questionNumber": 80, "type": "MCQ", "marks": 1, "sourcePage": 23, "textEn": "\"We saw embers losing their cruel redness\" is taken from", "optionsEn": { "A": "Song of Myself", "B": "The Soldier", "C": "Fire-Hymn", "D": "Snake" }, "flags": [] },
+        { "questionNumber": 81, "type": "MCQ", "marks": 1, "sourcePage": 23, "textEn": "Indian English came into existence in .................. century.", "optionsEn": { "A": "18th", "B": "20th", "C": "19th", "D": "21st" }, "flags": [] },
+        { "questionNumber": 82, "type": "MCQ", "marks": 1, "sourcePage": 23, "textEn": "Seibei took to .................. after giving up collecting gourds.", "optionsEn": { "A": "playing games", "B": "painting pictures", "C": "watching movies", "D": "reading books" }, "flags": [] },
+        { "questionNumber": 83, "type": "MCQ", "marks": 1, "sourcePage": 23, "textEn": "\"Nothing can equal the seeds sown by our ancestors\" is from", "optionsEn": { "A": "A Child is Born", "B": "Indian Civilization and Culture", "C": "Bharat is My Home", "D": "I Have a Dream" }, "flags": [] },
+        { "questionNumber": 84, "type": "MCQ", "marks": 1, "sourcePage": 23, "textEn": ".................. is known as the Nightingale of India.", "optionsEn": { "A": "Mamta Kalia", "B": "Eunice De Souza", "C": "Kamala Das", "D": "Sarojini Naidu" }, "flags": [] },
+        { "questionNumber": 85, "type": "MCQ", "marks": 1, "sourcePage": 24, "textEn": "Indian peasants are poorer than their .................. counterparts.", "optionsEn": { "A": "Sri Lankan", "B": "Pakistani", "C": "Chinese", "D": "Russian" }, "flags": [] },
+        { "questionNumber": 86, "type": "MCQ", "marks": 1, "sourcePage": 24, "textEn": "John Donne feels that .................. is very hopeless.", "optionsEn": { "A": "animal", "B": "plants", "C": "bird", "D": "man" }, "flags": [] },
+        { "questionNumber": 87, "type": "MCQ", "marks": 1, "sourcePage": 24, "textEn": ".................. says that he is having a heart failure.", "optionsEn": { "A": "Choobookov", "B": "Lomov", "C": "Natalia", "D": "Leap" }, "flags": [] },
+        { "questionNumber": 88, "type": "MCQ", "marks": 1, "sourcePage": 24, "textEn": "In traditional birth infant and mother mortality is", "optionsEn": { "A": "lesser", "B": "negligible", "C": "greater", "D": "recognizable" }, "flags": [] },
+        { "questionNumber": 89, "type": "MCQ", "marks": 1, "sourcePage": 24, "textEn": "For all the ills in India, the writer blames", "optionsEn": { "A": "the Indians", "B": "the British rule", "C": "illiteracy", "D": "superstitions" }, "flags": [] },
+        { "questionNumber": 90, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": "Benjy owned a", "optionsEn": { "A": "Hyundai Car", "B": "Contessa Car", "C": "Honda Car", "D": "Ford Van" }, "flags": [] },
+        { "questionNumber": 91, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": "Seibei's parents knew that Seibei often went out to buy", "optionsEn": { "A": "vegetables", "B": "gourds", "C": "fruits", "D": "snacks" }, "flags": [] },
+        { "questionNumber": 92, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": "Advertisers contribute to the .................. of the newspaper.", "optionsEn": { "A": "material", "B": "news", "C": "revenue", "D": "gossip" }, "flags": [] },
+        { "questionNumber": 93, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": ".................. was more important than any other invention.", "optionsEn": { "A": "Machinery", "B": "Vehicles", "C": "Fire", "D": "Agriculture" }, "flags": [] },
+        { "questionNumber": 94, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": ".................. was Nanukaka's favourite dress.", "optionsEn": { "A": "Silk Coat", "B": "Pathani Coat", "C": "Kashmiri Coat", "D": "Jodhpuri Coat" }, "flags": [] },
+        { "questionNumber": 95, "type": "MCQ", "marks": 1, "sourcePage": 25, "textEn": ".................. was influenced by Mahatma Gandhi.", "optionsEn": { "A": "Martin Luther King, Jr.", "B": "Shiga Naoya", "C": "Dorothy L. Sayers", "D": "Pearl S. Buck" }, "flags": [] },
+        { "questionNumber": 96, "type": "MCQ", "marks": 1, "sourcePage": 26, "textEn": "Every newspaper lives in a precarious", "optionsEn": { "A": "battle", "B": "imbalance", "C": "balance", "D": "struggle" }, "flags": [] },
+        { "questionNumber": 97, "type": "MCQ", "marks": 1, "sourcePage": 26, "textEn": "\"But believe that I shall make speedier journeys\" is taken from", "optionsEn": { "A": "To Autumn", "B": "Macavity : The Mystery Cat", "C": "Fire-Hymn", "D": "Sweetest Love I Do Not Goe" }, "flags": [] },
+        { "questionNumber": 98, "type": "MCQ", "marks": 1, "sourcePage": 26, "textEn": "Lomov is a man conscious of", "optionsEn": { "A": "social class", "B": "caste", "C": "religion", "D": "race" }, "flags": [] },
+        { "questionNumber": 99, "type": "MCQ", "marks": 1, "sourcePage": 26, "textEn": "The .................. has become dumb to see the leafless trees.", "optionsEn": { "A": "hen", "B": "sparrow", "C": "nightingale", "D": "peacock" }, "flags": [] },
+        { "questionNumber": 100, "type": "MCQ", "marks": 1, "sourcePage": 26, "textEn": "The press enjoys the .................. of the public.", "optionsEn": { "A": "boldness", "B": "idleness", "C": "helplessness", "D": "secrecy" }, "flags": [] }
+      ]
+    },
+    {
+      "code": "SECTION_B",
+      "titleEn": "Descriptive Type Questions",
+      "instructionEn": "In Section - B, there are 7 Descriptive Type Questions. While answering the questions, candidates should adhere to the word limit as far as practicable.",
+      "totalQuestions": 7,
+      "attemptRequired": 7,
+      "totalMarks": 50,
+      "questions": [
+        {
+          "questionNumber": 1,
+          "type": "LONG",
+          "marks": 8,
+          "marksBreakdown": "1 × 8 = 8",
+          "sourcePage": 27,
+          "textEn": "Write an essay on any one of the following in about 150-200 words :",
+          "subParts": [
+            { "label": "a", "textEn": "Religions in India" },
+            { "label": "b", "textEn": "A Memorable Trip" },
+            { "label": "c", "textEn": "Impact of Media on Lifestyle" },
+            { "label": "d", "textEn": "Water Management" },
+            { "label": "e", "textEn": "A Little Knowledge is a Dangerous Thing" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 2,
+          "type": "SHORT",
+          "marks": 4,
+          "marksBreakdown": "1 × 4 = 4",
+          "sourcePage": 27,
+          "textEn": "Explain any one of the following :",
+          "subParts": [
+            { "label": "a", "textEn": "At mother's insistence, I had taken two days' leave from the office, and in the afternoon, I drove Nanukaka to the North Block." },
+            { "label": "b", "textEn": "The individual cannot grow in full perfection without a corresponding advance of the collective social existence." },
+            { "label": "c", "textEn": "We must forever conduct our struggle on the high plane of dignity and discipline." },
+            { "label": "d", "textEn": "If we turn birth from a climactic personal experience into a personal disaster, it matters little that the result is more likely to be a live child." }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 3,
+          "type": "SHORT",
+          "marks": 4,
+          "marksBreakdown": "1 × 4 = 4",
+          "sourcePage": 27,
+          "textEn": "Explain any one of the following :",
+          "subParts": [
+            { "label": "a", "textEn": "And laughter, learnt of friends ; and gentleness, In hearts at peace, under an English heaven." },
+            { "label": "b", "textEn": "At whatever time the deed took place — MACAVITY WASN'T THERE !" },
+            { "label": "c", "textEn": "The nearest Tower of Silence was a thousand miles — The fire-hymn said to me, \"You stand forgiven\"." },
+            { "label": "d", "textEn": "Yesternight the Sunne went hence, And yet is here today," }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 4,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 28,
+          "textEn": "Write a letter to your brother asking him to come to the marriage [of] your uncle in the first week of July.",
+          "orAlternative": {
+            "textEn": "Write an application to your headmaster asking him to arrang[e] extra classes in English before the Board Exams."
+          },
+          "flags": ["Minor right-margin clipping on words 'marriage [of]' and 'arrang[e]' on page 28"]
+        },
+        {
+          "questionNumber": 5,
+          "type": "SHORT",
+          "marks": 10,
+          "marksBreakdown": "5 × 2 = 10",
+          "sourcePage": 28,
+          "textEn": "Answer any five of the following in about 40-50 words each :",
+          "subParts": [
+            { "label": "a", "marks": 2, "textEn": "What did Benjy want to do with money ?" },
+            { "label": "b", "marks": 2, "textEn": "Why were the intellectuals in India restless and embittered ?" },
+            { "label": "c", "marks": 2, "textEn": "Why does Lomov think that his is a critical age ?" },
+            { "label": "d", "marks": 2, "textEn": "What are Pearl S. Buck's views on the Christian missionaries ?" },
+            { "label": "e", "marks": 2, "textEn": "What does the poet think about 'beauty' ?" },
+            { "label": "f", "marks": 2, "textEn": "In what way will the travellers be blessed ?" },
+            { "label": "g", "marks": 2, "textEn": "If at all he dies in the battle, how would the soldier like to [be] remembered ?" },
+            { "label": "h", "marks": 2, "textEn": "What has formed the speaker's blood ?" },
+            { "label": "i", "marks": 2, "textEn": "What are the dramatic structures of a tragedy ?" },
+            { "label": "j", "marks": 2, "textEn": "Which period is characterised by inflections ?" }
+          ],
+          "flags": ["Minor right-margin clipping on sub-parts (d) and (g) on page 28"]
+        },
+        {
+          "questionNumber": 6,
+          "type": "LONG",
+          "marks": 15,
+          "marksBreakdown": "3 × 5 = 15",
+          "sourcePage": 29,
+          "textEn": "Answer any three of the following in about 100-120 words :",
+          "subParts": [
+            {
+              "label": "a",
+              "marks": 5,
+              "textEn": "Write the summary of any one of the following poems : i) The Soldier, ii) Fire-Hymn, iii) Now the Leaves are Falling Fast."
+            },
+            {
+              "label": "b",
+              "marks": 5,
+              "textEn": "Write the summary of any one of the following prose-pieces : i) I Have a Dream, ii) A Pinch of Snuff, iii) The Earth"
+            },
+            {
+              "label": "c",
+              "marks": 5,
+              "textEn": "What are the difficulties faced by an Indian student in learning English ? OR Write a note on English as a second language. OR Write a note on American English."
+            },
+            {
+              "label": "d",
+              "marks": 5,
+              "type": "MATCHING",
+              "textEn": "Match the names of the poems given in List-A with their poets in List-B :",
+              "matchListA": [
+                { "key": "i", "text": "Macavity : The Mystery Cat" },
+                { "key": "ii", "text": "Fire-Hymn" },
+                { "key": "iii", "text": "Snake" },
+                { "key": "iv", "text": "To Autumn" },
+                { "key": "v", "text": "The Soldier" }
+              ],
+              "matchListB": [
+                { "key": "a", "text": "Keki N. Daruwala" },
+                { "key": "b", "text": "John Keats" },
+                { "key": "c", "text": "T. S. Eliot" },
+                { "key": "d", "text": "Rupert Brooke" },
+                { "key": "e", "text": "D. H. Lawrence" }
+              ]
+            },
+            {
+              "label": "e",
+              "marks": 5,
+              "textEn": "Translate any five into English : i) मेरी घड़ी में अभी चार बजे हैं। ii) क्या तुम कल स्कूल जाओगे ? iii) मैं कल बाजार गया था। iv) मैं आपसे मिलकर बहुत खुश हूँ। v) रमेश अपनी नानी के पास रहता है। vi) उसने तुम्हें क्यों मारा ? vii) मुझे संस्कृत पढ़ना अच्छा लगता है। viii) सीता ने कल खाने में पुलाव बनाया था।"
+            },
+            {
+              "label": "f",
+              "marks": 5,
+              "type": "MATCHING",
+              "textEn": "Match the names of the prose-pieces in List-A with the authors in List-B :",
+              "matchListA": [
+                { "key": "i", "text": "Ideas That Have Helped Mankind" },
+                { "key": "ii", "text": "The Artist" },
+                { "key": "iii", "text": "How Free is the Press" },
+                { "key": "iv", "text": "Bharat is My Home" },
+                { "key": "v", "text": "A Child is Born" }
+              ],
+              "matchListB": [
+                { "key": "a", "text": "Shiga Naoya" },
+                { "key": "b", "text": "Dr. Zakir Hussain" },
+                { "key": "c", "text": "Bertrand Russell" },
+                { "key": "d", "text": "Germaine Greer" },
+                { "key": "e", "text": "Dorothy L. Sayers" }
+              ]
+            }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 7,
+          "type": "PASSAGE",
+          "marks": 4,
+          "marksBreakdown": "4 × 1 = 4",
+          "sourcePage": 31,
+          "textEn": "Read the passage carefully and answer the questions that follow :\nStudent life is very important in one's life. This time can also be called the golden age because the future of a person depends on it. It is during this time that a person's character is formed. A child does not have much understanding about the ways of the world. Student life is a time when there is no burden of human suffering. There is no burden on him and he enjoys his life to the fullest. That is why it is called the best and the golden age in a person's life.",
+          "subParts": [
+            { "label": "a", "marks": 1, "textEn": "Why is student life important ?" },
+            { "label": "b", "marks": 1, "textEn": "Why is student life called 'the golden age' ?" },
+            { "label": "c", "marks": 1, "textEn": "What does a person enjoy during student life ?" },
+            { "label": "d", "marks": 1, "textEn": "How does he enjoy life to the fullest ?" }
+          ],
+          "orAlternative": {
+            "marks": 4,
+            "textEn": "Write a précis of the following passage and give a suitable title :\nThe use of artificial intelligence is growing in various industries as AI systems are able to quickly and accurately analyze large amounts of data, identify patterns and trends, and make predictions. As these systems continue to evolve, they are likely to have a significant impact on many industries, leading to increased efficiency, cost savings and improved outcome for consumers."
+          },
+          "flags": ["Note typo in source print Q7(c): 'student lie' instead of 'student life'"]
+        }
+      ]
+    }
+  ]
+}

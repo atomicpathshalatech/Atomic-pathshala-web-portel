@@ -11916,6 +11916,517 @@ model RagChunk {
   @@map("rag_chunks")
 }
 
+// ============================================================================
+// BOARD EXAM PAPERS & EXPECTED QUESTION INTELLIGENCE SYSTEM (PHASE 10)
+// ============================================================================
+
+enum BoardExamWorkflowStatus {
+  SOURCE_UPLOADED
+  EXTRACTION_COMPLETED
+  EXTRACTION_VERIFIED
+  SYLLABUS_VERIFIED
+  QUESTIONS_MAPPED
+  ANSWERS_VERIFIED
+  EXPECTED_APPROVED
+  MODEL_GENERATED
+  MODEL_VALIDATED
+  PUBLISHED
+}
+
+enum BoardExamVerificationStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+  NEEDS_CORRECTION
+}
+
+enum BoardExamAnswerStatus {
+  NOT_AVAILABLE
+  AI_GENERATED
+  INDEPENDENTLY_VERIFIED
+  OFFICIAL_KEY
+  APPROVED
+}
+
+enum BoardExamMedium {
+  ENGLISH
+  HINDI
+  BILINGUAL
+}
+
+enum BoardExamPaperCategory {
+  PYQ
+  SAMPLE_PAPER
+  MODEL_PAPER_2027
+  EXPECTED_PAPER_2027
+}
+
+model Board {
+  id               String            @id @default(cuid())
+  code             String            @unique
+  name             String
+  shortName        String
+  state            String?
+  isActive         Boolean           @default(true)
+  sessions         AcademicSession[]
+  classes          BoardClass[]
+  syllabi          BoardSyllabus[]
+  sourcePapers     SourcePaper[]
+  pyqs             PreviousYearPaper[]
+  modelPapers      ModelPaper[]
+  expectedQuestions ExpectedQuestion[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model AcademicSession {
+  id           String              @id @default(cuid())
+  boardId      String
+  board        Board               @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  year         Int
+  label        String
+  isActive     Boolean             @default(true)
+  syllabi      BoardSyllabus[]
+  sourcePapers SourcePaper[]
+  pyqs         PreviousYearPaper[]
+  modelPapers  ModelPaper[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([boardId, year])
+}
+
+model BoardClass {
+  id           String              @id @default(cuid())
+  boardId      String
+  board        Board               @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  code         String
+  name         String
+  subjects     BoardSubject[]
+  syllabi      BoardSyllabus[]
+  sourcePapers SourcePaper[]
+  pyqs         PreviousYearPaper[]
+  modelPapers  ModelPaper[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([boardId, code])
+}
+
+model BoardSubject {
+  id                String              @id @default(cuid())
+  boardClassId      String
+  boardClass        BoardClass          @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  code              String
+  name              String
+  stream            String?
+  fullMarks         Int                 @default(100)
+  theoryMarks       Int?
+  practicalMarks    Int?
+  syllabi           BoardSyllabus[]
+  sourcePapers      SourcePaper[]
+  pyqs              PreviousYearPaper[]
+  modelPapers       ModelPaper[]
+  expectedQuestions ExpectedQuestion[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([boardClassId, code])
+}
+
+model BoardSyllabus {
+  id                 String                      @id @default(cuid())
+  boardId            String
+  board              Board                       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sessionId          String
+  session            AcademicSession             @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  boardClassId       String
+  boardClass         BoardClass                  @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  boardSubjectId     String
+  boardSubject       BoardSubject                @relation(fields: [boardSubjectId], references: [id], onDelete: Cascade)
+  sourceDocumentUrl  String?
+  sourceDocumentName String?
+  examPatternJson    Json?
+  verificationStatus BoardExamVerificationStatus @default(PENDING_VERIFICATION)
+  isActive           Boolean                     @default(false)
+  chapters           SyllabusChapter[]
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@unique([boardId, sessionId, boardClassId, boardSubjectId])
+}
+
+model SyllabusChapter {
+  id                 String                      @id @default(cuid())
+  syllabusId         String
+  syllabus           BoardSyllabus               @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  unitName           String?
+  chapterNumber      Int
+  title              String
+  titleHi            String?
+  weightageMarks     Int?
+  isPractical        Boolean                     @default(false)
+  deletedTopics      String[]                    @default([])
+  topics             SyllabusTopic[]
+  questionMappings   BoardExamQuestionSyllabusMapping[]
+  expectedQuestions  ExpectedQuestion[]
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@index([syllabusId, chapterNumber])
+}
+
+model SyllabusTopic {
+  id                 String                      @id @default(cuid())
+  chapterId          String
+  chapter            SyllabusChapter             @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  title              String
+  titleHi            String?
+  subtopics          String[]                    @default([])
+  prescribedContent  String?
+  isDeleted          Boolean                     @default(false)
+  questionMappings   BoardExamQuestionSyllabusMapping[]
+  expectedQuestions  ExpectedQuestion[]
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@index([chapterId])
+}
+
+model SourceDocument {
+  id                 String        @id @default(cuid())
+  filename           String
+  storageUrl         String?
+  mimeType           String        @default("application/pdf")
+  totalPrintedPages  Int?
+  pagesProvided      Int?
+  missingPages       Int[]         @default([])
+  checksumSha256     String?
+  uploadedByUserId   String?
+  sourcePapers       SourcePaper[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+}
+
+model SourcePaper {
+  id                       String                  @id @default(cuid())
+  boardId                  String
+  board                    Board                   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sessionId                String
+  session                  AcademicSession         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  boardClassId             String
+  boardClass               BoardClass              @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  boardSubjectId           String
+  boardSubject             BoardSubject            @relation(fields: [boardSubjectId], references: [id], onDelete: Cascade)
+  sourceDocumentId         String?
+  sourceDocument           SourceDocument?         @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
+  paperCategory            BoardExamPaperCategory  @default(PYQ)
+  title                    String
+  examination              String
+  year                     Int
+  setCode                  String?
+  bookletCode              String?
+  subjectCode              String
+  medium                   BoardExamMedium         @default(BILINGUAL)
+  fullMarks                Int                     @default(100)
+  timeAllowed              String                  @default("3 Hours 15 Minutes")
+  declaredTotalQuestions   Int                     @default(0)
+  extractedTotalQuestions  Int                     @default(0)
+  missingQuestionsCount    Int                     @default(0)
+  isReconciled             Boolean                 @default(false)
+  answerKeyAvailable       Boolean                 @default(false)
+  workflowStatus           BoardExamWorkflowStatus @default(EXTRACTION_COMPLETED)
+  isPublished              Boolean                 @default(false)
+  publishedAt              DateTime?
+  instructionsJson         Json?
+  sectionsMetaJson         Json?
+  notes                    String[]                @default([])
+  questions                BoardExamQuestion[]
+  previousYearPaper        PreviousYearPaper?
+  auditLogs                BoardExamAuditLog[]
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@unique([boardId, boardClassId, boardSubjectId, year, paperCategory, setCode])
+  @@index([boardId, year, isPublished])
+}
+
+model BoardExamQuestion {
+  id                   String                            @id @default(cuid())
+  sourcePaperId        String
+  sourcePaper          SourcePaper                       @relation(fields: [sourcePaperId], references: [id], onDelete: Cascade)
+  sectionCode          String
+  sectionTitle         String?
+  questionNumber       Int
+  questionType         String
+  marks                Float                             @default(1)
+  marksBreakdown       String?
+  attemptRequired      Int?
+  sourcePage           Int?
+  originalLanguage     BoardExamMedium                   @default(BILINGUAL)
+  textEn               String?
+  textHi               String?
+  passageEn            String?
+  passageHi            String?
+  orAlternativeJson    Json?
+  subPartsJson         Json?
+  choicesJson          Json?
+  matchListAJson       Json?
+  matchListBJson       Json?
+  hasDiagram           Boolean                           @default(false)
+  diagramDescription   String?
+  diagramAssetUrl      String?
+  difficulty           String?
+  flags                String[]                          @default([])
+  normalizedHash       String?
+  verificationStatus   BoardExamVerificationStatus       @default(PENDING_VERIFICATION)
+  options              BoardExamQuestionOption[]
+  answers              BoardExamQuestionAnswer[]
+  solutions            BoardExamQuestionSolution[]
+  translations         BoardExamQuestionTranslation[]
+  syllabusMappings     BoardExamQuestionSyllabusMapping[]
+  verifications        BoardExamQuestionVerification[]
+  modelPaperQuestions  ModelPaperQuestion[]
+  createdAt            DateTime                          @default(now())
+  updatedAt            DateTime                          @updatedAt
+
+  @@unique([sourcePaperId, sectionCode, questionNumber])
+  @@index([sourcePaperId, verificationStatus])
+  @@index([normalizedHash])
+}
+
+model BoardExamQuestionOption {
+  id          String            @id @default(cuid())
+  questionId  String
+  question    BoardExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  label       String
+  textEn      String?
+  textHi      String?
+  isCorrect   Boolean           @default(false)
+  orderIndex  Int               @default(0)
+
+  @@unique([questionId, label])
+}
+
+model BoardExamQuestionAnswer {
+  id                  String                @id @default(cuid())
+  questionId          String                @unique
+  question            BoardExamQuestion     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  aiGeneratedAnswer   String?
+  verifiedAnswer      String?
+  officialAnswerKey   String?
+  finalApprovedAnswer String?
+  verificationStatus  BoardExamAnswerStatus @default(NOT_AVAILABLE)
+  verifiedByUserId    String?
+  verifiedAt          DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+}
+
+model BoardExamQuestionSolution {
+  id             String            @id @default(cuid())
+  questionId     String
+  question       BoardExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  language       BoardExamMedium   @default(ENGLISH)
+  solutionText   String
+  markingPoints  String[]          @default([])
+  isOfficial     Boolean           @default(false)
+  isApproved     Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([questionId, language])
+}
+
+model BoardExamQuestionTranslation {
+  id               String            @id @default(cuid())
+  questionId       String
+  question         BoardExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  targetLanguage   BoardExamMedium
+  translatedText   String
+  translatedOpts   Json?
+  isEquivalent     Boolean           @default(false)
+  verifiedByUserId String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([questionId, targetLanguage])
+}
+
+model BoardExamQuestionSyllabusMapping {
+  id             String            @id @default(cuid())
+  questionId     String
+  question       BoardExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  chapterId      String?
+  chapter        SyllabusChapter?  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  topicId        String?
+  topic          SyllabusTopic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  subtopic       String?
+  isMapped       Boolean           @default(false)
+  needsReview    Boolean           @default(true)
+  mappedByUserId String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([questionId])
+  @@index([chapterId, topicId])
+}
+
+model BoardExamQuestionVerification {
+  id               String                      @id @default(cuid())
+  questionId       String
+  question         BoardExamQuestion           @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  status           BoardExamVerificationStatus
+  reviewerUserId   String?
+  reviewerEmail    String?
+  notes            String?
+  createdAt        DateTime                    @default(now())
+
+  @@index([questionId, createdAt])
+}
+
+model ExpectedQuestion {
+  id                     String                      @id @default(cuid())
+  boardId                String
+  board                  Board                       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardSubjectId         String
+  boardSubject           BoardSubject                @relation(fields: [boardSubjectId], references: [id], onDelete: Cascade)
+  chapterId              String?
+  chapter                SyllabusChapter?            @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  topicId                String?
+  topic                  SyllabusTopic?              @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  targetYear             Int                         @default(2027)
+  questionType           String
+  difficulty             String                      @default("MEDIUM")
+  expectedMarks          Float                       @default(2)
+  textEn                 String?
+  textHi                 String?
+  optionsJson            Json?
+  reasonForSelection     String
+  supportingSourcesJson  Json
+  confidenceLevel        String                      @default("MEDIUM")
+  verificationStatus     BoardExamVerificationStatus @default(PENDING_VERIFICATION)
+  isApproved             Boolean                     @default(false)
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+
+  @@index([boardSubjectId, targetYear, isApproved])
+}
+
+model ModelPaper {
+  id                String                  @id @default(cuid())
+  boardId           String
+  board             Board                   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sessionId         String
+  session           AcademicSession         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  boardClassId      String
+  boardClass        BoardClass              @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  boardSubjectId    String
+  boardSubject      BoardSubject            @relation(fields: [boardSubjectId], references: [id], onDelete: Cascade)
+  title             String
+  paperCategory     BoardExamPaperCategory  @default(MODEL_PAPER_2027)
+  medium            BoardExamMedium         @default(BILINGUAL)
+  fullMarks         Int                     @default(100)
+  durationMinutes   Int                     @default(195)
+  workflowStatus    BoardExamWorkflowStatus @default(MODEL_GENERATED)
+  isPublished       Boolean                 @default(false)
+  publishedAt       DateTime?
+  validationReport  Json?
+  sections          ModelPaperSection[]
+  generatedPdfs     GeneratedPDF[]
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([boardId, boardClassId, boardSubjectId, isPublished])
+}
+
+model ModelPaperSection {
+  id              String               @id @default(cuid())
+  modelPaperId    String
+  modelPaper      ModelPaper           @relation(fields: [modelPaperId], references: [id], onDelete: Cascade)
+  code            String
+  titleEn         String?
+  titleHi         String?
+  instructionEn   String?
+  instructionHi   String?
+  totalQuestions  Int
+  attemptRequired Int
+  marksPerQ       Float?
+  totalMarks      Int
+  orderIndex      Int                  @default(0)
+  questions       ModelPaperQuestion[]
+
+  @@unique([modelPaperId, code])
+}
+
+model ModelPaperQuestion {
+  id                 String             @id @default(cuid())
+  sectionId          String
+  section            ModelPaperSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sourceQuestionId   String?
+  sourceQuestion     BoardExamQuestion? @relation(fields: [sourceQuestionId], references: [id], onDelete: SetNull)
+  questionNumber     Int
+  marks              Float
+  textEn             String?
+  textHi             String?
+  optionsJson        Json?
+  orAlternativeJson  Json?
+
+  @@unique([sectionId, questionNumber])
+}
+
+model PreviousYearPaper {
+  id              String           @id @default(cuid())
+  boardId         String
+  board           Board            @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sessionId       String
+  session         AcademicSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  boardClassId    String
+  boardClass      BoardClass       @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  boardSubjectId  String
+  boardSubject    BoardSubject     @relation(fields: [boardSubjectId], references: [id], onDelete: Cascade)
+  sourcePaperId   String           @unique
+  sourcePaper     SourcePaper      @relation(fields: [sourcePaperId], references: [id], onDelete: Cascade)
+  year            Int
+  setCode         String?
+  medium          BoardExamMedium  @default(BILINGUAL)
+  isPublished     Boolean          @default(false)
+  downloadCount   Int              @default(0)
+  generatedPdfs   GeneratedPDF[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([boardId, boardClassId, boardSubjectId, year, isPublished])
+}
+
+model GeneratedPDF {
+  id                  String             @id @default(cuid())
+  previousYearPaperId String?
+  previousYearPaper   PreviousYearPaper? @relation(fields: [previousYearPaperId], references: [id], onDelete: Cascade)
+  modelPaperId        String?
+  modelPaper          ModelPaper?        @relation(fields: [modelPaperId], references: [id], onDelete: Cascade)
+  medium              BoardExamMedium
+  fileUrl             String?
+  fileName            String
+  pageCount           Int?
+  checksum            String?
+  createdAt           DateTime           @default(now())
+}
+
+model BoardExamAuditLog {
+  id            String       @id @default(cuid())
+  sourcePaperId String?
+  sourcePaper   SourcePaper? @relation(fields: [sourcePaperId], references: [id], onDelete: Cascade)
+  actorUserId   String?
+  actorEmail    String?
+  action        String
+  detailsJson   Json?
+  createdAt     DateTime     @default(now())
+
+  @@index([sourcePaperId, createdAt])
+}
+
+
 
 
 

@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Landmark, ListOrdered, Sparkles, Loader2, Play } from "lucide-react";
+import { ExternalLink, Landmark, ListOrdered, Sparkles, Loader2, Play, FileCheck2 } from "lucide-react";
+import { AdminBoardPapersManager } from "@/components/board-exam/AdminBoardPapersManager";
 import {
   BOARDS,
   CLASSES,
@@ -23,10 +24,10 @@ const SECTIONS = [
   { name: "Section E", title: "Long answer", detail: "Q7–Q9 · 5 marks each with an internal OR choice", marks: "15", tone: "text-rose-600 dark:text-rose-400" },
 ];
 
-type Tab = "boards" | "pattern" | "generate";
+type Tab = "papers" | "boards" | "pattern" | "generate";
 
 export default function AdminBoardExamPage() {
-  const [activeTab, setActiveTab] = useState<Tab>("boards");
+  const [activeTab, setActiveTab] = useState<Tab>("papers");
   const [selectedClass, setSelectedClass] = useState<BoardClass>("12th");
   const [selectedBoard, setSelectedBoard] = useState("CBSE");
   const [selectedSubject, setSelectedSubject] = useState("Physics");
@@ -64,6 +65,7 @@ export default function AdminBoardExamPage() {
   };
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
+    { key: "papers", label: "Source Papers & Verification", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
     { key: "boards", label: `Boards & subjects`, icon: <Landmark className="w-3.5 h-3.5" /> },
     { key: "pattern", label: "Paper pattern", icon: <ListOrdered className="w-3.5 h-3.5" /> },
     { key: "generate", label: "Generate a paper", icon: <Sparkles className="w-3.5 h-3.5" /> },
@@ -111,6 +113,9 @@ export default function AdminBoardExamPage() {
           </button>
         ))}
       </div>
+
+      {/* Source Papers & Verification */}
+      {activeTab === "papers" && <AdminBoardPapersManager />}
 
       {/* Boards & subjects */}
       {activeTab === "boards" && (
