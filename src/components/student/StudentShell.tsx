@@ -31,6 +31,7 @@ const SIDEBAR_ITEMS: StudentNavItem[] = [
   { href: "/courses", label: "My Batches", icon: "school" },
   { href: "/messages", label: "Messages & Inbox", icon: "forum" },
   { href: "/practice/ncert", label: "NCERT Practice", icon: "menu_book" },
+  { href: "/practice/board-exam", label: "Board Exam Papers", icon: "description" },
   { href: "/store", label: "Store", icon: "storefront" },
   { href: "/tests", label: "My Test", icon: "assignment_turned_in" },
   { href: "/dpp", label: "My DPP", icon: "fact_check" },
@@ -469,6 +470,14 @@ export function StudentShell({
                   >
                     <span className="material-symbols-outlined text-[18px] text-white/70">badge</span>
                     <span>Profile &amp; ID Card</span>
+                  </Link>
+                  <Link
+                    href="/practice/board-exam"
+                    onClick={() => setSidebarOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-sky-300 hover:bg-white/10 hover:text-white transition"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-sky-400">description</span>
+                    <span>Board Exam Papers</span>
                   </Link>
                   <Link
                     href="/practice/ncert"

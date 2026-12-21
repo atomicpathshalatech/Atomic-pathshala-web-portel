@@ -416,6 +416,7 @@ export default async function StudentDashboardPage() {
         <SectionHeader title="Practice &amp; revise" />
         <QuickAccessGrid
           items={[
+            { label: "Board Exam Papers", icon: "description", href: "/practice/board-exam", accent: "blue", badge: "BSEB" },
             { label: "NCERT Practice", icon: "menu_book", href: "/practice/ncert", accent: "emerald", badge: "NEW" },
             { label: "Topic-wise Question Practice", icon: "edit_note", href: "/practice?mode=topic", accent: "violet", badge: null },
             { label: "PYQ Practice", icon: "history_edu", href: "/practice/pyq", accent: "blue", badge: null },
