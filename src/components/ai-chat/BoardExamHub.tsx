@@ -5,15 +5,10 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  FileQuestion,
-  GraduationCap,
   Loader2,
   Printer,
   RefreshCw,
-  Sparkles,
   Download,
-  AlertTriangle,
-  Database,
 } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
@@ -70,34 +65,6 @@ function SubPartBlock({ part, index, globalReveal, paperInfo }: SubPartBlockProp
             )}
             {part.text}
           </p>
-          {(part.topic || part.priority) && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
-              {part.priority && (
-                <span
-                  className={`rounded-full px-2 py-0.5 font-bold ${
-                    part.priority === "HIGH"
-                      ? "bg-rose-100 text-rose-700"
-                      : part.priority === "MEDIUM"
-                        ? "bg-amber-100 text-amber-700"
-                        : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {part.priority} PRIORITY
-                </span>
-              )}
-              {part.topic && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {part.chapter ? `${part.chapter} • ` : ""}
-                  {part.topic}
-                </span>
-              )}
-              {part.supportingYears && part.supportingYears.length > 0 && (
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">
-                  Refs: {part.supportingYears.join(", ")}
-                </span>
-              )}
-            </div>
-          )}
         </div>
         <span className="shrink-0 whitespace-nowrap rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
           {part.marks} {part.marks === 1 ? "Mark" : "Marks"}
@@ -231,9 +198,9 @@ function PaperView({ paper, onReset }: { paper: BoardPaper; onReset: () => void 
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {paper.mode === "most_expected"
-              ? "AI-Generated Evidence-Based Most Expected Paper"
+              ? "Most Expected Paper"
               : paper.mode === "pyq"
-                ? "Previous Year Pattern Practice"
+                ? "PYQ Practice"
                 : "Board Pattern Model Paper"}{" "}
             • Total Marks: <span className="font-semibold text-slate-700 dark:text-slate-200">{paper.totalMarks}</span> • Time Allowed:{" "}
             <span className="font-semibold text-slate-700 dark:text-slate-200">{paper.timeAllowed}</span>
@@ -256,7 +223,7 @@ function PaperView({ paper, onReset }: { paper: BoardPaper; onReset: () => void 
             className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
           >
             {downloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            {downloadingPdf ? "Rendering PDF..." : "Download Premium PDF"}
+            {downloadingPdf ? "Preparing Paper..." : "Download Paper"}
           </button>
           <button
             type="button"
@@ -276,24 +243,6 @@ function PaperView({ paper, onReset }: { paper: BoardPaper; onReset: () => void 
           </button>
         </div>
       </div>
-
-      {paper.validationReport && (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="font-bold text-slate-800 dark:text-slate-200 mb-1">
-            Blueprint &amp; Validation Status:{" "}
-            <span className={paper.validationReport.passed ? "text-emerald-600" : "text-amber-600"}>
-              {paper.validationReport.passed ? "ALL CHECKS PASSED" : "PASSED WITH WARNINGS"}
-            </span>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-1 text-[11px] text-slate-600 dark:text-slate-400">
-            {paper.validationReport.checks.map((c, idx) => (
-              <div key={idx}>
-                {c.passed ? "✓" : "⚠"} <span className="font-semibold">{c.name}:</span> {c.detail}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
         <span className="font-bold">Important Instructions:</span> All questions are compulsory. Internal choices are provided in Long Answer sections. Read each question carefully before attempting.
@@ -417,10 +366,7 @@ export function BoardExamHub({
     }
     setLoading(true);
     setError(null);
-    setPipelineStageMsg("Collecting reference papers & analysing historical trends...");
-    const t1 = setTimeout(() => setPipelineStageMsg("Mapping syllabus & building board examination blueprint..."), 2200);
-    const t2 = setTimeout(() => setPipelineStageMsg("Generating high-priority questions & detailed solutions..."), 5500);
-    const t3 = setTimeout(() => setPipelineStageMsg("Validating marks distribution & solution depth..."), 11000);
+    setPipelineStageMsg("Preparing Paper...");
     try {
       const response = await fetch("/api/ai-chat/board-exam", {
         method: "POST",
@@ -429,15 +375,35 @@ export function BoardExamHub({
       });
       const data = (await response.json()) as { paper?: BoardPaper; error?: string };
       if (!response.ok || !data.paper) {
-        throw new Error(data.error ?? "Could not generate the paper.");
+        throw new Error(data.error ?? "Could not prepare the paper.");
       }
+
+      // Automatically initiate PDF download once the paper is ready
+      try {
+        const pdfRes = await fetch("/api/board-exam/expected/pdf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper: data.paper }),
+        });
+        if (pdfRes.ok) {
+          const blob = await pdfRes.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `AtomicPathshala_${data.paper.board}_Class${data.paper.className}_${data.paper.subject}_${data.paper.mode}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+      } catch {
+        // Paper view still opens so student can view or re-download
+      }
+
       setPaper(data.paper);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : "Could not generate the paper.");
+      setError(caughtError instanceof Error ? caughtError.message : "Could not prepare the paper.");
     } finally {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
       setLoading(false);
       setPipelineStageMsg("");
     }
@@ -452,17 +418,19 @@ export function BoardExamHub({
   }
 
   return (
-    <main className="min-h-dvh bg-slate-50/60 dark:bg-slate-950">
+    <main className="min-h-dvh bg-white dark:bg-slate-950">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-500/20">
-              <GraduationCap className="h-6 w-6" />
-            </div>
+            <img
+              src="/brand/logo.png"
+              alt="Atomic Pathshala"
+              className="h-10 w-10 rounded-xl object-contain bg-white p-0.5 shadow-sm border border-slate-200 dark:border-slate-700"
+            />
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                Atomic Pathshala
+                ATOMIC PATHSHALA
               </p>
               <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
                 BOARD EXAM PAPERS
@@ -512,10 +480,6 @@ export function BoardExamHub({
           </div>
         ) : (
           <>
-            <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-              AI-assisted practice generator (clearly distinct from official Bihar Board historical PYQs).
-            </p>
-
             {/* Configuration Card */}
         <div className="mt-6 space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           {/* Board Selector */}
@@ -622,50 +586,35 @@ export function BoardExamHub({
               </div>
             </div>
 
-            {/* Step 5 — Reference Analysis (Replaces Target Year Dropdown) */}
+            {/* Step 5 — All Available Reference Papers */}
             <div className="space-y-4">
               <div>
-                <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  <Database className="h-3.5 w-3.5 text-blue-600" />
+                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                   5. All Available Reference Papers
                 </label>
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50">
                   {loadingRefs ? (
                     <div className="flex items-center gap-2 text-slate-500">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Scanning available board references...
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading reference papers...
                     </div>
                   ) : refAnalysis ? (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                        <div className="flex justify-between rounded bg-white px-2 py-1 dark:bg-slate-900">
-                          <span className="text-slate-600 dark:text-slate-400">Previous-Year Papers</span>
-                          <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.previousYearPapers}</span>
-                        </div>
-                        <div className="flex justify-between rounded bg-white px-2 py-1 dark:bg-slate-900">
-                          <span className="text-slate-600 dark:text-slate-400">Official Sample Papers</span>
-                          <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.officialSamplePapers}</span>
-                        </div>
-                        <div className="flex justify-between rounded bg-white px-2 py-1 dark:bg-slate-900">
-                          <span className="text-slate-600 dark:text-slate-400">Syllabus Documents</span>
-                          <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.syllabusDocuments}</span>
-                        </div>
-                        <div className="flex justify-between rounded bg-white px-2 py-1 dark:bg-slate-900">
-                          <span className="text-slate-600 dark:text-slate-400">Marking Schemes</span>
-                          <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.markingSchemes}</span>
-                        </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <div className="flex justify-between rounded bg-white px-2.5 py-1.5 dark:bg-slate-900">
+                        <span className="text-slate-600 dark:text-slate-400">Previous-Year Papers</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.previousYearPapers}</span>
                       </div>
-                      {refAnalysis.availableYears.length > 0 && (
-                        <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                          Analysing all {refAnalysis.totalReferenceQuestions} verified DB questions across years:{" "}
-                          {refAnalysis.availableYears.join(", ")}
-                        </p>
-                      )}
-                      {refAnalysis.warnings.length > 0 && (
-                        <div className="flex items-start gap-1.5 rounded-lg bg-amber-50 p-2 text-[10px] text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                          <span>{refAnalysis.warnings[0]}</span>
-                        </div>
-                      )}
+                      <div className="flex justify-between rounded bg-white px-2.5 py-1.5 dark:bg-slate-900">
+                        <span className="text-slate-600 dark:text-slate-400">Official Sample Papers</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.officialSamplePapers}</span>
+                      </div>
+                      <div className="flex justify-between rounded bg-white px-2.5 py-1.5 dark:bg-slate-900">
+                        <span className="text-slate-600 dark:text-slate-400">Syllabus Documents</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.syllabusDocuments}</span>
+                      </div>
+                      <div className="flex justify-between rounded bg-white px-2.5 py-1.5 dark:bg-slate-900">
+                        <span className="text-slate-600 dark:text-slate-400">Marking Schemes</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{refAnalysis.counts.markingSchemes}</span>
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -712,24 +661,15 @@ export function BoardExamHub({
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {pipelineStageMsg || "Generating Most Expected Paper..."}
+                {pipelineStageMsg || "Preparing Paper..."}
               </>
             ) : (
               <>
-                <Sparkles className="h-4 w-4" />
-                {mode === "most_expected"
-                  ? "Generate Most Expected Paper"
-                  : mode === "pyq"
-                    ? "Generate PYQ Practice Paper"
-                    : "Generate Board Pattern Model Paper"}
+                <Download className="h-4 w-4" />
+                Download Paper
               </>
             )}
           </button>
-
-          <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-600 dark:text-slate-300">
-            <FileQuestion className="h-3.5 w-3.5" />
-            AI analyses all available references to identify high-priority concepts and generate an upcoming examination-oriented paper.
-          </p>
         </div>
           </>
         )}
