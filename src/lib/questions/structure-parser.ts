@@ -247,6 +247,29 @@ export function parseAndFormatMatchColumn(
  * If existingOptions are provided, verifies that the text matches before stripping.
  * If existingOptions are missing/empty, extracts them from the statement.
  */
+function hasPopulatedOptions(existingOptions?: Record<string, string> | null): boolean {
+  if (!existingOptions) return false;
+  return Boolean(
+    existingOptions.A?.trim() &&
+      existingOptions.B?.trim() &&
+      existingOptions.C?.trim() &&
+      existingOptions.D?.trim()
+  );
+}
+
+function isSubStatementBlock(stemBefore: string, extracted: Partial<OptionMap>): boolean {
+  // Combination options like "(a) and (b) only" or "केवल (a) और (c)" prove (a)..(d) in stem are sub-statements
+  const vals = [extracted.A, extracted.B, extracted.C, extracted.D].filter(Boolean) as string[];
+  if (vals.some((v) => /\([a-d]\)\s*(?:and|or|और|या)|केवल\s*\(?[a-d]\b/i.test(v))) {
+    return true;
+  }
+  // If stem introduces sub-statements ("following statements", "निम्नलिखित कथनों", etc.),
+  // lowercase (a)..(d) or (1)..(4) are sub-statements, not MCQ options.
+  return /(?:following\s+statements?|correct\s+statement|incorrect\s+statement|निम्नलिखित\s+कथन|सही\s+कथन|गलत\s+कथन|कथनों\s+का\s+विश्लेषण)/i.test(
+    stemBefore
+  );
+}
+
 export function stripEmbeddedOptions(
   statement: string,
   existingOptions?: Record<string, string> | null
@@ -273,6 +296,28 @@ export function stripEmbeddedOptions(
     }
   }
 
+  // Pattern 3: If existingOptions are already given, check if trailing text literally matches option A
+  if (existingOptions?.A && existingOptions?.B) {
+    const optAText = existingOptions.A.trim();
+    const optIdx = optAText.length > 0 ? raw.lastIndexOf(optAText) : -1;
+    if (optIdx > 10) {
+      const prefix = raw.slice(Math.max(0, optIdx - 15), optIdx);
+      const markerMatch = prefix.match(/(?:\s+|^)\(?(?:A|1)\)?[.:)]?\s*$/i);
+      if (markerMatch && markerMatch.index !== undefined) {
+        const cutPoint = Math.max(0, optIdx - 15) + markerMatch.index;
+        return {
+          cleanStem: raw.slice(0, cutPoint).trim(),
+          hasRemovedEmbeddedOptions: true,
+        };
+      }
+    }
+  }
+
+  // Never guess-strip (a)..(d) or (1)..(4) sub-statements when A-D options are already populated
+  if (hasPopulatedOptions(existingOptions)) {
+    return { cleanStem: raw, hasRemovedEmbeddedOptions: false };
+  }
+
   // If an instruction line is present, options are strictly after the instruction
   const instrMatch = raw.match(INSTRUCTION_REGEX);
   if (instrMatch && instrMatch.index !== undefined) {
@@ -294,7 +339,7 @@ export function stripEmbeddedOptions(
         }
       }
 
-      if (extracted.A && extracted.B && extracted.C && extracted.D && stemCandidate) {
+      if (extracted.A && extracted.B && extracted.C && extracted.D && stemCandidate && !isSubStatementBlock(stemCandidate, extracted)) {
         return {
           cleanStem: stemCandidate,
           extractedOptions: extracted as OptionMap,
@@ -328,7 +373,7 @@ export function stripEmbeddedOptions(
       }
     }
 
-    if (extracted.A && extracted.B && extracted.C && extracted.D && stemPart) {
+    if (extracted.A && extracted.B && extracted.C && extracted.D && stemPart && !isSubStatementBlock(stemPart, extracted)) {
       return {
         cleanStem: stemPart,
         extractedOptions: extracted as OptionMap,
@@ -360,32 +405,16 @@ export function stripEmbeddedOptions(
     const keys = optLines.map((o) => o.key).join("");
     if (keys === "ABCD") {
       const stem = lines.slice(0, optLines[0]!.index).join("\n").trim();
-      if (stem) {
+      const extractedObj = {
+        A: optLines[0]!.text,
+        B: optLines[1]!.text,
+        C: optLines[2]!.text,
+        D: optLines[3]!.text,
+      };
+      if (stem && !isSubStatementBlock(stem, extractedObj)) {
         return {
           cleanStem: stem,
-          extractedOptions: {
-            A: optLines[0]!.text,
-            B: optLines[1]!.text,
-            C: optLines[2]!.text,
-            D: optLines[3]!.text,
-          },
-          hasRemovedEmbeddedOptions: true,
-        };
-      }
-    }
-  }
-
-  // Pattern 3: If existingOptions are already given, check if trailing text matches option A
-  if (existingOptions?.A && existingOptions?.B) {
-    const optAText = existingOptions.A.trim();
-    const optIdx = raw.lastIndexOf(optAText);
-    if (optIdx > 10) {
-      const prefix = raw.slice(Math.max(0, optIdx - 15), optIdx);
-      const markerMatch = prefix.match(/(?:\s+|^)\(?(?:A|1)\)?[.:)]?\s*$/i);
-      if (markerMatch && markerMatch.index !== undefined) {
-        const cutPoint = Math.max(0, optIdx - 15) + markerMatch.index;
-        return {
-          cleanStem: raw.slice(0, cutPoint).trim(),
+          extractedOptions: extractedObj,
           hasRemovedEmbeddedOptions: true,
         };
       }
@@ -398,8 +427,11 @@ export function stripEmbeddedOptions(
 /**
  * Formats Assertion-Reason questions with bold labels and distinct paragraphs
  */
-export function formatAssertionReason(rawStatement: string): string {
-  const { cleanStem } = stripEmbeddedOptions(rawStatement);
+export function formatAssertionReason(
+  rawStatement: string,
+  existingOptions?: Record<string, string> | null
+): string {
+  const { cleanStem } = stripEmbeddedOptions(rawStatement, existingOptions);
   let text = cleanStem.trim();
 
   text = text
@@ -415,8 +447,11 @@ export function formatAssertionReason(rawStatement: string): string {
 /**
  * Formats Statement I & II questions with distinct paragraphs
  */
-export function formatMultipleStatements(rawStatement: string): string {
-  const { cleanStem } = stripEmbeddedOptions(rawStatement);
+export function formatMultipleStatements(
+  rawStatement: string,
+  existingOptions?: Record<string, string> | null
+): string {
+  const { cleanStem } = stripEmbeddedOptions(rawStatement, existingOptions);
   let text = cleanStem.trim();
 
   text = text
@@ -464,7 +499,7 @@ export function normalizeQuestionStatement(
     type === "ASSERTION_REASON"
   ) {
     const stripped = stripEmbeddedOptions(statement, existingOptions);
-    const clean = formatAssertionReason(stripped.cleanStem);
+    const clean = formatAssertionReason(stripped.cleanStem, existingOptions);
     return {
       cleanStatement: clean,
       cleanOptions: stripped.extractedOptions,
@@ -480,7 +515,7 @@ export function normalizeQuestionStatement(
     type === "MULTI_STATEMENT_COMBINATION"
   ) {
     const stripped = stripEmbeddedOptions(statement, existingOptions);
-    const clean = formatMultipleStatements(stripped.cleanStem);
+    const clean = formatMultipleStatements(stripped.cleanStem, existingOptions);
     return {
       cleanStatement: clean,
       cleanOptions: stripped.extractedOptions,
