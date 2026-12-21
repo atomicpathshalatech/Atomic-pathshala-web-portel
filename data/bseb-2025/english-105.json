@@ -1,0 +1,322 @@
+{
+  "sourceMeta": {
+    "filename": "english.pdf",
+    "board": "BIHAR_BOARD",
+    "boardLabel": "Bihar School Examination Board (BSEB)",
+    "examination": "INTERMEDIATE EXAMINATION-2025 (ANNUAL)",
+    "year": 2025,
+    "className": "12th",
+    "stream": "I.Sc. & I.Com.",
+    "subject": "English (Compulsory)",
+    "subjectCode": "105/124/205/223",
+    "bookletCode": "25A/12/110",
+    "setCode": "A",
+    "language": "english",
+    "fullMarks": 100,
+    "timeAllowed": "3 Hours 15 Minutes",
+    "totalPrintedPages": 32,
+    "pagesProvidedInScan": 31,
+    "missingPages": [2],
+    "declaredTotalQuestions": "100 + 7 = 107",
+    "answerKeyAvailable": false,
+    "notes": [
+      "Original language is English (with 8 Hindi sentences in Section B Q6(e) for translation into English).",
+      "Page 2 (general instructions 6-8) is missing from the scanned PDF.",
+      "Section B Q6(d) List-B item (e) is slightly clipped at the right margin as 'Walt Whitn' (Walt Whitman).",
+      "Student pencil/pen tick marks appear on some options; ignored as they are not official answer keys."
+    ]
+  },
+  "instructions": [
+    { "number": 1, "en": "Candidate must enter his / her Question Booklet Serial No. (10 Digits) in the OMR Answer Sheet." },
+    { "number": 2, "en": "Candidates are required to give their answers in their own words as far as practicable." },
+    { "number": 3, "en": "Figures in the right hand margin indicate full marks." },
+    { "number": 4, "en": "An extra time of 15 minutes has been allotted for the candidates to read the questions carefully." },
+    { "number": 5, "en": "This question booklet is divided into two sections — Section-A and Section-B." }
+  ],
+  "sections": [
+    {
+      "code": "SECTION_A",
+      "titleEn": "Objective Type Questions",
+      "instructionEn": "Question Nos. 1 to 100 have four options out of which only one is correct. You have to mark your selected option on the OMR Sheet. Out of 100 questions you have to attempt only 50 questions.",
+      "totalQuestions": 100,
+      "attemptRequired": 50,
+      "marksPerQuestion": 1,
+      "totalMarks": 50,
+      "questions": [
+        { "questionNumber": 1, "type": "MCQ", "marks": 1, "textEn": "Have you .................. Amrita ?", "options": [{ "label": "A", "textEn": "see" }, { "label": "B", "textEn": "saw" }, { "label": "C", "textEn": "seeing" }, { "label": "D", "textEn": "seen" }], "flags": [] },
+        { "questionNumber": 2, "type": "MCQ", "marks": 1, "textEn": "She .................. know the answer.", "options": [{ "label": "A", "textEn": "have" }, { "label": "B", "textEn": "ought" }, { "label": "C", "textEn": "might" }, { "label": "D", "textEn": "did" }], "flags": [] },
+        { "questionNumber": 3, "type": "MCQ", "marks": 1, "textEn": "The house caught fire. All the books were burnt. (Choose the correct option)", "options": [{ "label": "A", "textEn": "As the house caught fire and all the books were burnt" }, { "label": "B", "textEn": "The house having caught fire, all the books were burnt" }, { "label": "C", "textEn": "All the books were burnt, the house caught fire" }, { "label": "D", "textEn": "As the books burnt, the house caught fire" }], "flags": [] },
+        { "questionNumber": 4, "type": "MCQ", "marks": 1, "textEn": "Chose the correctly spelt word :", "options": [{ "label": "A", "textEn": "Genuine" }, { "label": "B", "textEn": "Genune" }, { "label": "C", "textEn": "Gennuine" }, { "label": "D", "textEn": "Gennune" }], "flags": ["Note typo in source print: 'Chose' instead of 'Choose'"] },
+        { "questionNumber": 5, "type": "MCQ", "marks": 1, "textEn": "Veena had written a letter. (Choose the correct passive sentence)", "options": [{ "label": "A", "textEn": "A letter had been written by Veena" }, { "label": "B", "textEn": "A letter is wrote by Veena" }, { "label": "C", "textEn": "A letter was written by Veena" }, { "label": "D", "textEn": "Write a letter by Veena" }], "flags": [] },
+        { "questionNumber": 6, "type": "MCQ", "marks": 1, "textEn": "He is wiser than you. (Choose the correct negative sentence)", "options": [{ "label": "A", "textEn": "He is not wise than you" }, { "label": "B", "textEn": "He is not the wisest man" }, { "label": "C", "textEn": "You are not so wise as he" }, { "label": "D", "textEn": "You are not wiser than you" }], "flags": [] },
+        { "questionNumber": 7, "type": "MCQ", "marks": 1, "textEn": "Her employer always finds fault .................. her.", "options": [{ "label": "A", "textEn": "by" }, { "label": "B", "textEn": "in" }, { "label": "C", "textEn": "with" }, { "label": "D", "textEn": "to" }], "flags": [] },
+        { "questionNumber": 8, "type": "MCQ", "marks": 1, "textEn": "Let us have .................. drink now.", "options": [{ "label": "A", "textEn": "a" }, { "label": "B", "textEn": "the" }, { "label": "C", "textEn": "an" }, { "label": "D", "textEn": "any" }], "flags": [] },
+        { "questionNumber": 9, "type": "MCQ", "marks": 1, "textEn": "My friend and I .................. our homework everyday.", "options": [{ "label": "A", "textEn": "do" }, { "label": "B", "textEn": "does" }, { "label": "C", "textEn": "have" }, { "label": "D", "textEn": "has done" }], "flags": [] },
+        { "questionNumber": 10, "type": "MCQ", "marks": 1, "textEn": "The cat is hiding .................. the bed.", "options": [{ "label": "A", "textEn": "in" }, { "label": "B", "textEn": "under" }, { "label": "C", "textEn": "on" }, { "label": "D", "textEn": "between" }], "flags": [] },
+        { "questionNumber": 11, "type": "MCQ", "marks": 1, "textEn": ".................. of my friends are coming to the party.", "options": [{ "label": "A", "textEn": "The number" }, { "label": "B", "textEn": "Much" }, { "label": "C", "textEn": "Most" }, { "label": "D", "textEn": "Mere" }], "flags": [] },
+        { "questionNumber": 12, "type": "MCQ", "marks": 1, "textEn": "I can't believe .................. my purse at home.", "options": [{ "label": "A", "textEn": "I forget" }, { "label": "B", "textEn": "I have forget" }, { "label": "C", "textEn": "I forgotten" }, { "label": "D", "textEn": "I forgot" }], "flags": [] },
+        { "questionNumber": 13, "type": "MCQ", "marks": 1, "textEn": "He is the .................. of the two brothers.", "options": [{ "label": "A", "textEn": "younger" }, { "label": "B", "textEn": "more young" }, { "label": "C", "textEn": "young" }, { "label": "D", "textEn": "youngest" }], "flags": [] },
+        { "questionNumber": 14, "type": "MCQ", "marks": 1, "textEn": "The cake tasted .................. sweet that I couldn't finish it.", "options": [{ "label": "A", "textEn": "so" }, { "label": "B", "textEn": "very" }, { "label": "C", "textEn": "such" }, { "label": "D", "textEn": "too" }], "flags": [] },
+        { "questionNumber": 15, "type": "MCQ", "marks": 1, "textEn": "The teacher said, \"Is anyone there ?\" (Choose the correct indirect speech)", "options": [{ "label": "A", "textEn": "The teacher asked if anyone was there" }, { "label": "B", "textEn": "The teacher will ask if anyone was there" }, { "label": "C", "textEn": "The teacher had said if anyone was there" }, { "label": "D", "textEn": "The teacher will say if anyone was there" }], "flags": [] },
+        { "questionNumber": 16, "type": "MCQ", "marks": 1, "textEn": "We .................. be punctual.", "options": [{ "label": "A", "textEn": "ought" }, { "label": "B", "textEn": "might" }, { "label": "C", "textEn": "may" }, { "label": "D", "textEn": "must" }], "flags": [] },
+        { "questionNumber": 17, "type": "MCQ", "marks": 1, "textEn": "Is Hindi spoken by them ? (Choose the correct active voice)", "options": [{ "label": "A", "textEn": "Do they speak Hindi ?" }, { "label": "B", "textEn": "Speak Hindi will they ?" }, { "label": "C", "textEn": "Should they speak Hindi ?" }, { "label": "D", "textEn": "Hindi must they speak ?" }], "flags": [] },
+        { "questionNumber": 18, "type": "MCQ", "marks": 1, "textEn": "Smita is rich. Smita is a miser. (Choose the correct combination)", "options": [{ "label": "A", "textEn": "Smita is rich, still she is not a miser" }, { "label": "B", "textEn": "Smita is rich, still she is a miser" }, { "label": "C", "textEn": "Smita is not rich, still she is a miser" }, { "label": "D", "textEn": "Smita is rich, still she was a miser" }], "flags": [] },
+        { "questionNumber": 19, "type": "MCQ", "marks": 1, "textEn": "Shyam teaches Mathematics .................. English.", "options": [{ "label": "A", "textEn": "across" }, { "label": "B", "textEn": "besides" }, { "label": "C", "textEn": "beside" }, { "label": "D", "textEn": "over" }], "flags": [] },
+        { "questionNumber": 20, "type": "MCQ", "marks": 1, "textEn": "You take it very easy, .................. ?", "options": [{ "label": "A", "textEn": "didn't you" }, { "label": "B", "textEn": "mustn't you" }, { "label": "C", "textEn": "won't you" }, { "label": "D", "textEn": "don't you" }], "flags": [] },
+        { "questionNumber": 21, "type": "MCQ", "marks": 1, "textEn": "I am going to .................. ,", "options": [{ "label": "A", "textEn": "cutting my hair" }, { "label": "B", "textEn": "hair cut" }, { "label": "C", "textEn": "have my hair cut" }, { "label": "D", "textEn": "cut my hair up" }], "flags": [] },
+        { "questionNumber": 22, "type": "MCQ", "marks": 1, "textEn": "Choose the correct spelling :", "options": [{ "label": "A", "textEn": "Suced" }, { "label": "B", "textEn": "Sicued" }, { "label": "C", "textEn": "Succeed" }, { "label": "D", "textEn": "Suceud" }], "flags": [] },
+        { "questionNumber": 23, "type": "MCQ", "marks": 1, "textEn": "He speaks .................. French nor English.", "options": [{ "label": "A", "textEn": "either" }, { "label": "B", "textEn": "and" }, { "label": "C", "textEn": "or" }, { "label": "D", "textEn": "neither" }], "flags": [] },
+        { "questionNumber": 24, "type": "MCQ", "marks": 1, "textEn": "The synonym of 'Genuine' is", "options": [{ "label": "A", "textEn": "Pleasant" }, { "label": "B", "textEn": "Angry" }, { "label": "C", "textEn": "Graceful" }, { "label": "D", "textEn": "Real" }], "flags": [] },
+        { "questionNumber": 25, "type": "MCQ", "marks": 1, "textEn": "The antonym of 'Admit' is", "options": [{ "label": "A", "textEn": "Confess" }, { "label": "B", "textEn": "Accept" }, { "label": "C", "textEn": "Deny" }, { "label": "D", "textEn": "Comply" }], "flags": [] },
+        { "questionNumber": 26, "type": "MCQ", "marks": 1, "textEn": "The synonym of 'Strategy' is", "options": [{ "label": "A", "textEn": "Fame" }, { "label": "B", "textEn": "Criminal" }, { "label": "C", "textEn": "Plan" }, { "label": "D", "textEn": "Invasion" }], "flags": [] },
+        { "questionNumber": 27, "type": "MCQ", "marks": 1, "textEn": "The antonym of 'Common' is", "options": [{ "label": "A", "textEn": "Ordinary" }, { "label": "B", "textEn": "Rare" }, { "label": "C", "textEn": "Natural" }, { "label": "D", "textEn": "Beautiful" }], "flags": [] },
+        { "questionNumber": 28, "type": "MCQ", "marks": 1, "textEn": "The synonym of 'Justify' is", "options": [{ "label": "A", "textEn": "Attack" }, { "label": "B", "textEn": "Explain" }, { "label": "C", "textEn": "React" }, { "label": "D", "textEn": "Erase" }], "flags": [] },
+        { "questionNumber": 29, "type": "MCQ", "marks": 1, "textEn": "The antonym of 'Duplicate' is", "options": [{ "label": "A", "textEn": "Copy" }, { "label": "B", "textEn": "Clone" }, { "label": "C", "textEn": "Original" }, { "label": "D", "textEn": "Photostat" }], "flags": [] },
+        { "questionNumber": 30, "type": "MCQ", "marks": 1, "textEn": "He is a straightforward man and keeps flatterers .................. .", "options": [{ "label": "A", "textEn": "at any rate" }, { "label": "B", "textEn": "at arm's length" }, { "label": "C", "textEn": "all the rage" }, { "label": "D", "textEn": "all told" }], "flags": [] },
+        { "questionNumber": 31, "type": "MCQ", "marks": 1, "textEn": "He declared his .................. .", "options": [{ "label": "A", "textEn": "innocence" }, { "label": "B", "textEn": "innocently" }, { "label": "C", "textEn": "innocent" }, { "label": "D", "textEn": "by innocent" }], "flags": [] },
+        { "questionNumber": 32, "type": "MCQ", "marks": 1, "textEn": "They were surprised .................. hear him sing.", "options": [{ "label": "A", "textEn": "by" }, { "label": "B", "textEn": "to" }, { "label": "C", "textEn": "at" }, { "label": "D", "textEn": "of" }], "flags": [] },
+        { "questionNumber": 33, "type": "MCQ", "marks": 1, "textEn": "He has properly .................. the rules and regulations.", "options": [{ "label": "A", "textEn": "understand" }, { "label": "B", "textEn": "to understand" }, { "label": "C", "textEn": "understood" }, { "label": "D", "textEn": "understanding" }], "flags": [] },
+        { "questionNumber": 34, "type": "MCQ", "marks": 1, "textEn": ".................. a borrower nor a lender be.", "options": [{ "label": "A", "textEn": "Either" }, { "label": "B", "textEn": "Nor" }, { "label": "C", "textEn": "Neither" }, { "label": "D", "textEn": "Or" }], "flags": [] },
+        { "questionNumber": 35, "type": "MCQ", "marks": 1, "textEn": "India is progressing .................. .", "options": [{ "label": "A", "textEn": "by leaps and bounds" }, { "label": "B", "textEn": "by fits and starts" }, { "label": "C", "textEn": "by body and soul" }, { "label": "D", "textEn": "by hook or by crook" }], "flags": [] },
+        { "questionNumber": 36, "type": "MCQ", "marks": 1, "textEn": "I want to take .................. classes this year.", "options": [{ "label": "A", "textEn": "less" }, { "label": "B", "textEn": "little" }, { "label": "C", "textEn": "fewer" }, { "label": "D", "textEn": "any" }], "flags": [] },
+        { "questionNumber": 37, "type": "MCQ", "marks": 1, "textEn": "Do you think we will be unhappy .................. ?", "options": [{ "label": "A", "textEn": "ever" }, { "label": "B", "textEn": "forever" }, { "label": "C", "textEn": "never" }, { "label": "D", "textEn": "not" }], "flags": [] },
+        { "questionNumber": 38, "type": "MCQ", "marks": 1, "textEn": "I have nothing .................. to say.", "options": [{ "label": "A", "textEn": "further" }, { "label": "B", "textEn": "neither" }, { "label": "C", "textEn": "farther" }, { "label": "D", "textEn": "either" }], "flags": [] },
+        { "questionNumber": 39, "type": "MCQ", "marks": 1, "textEn": "London is the .................. city in England.", "options": [{ "label": "A", "textEn": "larger" }, { "label": "B", "textEn": "largest" }, { "label": "C", "textEn": "more large" }, { "label": "D", "textEn": "large" }], "flags": [] },
+        { "questionNumber": 40, "type": "MCQ", "marks": 1, "textEn": "I am not ill, but I am .................. tired.", "options": [{ "label": "A", "textEn": "a little" }, { "label": "B", "textEn": "a few" }, { "label": "C", "textEn": "some" }, { "label": "D", "textEn": "few" }], "flags": [] },
+        { "questionNumber": 41, "type": "MCQ", "marks": 1, "textEn": "Are they not cheating us ? (Choose the correct passive voice)", "options": [{ "label": "A", "textEn": "Are we not being cheated ?" }, { "label": "B", "textEn": "Are we being not cheated ?" }, { "label": "C", "textEn": "Are not we being cheated ?" }, { "label": "D", "textEn": "Are we being cheated ?" }], "flags": [] },
+        { "questionNumber": 42, "type": "MCQ", "marks": 1, "textEn": "He said, \"I am going to college just now.\" (Choose the correct indirect narration)", "options": [{ "label": "A", "textEn": "He said that he was going to college just now." }, { "label": "B", "textEn": "He asked that he was going to college just then." }, { "label": "C", "textEn": "He said that he was going to college just then." }, { "label": "D", "textEn": "He asked that he was going to college just now." }], "flags": [] },
+        { "questionNumber": 43, "type": "MCQ", "marks": 1, "textEn": "Have some more tea, .................. ?", "options": [{ "label": "A", "textEn": "won't you" }, { "label": "B", "textEn": "must you" }, { "label": "C", "textEn": "can you" }, { "label": "D", "textEn": "should you" }], "flags": [] },
+        { "questionNumber": 44, "type": "MCQ", "marks": 1, "textEn": "The rise and fall of the tide .................. due to lunar influence.", "options": [{ "label": "A", "textEn": "are" }, { "label": "B", "textEn": "is" }, { "label": "C", "textEn": "were" }, { "label": "D", "textEn": "have" }], "flags": [] },
+        { "questionNumber": 45, "type": "MCQ", "marks": 1, "textEn": "The children locked .................. up in the cupboard.", "options": [{ "label": "A", "textEn": "their" }, { "label": "B", "textEn": "himself" }, { "label": "C", "textEn": "them" }, { "label": "D", "textEn": "themselves" }], "flags": [] },
+        { "questionNumber": 46, "type": "MCQ", "marks": 1, "textEn": "The synonym of 'Concealed' is", "options": [{ "label": "A", "textEn": "Covered" }, { "label": "B", "textEn": "Sealed" }, { "label": "C", "textEn": "Closed" }, { "label": "D", "textEn": "Hidden" }], "flags": [] },
+        { "questionNumber": 47, "type": "MCQ", "marks": 1, "textEn": "The antonym of 'Urban' is", "options": [{ "label": "A", "textEn": "Rustic" }, { "label": "B", "textEn": "Rural" }, { "label": "C", "textEn": "Civil" }, { "label": "D", "textEn": "Foreign" }], "flags": [] },
+        { "questionNumber": 48, "type": "MCQ", "marks": 1, "textEn": "'To make both ends meet' means", "options": [{ "label": "A", "textEn": "to buy costly articles" }, { "label": "B", "textEn": "to live within one's income" }, { "label": "C", "textEn": "live a luxurious life" }, { "label": "D", "textEn": "to please all people" }], "flags": [] },
+        { "questionNumber": 49, "type": "MCQ", "marks": 1, "textEn": "The examination will begin .................. Monday.", "options": [{ "label": "A", "textEn": "from" }, { "label": "B", "textEn": "at" }, { "label": "C", "textEn": "in" }, { "label": "D", "textEn": "on" }], "flags": [] },
+        { "questionNumber": 50, "type": "MCQ", "marks": 1, "textEn": "I sing .................. .", "options": [{ "label": "A", "textEn": "badly" }, { "label": "B", "textEn": "lately" }, { "label": "C", "textEn": "largely" }, { "label": "D", "textEn": "orderly" }], "flags": [] },
+        { "questionNumber": 51, "type": "MCQ", "marks": 1, "textEn": "Choose the correct sentence :", "options": [{ "label": "A", "textEn": "Neither of the girls solves its task" }, { "label": "B", "textEn": "Neither of the girls solves her task" }, { "label": "C", "textEn": "Neither of the girls solves their task" }, { "label": "D", "textEn": "Neither of the girls solve her tasks" }], "flags": [] },
+        { "questionNumber": 52, "type": "MCQ", "marks": 1, "textEn": "A variety of music .................. available here.", "options": [{ "label": "A", "textEn": "is" }, { "label": "B", "textEn": "are" }, { "label": "C", "textEn": "has" }, { "label": "D", "textEn": "have" }], "flags": [] },
+        { "questionNumber": 53, "type": "MCQ", "marks": 1, "textEn": "I have lived in this town .................. childhood.", "options": [{ "label": "A", "textEn": "in" }, { "label": "B", "textEn": "for" }, { "label": "C", "textEn": "at" }, { "label": "D", "textEn": "since" }], "flags": [] },
+        { "questionNumber": 54, "type": "MCQ", "marks": 1, "textEn": "Choose the correct spelling :", "options": [{ "label": "A", "textEn": "Terrorism" }, { "label": "B", "textEn": "Turrism" }, { "label": "C", "textEn": "Taerorism" }, { "label": "D", "textEn": "Tearism" }], "flags": [] },
+        { "questionNumber": 55, "type": "MCQ", "marks": 1, "textEn": "We arrived on .................. fourth of July.", "options": [{ "label": "A", "textEn": "a" }, { "label": "B", "textEn": "the" }, { "label": "C", "textEn": "an" }, { "label": "D", "textEn": "none" }], "flags": [] },
+        { "questionNumber": 56, "type": "MCQ", "marks": 1, "textEn": "The ladder leaned .................. the wall.", "options": [{ "label": "A", "textEn": "against" }, { "label": "B", "textEn": "for" }, { "label": "C", "textEn": "at" }, { "label": "D", "textEn": "in" }], "flags": [] },
+        { "questionNumber": 57, "type": "MCQ", "marks": 1, "textEn": "Choose the correct spelling :", "options": [{ "label": "A", "textEn": "Exploiete" }, { "label": "B", "textEn": "Expluit" }, { "label": "C", "textEn": "Exploit" }, { "label": "D", "textEn": "Expleat" }], "flags": [] },
+        { "questionNumber": 58, "type": "MCQ", "marks": 1, "textEn": "I .................. swim across the river.", "options": [{ "label": "A", "textEn": "can" }, { "label": "B", "textEn": "dare" }, { "label": "C", "textEn": "need" }, { "label": "D", "textEn": "may have" }], "flags": [] },
+        { "questionNumber": 59, "type": "MCQ", "marks": 1, "textEn": ".................. they played well, they could not win.", "options": [{ "label": "A", "textEn": "Though" }, { "label": "B", "textEn": "Even though" }, { "label": "C", "textEn": "Even if" }, { "label": "D", "textEn": "May though" }], "flags": [] },
+        { "questionNumber": 60, "type": "MCQ", "marks": 1, "textEn": "I always .................. the poor.", "options": [{ "label": "A", "textEn": "help" }, { "label": "B", "textEn": "helped" }, { "label": "C", "textEn": "helping" }, { "label": "D", "textEn": "has helping" }], "flags": [] },
+        { "questionNumber": 61, "type": "MCQ", "marks": 1, "textEn": "Gandhiji completely dominated Indian politics", "options": [{ "label": "A", "textEn": "from 1915 till 1948" }, { "label": "B", "textEn": "from 1917 till 1947" }, { "label": "C", "textEn": "from 1920 till 1950" }, { "label": "D", "textEn": "from 1930 till 1952" }], "flags": [] },
+        { "questionNumber": 62, "type": "MCQ", "marks": 1, "textEn": "Nanukaka went to the .................. Auto Dealers.", "options": [{ "label": "A", "textEn": "Sikka" }, { "label": "B", "textEn": "Alankar" }, { "label": "C", "textEn": "Rikka" }, { "label": "D", "textEn": "Kia" }], "flags": [] },
+        { "questionNumber": 63, "type": "MCQ", "marks": 1, "textEn": ".................. got the Nobel Prize in literature in 1950.", "options": [{ "label": "A", "textEn": "Mahatma Gandhi" }, { "label": "B", "textEn": "Dr. Zakir Hussain" }, { "label": "C", "textEn": "H. E. Bates" }, { "label": "D", "textEn": "Bertrand Russell" }], "flags": [] },
+        { "questionNumber": 64, "type": "MCQ", "marks": 1, "textEn": ".................. is the chief source of revenue of a newspaper.", "options": [{ "label": "A", "textEn": "Companies" }, { "label": "B", "textEn": "Donation" }, { "label": "C", "textEn": "Advertisement" }, { "label": "D", "textEn": "Government" }], "flags": [] },
+        { "questionNumber": 65, "type": "MCQ", "marks": 1, "textEn": "Who became the President of India in 1967 ?", "options": [{ "label": "A", "textEn": "Dr. S. Radhakrishnan" }, { "label": "B", "textEn": "Dr. Rajendra Prasad" }, { "label": "C", "textEn": "Dr. Zakir Hussain" }, { "label": "D", "textEn": "Dr. A.P.J. Abdul Kalam" }], "flags": [] },
+        { "questionNumber": 66, "type": "MCQ", "marks": 1, "textEn": "Who was one of the greatest orators in American history ?", "options": [{ "label": "A", "textEn": "H. E. Bates" }, { "label": "B", "textEn": "Johnson" }, { "label": "C", "textEn": "Martin Luther King, Jr." }, { "label": "D", "textEn": "Walt Whitman" }], "flags": [] },
+        { "questionNumber": 67, "type": "MCQ", "marks": 1, "textEn": ".................. is told by an aunt.", "options": [{ "label": "A", "textEn": "Jupthoka" }, { "label": "B", "textEn": "Rupthoka" }, { "label": "C", "textEn": "Supthoka" }, { "label": "D", "textEn": "Tupthoka" }], "flags": [] },
+        { "questionNumber": 68, "type": "MCQ", "marks": 1, "textEn": "H. E. Bates belonged to .................. .", "options": [{ "label": "A", "textEn": "Austria" }, { "label": "B", "textEn": "Germany" }, { "label": "C", "textEn": "France" }, { "label": "D", "textEn": "Britain" }], "flags": [] },
+        { "questionNumber": 69, "type": "MCQ", "marks": 1, "textEn": "The food in Indian villages was served on .................. leaves.", "options": [{ "label": "A", "textEn": "banana" }, { "label": "B", "textEn": "banyan" }, { "label": "C", "textEn": "papaya" }, { "label": "D", "textEn": "mango" }], "flags": [] },
+        { "questionNumber": 70, "type": "MCQ", "marks": 1, "textEn": "Choobookov is a", "options": [{ "label": "A", "textEn": "teacher" }, { "label": "B", "textEn": "landowner" }, { "label": "C", "textEn": "doctor" }, { "label": "D", "textEn": "farmer" }], "flags": [] },
+        { "questionNumber": 71, "type": "MCQ", "marks": 1, "textEn": ".................. wants to gladly accept death.", "options": [{ "label": "A", "textEn": "John Keats" }, { "label": "B", "textEn": "John Donne" }, { "label": "C", "textEn": "Walt Whitman" }, { "label": "D", "textEn": "T. S. Eliot" }], "flags": [] },
+        { "questionNumber": 72, "type": "MCQ", "marks": 1, "textEn": "'Leaves of Grass' was published in", "options": [{ "label": "A", "textEn": "1892" }, { "label": "B", "textEn": "1855" }, { "label": "C", "textEn": "1860" }, { "label": "D", "textEn": "1872" }], "flags": [] },
+        { "questionNumber": 73, "type": "MCQ", "marks": 1, "textEn": "'Nature without check with original .................. .'", "options": [{ "label": "A", "textEn": "human beings" }, { "label": "B", "textEn": "birds" }, { "label": "C", "textEn": "energy" }, { "label": "D", "textEn": "spear" }], "flags": [] },
+        { "questionNumber": 74, "type": "MCQ", "marks": 1, "textEn": "Autumn starts with the departure of .................. season.", "options": [{ "label": "A", "textEn": "spring" }, { "label": "B", "textEn": "winter" }, { "label": "C", "textEn": "rainy" }, { "label": "D", "textEn": "summer" }], "flags": [] },
+        { "questionNumber": 75, "type": "MCQ", "marks": 1, "textEn": ".................. wrote a number of children-poems.", "options": [{ "label": "A", "textEn": "T. S. Eliot" }, { "label": "B", "textEn": "W. B. Yeats" }, { "label": "C", "textEn": "D. H. Lawrence" }, { "label": "D", "textEn": "Walter de la Mare" }], "flags": [] },
+        { "questionNumber": 76, "type": "MCQ", "marks": 1, "textEn": "'A pulse in the eternal mind' is from", "options": [{ "label": "A", "textEn": "Snake" }, { "label": "B", "textEn": "Song of Myself" }, { "label": "C", "textEn": "Ode to Autumn" }, { "label": "D", "textEn": "The Soldier" }], "flags": [] },
+        { "questionNumber": 77, "type": "MCQ", "marks": 1, "textEn": "Macavity is called", "options": [{ "label": "A", "textEn": "The Hidden Paw" }, { "label": "B", "textEn": "The Naughty Paw" }, { "label": "C", "textEn": "The Mysterious Paw" }, { "label": "D", "textEn": "The Exposed Paw" }], "flags": [] },
+        { "questionNumber": 78, "type": "MCQ", "marks": 1, "textEn": "Tower of Silence is related to", "options": [{ "label": "A", "textEn": "Parsis" }, { "label": "B", "textEn": "Sikhs" }, { "label": "C", "textEn": "Hindus" }, { "label": "D", "textEn": "Christians" }], "flags": [] },
+        { "questionNumber": 79, "type": "MCQ", "marks": 1, "textEn": "A .................. is mentioned in the poem 'Snake'.", "options": [{ "label": "A", "textEn": "Peepal Tree" }, { "label": "B", "textEn": "Mango Tree" }, { "label": "C", "textEn": "Banyan Tree" }, { "label": "D", "textEn": "Carob Tree" }], "flags": [] },
+        { "questionNumber": 80, "type": "MCQ", "marks": 1, "textEn": ".................. spent her childhood days with her grandmother.", "options": [{ "label": "A", "textEn": "Indira Gandhi" }, { "label": "B", "textEn": "Mamta Kalia" }, { "label": "C", "textEn": "Kamala Das" }, { "label": "D", "textEn": "Mahadevi Verma" }], "flags": [] },
+        { "questionNumber": 81, "type": "MCQ", "marks": 1, "textEn": "The English language is much younger than", "options": [{ "label": "A", "textEn": "Latin" }, { "label": "B", "textEn": "Persian" }, { "label": "C", "textEn": "Greek" }, { "label": "D", "textEn": "All of these" }], "flags": [] },
+        { "questionNumber": 82, "type": "MCQ", "marks": 1, "textEn": "T. S. Eliot is a .................. poet.", "options": [{ "label": "A", "textEn": "20th Century" }, { "label": "B", "textEn": "17th Century" }, { "label": "C", "textEn": "18th Century" }, { "label": "D", "textEn": "16th Century" }], "flags": [] },
+        { "questionNumber": 83, "type": "MCQ", "marks": 1, "textEn": "Old English Period covers", "options": [{ "label": "A", "textEn": "AD 449 — AD 1066" }, { "label": "B", "textEn": "AD 1100 — AD 1149" }, { "label": "C", "textEn": "AD 1067 — AD 1099" }, { "label": "D", "textEn": "AD 1150 — AD 1500" }], "flags": [] },
+        { "questionNumber": 84, "type": "MCQ", "marks": 1, "textEn": "Who wrote 'Endymion' and 'Hyperion'?", "options": [{ "label": "A", "textEn": "William Wordsworth" }, { "label": "B", "textEn": "P. B. Shelley" }, { "label": "C", "textEn": "John Keats" }, { "label": "D", "textEn": "S. T. Coleridge" }], "flags": [] },
+        { "questionNumber": 85, "type": "MCQ", "marks": 1, "textEn": "In England Printing Press was invented in", "options": [{ "label": "A", "textEn": "1475" }, { "label": "B", "textEn": "1477" }, { "label": "C", "textEn": "1476" }, { "label": "D", "textEn": "1478" }], "flags": [] },
+        { "questionNumber": 86, "type": "MCQ", "marks": 1, "textEn": "Who wrote 'Mac Flecknoe'?", "options": [{ "label": "A", "textEn": "John Dryden" }, { "label": "B", "textEn": "Lord Byron" }, { "label": "C", "textEn": "Alexander Pope" }, { "label": "D", "textEn": "John Keats" }], "flags": [] },
+        { "questionNumber": 87, "type": "MCQ", "marks": 1, "textEn": "About .................. Christianity began to spread in England.", "options": [{ "label": "A", "textEn": "AD 400" }, { "label": "B", "textEn": "AD 600" }, { "label": "C", "textEn": "AD 500" }, { "label": "D", "textEn": "AD 700" }], "flags": [] },
+        { "questionNumber": 88, "type": "MCQ", "marks": 1, "textEn": "Who is known as 'The Nightingale of India'?", "options": [{ "label": "A", "textEn": "Toru Dutt" }, { "label": "B", "textEn": "Anita Desai" }, { "label": "C", "textEn": "Kamala Das" }, { "label": "D", "textEn": "Sarojini Naidu" }], "flags": [] },
+        { "questionNumber": 89, "type": "MCQ", "marks": 1, "textEn": "The name 'Augustan' was given to .................. Century.", "options": [{ "label": "A", "textEn": "17th" }, { "label": "B", "textEn": "18th" }, { "label": "C", "textEn": "19th" }, { "label": "D", "textEn": "20th" }], "flags": [] },
+        { "questionNumber": 90, "type": "MCQ", "marks": 1, "textEn": "Chaucer, Langland and Wycliffe are important writers of", "options": [{ "label": "A", "textEn": "Old English Period" }, { "label": "B", "textEn": "Modern English Period" }, { "label": "C", "textEn": "Middle English Period" }, { "label": "D", "textEn": "Post-Modern English Period" }], "flags": [] },
+        { "questionNumber": 91, "type": "MCQ", "marks": 1, "textEn": "A snake appeared on a trough of the .................. to sip water.", "options": [{ "label": "A", "textEn": "teacher" }, { "label": "B", "textEn": "lawyer" }, { "label": "C", "textEn": "poet" }, { "label": "D", "textEn": "doctor" }], "flags": [] },
+        { "questionNumber": 92, "type": "MCQ", "marks": 1, "textEn": "Who was born in the U.S.A. but eventually settled in England ?", "options": [{ "label": "A", "textEn": "T. S. Eliot" }, { "label": "B", "textEn": "John Donne" }, { "label": "C", "textEn": "Walt Whitman" }, { "label": "D", "textEn": "John Keats" }], "flags": [] },
+        { "questionNumber": 93, "type": "MCQ", "marks": 1, "textEn": "Lomov is a man of .................. temperament.", "options": [{ "label": "A", "textEn": "happy" }, { "label": "B", "textEn": "negative" }, { "label": "C", "textEn": "sad" }, { "label": "D", "textEn": "nervous" }], "flags": [] },
+        { "questionNumber": 94, "type": "MCQ", "marks": 1, "textEn": "The redness of the fire appears .................. to the poet.", "options": [{ "label": "A", "textEn": "nice" }, { "label": "B", "textEn": "cruel" }, { "label": "C", "textEn": "acceptable" }, { "label": "D", "textEn": "comfortable" }], "flags": [] },
+        { "questionNumber": 95, "type": "MCQ", "marks": 1, "textEn": "\"A Child is Born\" is taken from", "options": [{ "label": "A", "textEn": "Human Fertility" }, { "label": "B", "textEn": "The Change" }, { "label": "C", "textEn": "Sex and Destiny" }, { "label": "D", "textEn": "The Female Eunuch" }], "flags": [] },
+        { "questionNumber": 96, "type": "MCQ", "marks": 1, "textEn": "The last of the pre-historic invention was", "options": [{ "label": "A", "textEn": "hunting" }, { "label": "B", "textEn": "cooking" }, { "label": "C", "textEn": "writing" }, { "label": "D", "textEn": "taming" }], "flags": [] },
+        { "questionNumber": 97, "type": "MCQ", "marks": 1, "textEn": "Nanukaka managed to travel in 2nd class on a .................. ticket.", "options": [{ "label": "A", "textEn": "1st class" }, { "label": "B", "textEn": "General class" }, { "label": "C", "textEn": "3rd class" }, { "label": "D", "textEn": "Sleeper class" }], "flags": [] },
+        { "questionNumber": 98, "type": "MCQ", "marks": 1, "textEn": "Dr. Radhakrishnan never lost his faith in", "options": [{ "label": "A", "textEn": "essential wealth" }, { "label": "B", "textEn": "essential knowledge" }, { "label": "C", "textEn": "essential humanity of man" }, { "label": "D", "textEn": "essential experience" }], "flags": [] },
+        { "questionNumber": 99, "type": "MCQ", "marks": 1, "textEn": "The curio-dealer sold the gourd to a wealthy", "options": [{ "label": "A", "textEn": "teacher" }, { "label": "B", "textEn": "farmer" }, { "label": "C", "textEn": "collector" }, { "label": "D", "textEn": "doctor" }], "flags": [] },
+        { "questionNumber": 100, "type": "MCQ", "marks": 1, "textEn": "Which language is the second language of India ?", "options": [{ "label": "A", "textEn": "English" }, { "label": "B", "textEn": "Hindi" }, { "label": "C", "textEn": "Sanskrit" }, { "label": "D", "textEn": "Bhojpuri" }], "flags": [] }
+      ]
+    },
+    {
+      "code": "SECTION_B",
+      "titleEn": "Descriptive Type Questions",
+      "totalQuestions": 7,
+      "attemptRequired": 7,
+      "totalMarks": 50,
+      "questions": [
+        {
+          "questionNumber": 1,
+          "type": "ESSAY",
+          "marks": 8,
+          "marksBreakdown": "1 × 8 = 8",
+          "textEn": "Write an essay on any one of the following in about 150-200 words :",
+          "choices": [
+            { "label": "a", "textEn": "Clean India Movement" },
+            { "label": "b", "textEn": "Climate Change" },
+            { "label": "c", "textEn": "Social Justice" },
+            { "label": "d", "textEn": "Education for Everyone" },
+            { "label": "e", "textEn": "Bihar of your Dreams" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 2,
+          "type": "EXPLANATION",
+          "marks": 4,
+          "marksBreakdown": "1 × 4 = 4",
+          "textEn": "Explain any one of the following :",
+          "choices": [
+            { "label": "a", "textEn": "I have a dream that my four children will one day live in a nation where they will not be judged by the colour of their skin but by the content of their character." },
+            { "label": "b", "textEn": "Justice was tolerably fair. The ordinary rule was to avoid courts." },
+            { "label": "c", "textEn": "You two'd better hurry up and get married — Have me in peace." },
+            { "label": "d", "textEn": "I went to India to see and listen to two groups of people, the young intellectuals in the cities and the peasants in the villages." }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 3,
+          "type": "EXPLANATION",
+          "marks": 4,
+          "marksBreakdown": "1 × 4 = 4",
+          "textEn": "Explain any one of the following :",
+          "choices": [
+            { "label": "a", "textEn": "The voice of my education said to me / He must be killed" },
+            { "label": "b", "textEn": "Can you, that I lived in such a house and / Was proud, and loved ............ ." },
+            { "label": "c", "textEn": "There shall be / In that rich earth a richer dust concealed ; / A dust whom England bore, shaped, made aware" },
+            { "label": "d", "textEn": "Nurses to the graves are gone, / And the prams go rolling on." }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 4,
+          "type": "LETTER_OR_APPLICATION",
+          "marks": 5,
+          "textEn": "Write a letter to your sister congratulating her on her success in the NEET.",
+          "orAlternative": {
+            "marks": 5,
+            "textEn": "Write an application to the Principal asking him / her for leave to attend a workshop on Yoga."
+          },
+          "flags": []
+        },
+        {
+          "questionNumber": 5,
+          "type": "SHORT_ANSWER",
+          "marks": 10,
+          "marksBreakdown": "5 × 2 = 10",
+          "attemptRequired": 5,
+          "textEn": "Answer any five of the following in about 40-50 words each :",
+          "choices": [
+            { "label": "a", "textEn": "What, according to Gandhiji, is the 'sheet anchor of our hope' ?" },
+            { "label": "b", "textEn": "What is the business of education ?" },
+            { "label": "c", "textEn": "What are the 'trials and tribulations' that Martin Luther King, Jr. talks about ?" },
+            { "label": "d", "textEn": "What do free people take for granted ?" },
+            { "label": "e", "textEn": "Who are the 'whispering neighbours' ?" },
+            { "label": "f", "textEn": "What does the speaker, in 'Song of Myself', observe in summer ?" },
+            { "label": "g", "textEn": "How did the snake drink water ?" },
+            { "label": "h", "textEn": "In what sense does the fire forget its dead ?" },
+            { "label": "i", "textEn": "Write a note on the development of Indian poetry in English." },
+            { "label": "j", "textEn": "Who were known as the University Wits ?" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 6,
+          "type": "LONG_ANSWER",
+          "marks": 15,
+          "marksBreakdown": "3 × 5 = 15",
+          "attemptRequired": 3,
+          "textEn": "Answer any three of the following in about 100-120 words :",
+          "choices": [
+            {
+              "label": "a",
+              "marks": 5,
+              "textEn": "Write the summary of any one of the following poems : i) My Grandmother's House, ii) Ode to Autumn, iii) Snake"
+            },
+            {
+              "label": "b",
+              "marks": 5,
+              "textEn": "Write the summary of any one of the following prose-pieces : i) The Artist, ii) How Free is the Press, iii) Indian Civilization and Culture"
+            },
+            {
+              "label": "c",
+              "marks": 5,
+              "textEn": "Write a note on the dialects of Middle English. OR Write a note on English as a second language of India. OR Write a note on American English."
+            },
+            {
+              "label": "d",
+              "marks": 5,
+              "type": "MATCHING",
+              "textEn": "Match the names of the poems given in List-A with their poets in List-B :",
+              "matchListA": [
+                { "key": "i", "text": "An Epitaph" },
+                { "key": "ii", "text": "Snake" },
+                { "key": "iii", "text": "Song of Myself" },
+                { "key": "iv", "text": "Now the Leaves are Falling Fast" },
+                { "key": "v", "text": "Fire-Hymn" }
+              ],
+              "matchListB": [
+                { "key": "a", "text": "W. H. Auden" },
+                { "key": "b", "text": "Walter de la Mare" },
+                { "key": "c", "text": "D. H. Lawrence" },
+                { "key": "d", "text": "K. N. Daruwalla" },
+                { "key": "e", "text": "Walt Whitn" }
+              ]
+            },
+            {
+              "label": "e",
+              "marks": 5,
+              "textEn": "Translate any five into English : i) आपकी घड़ी में कितना बजा है ? ii) मुझे सफलता में विश्वास है। iii) हमेशा अपने बड़ों का आदर करों। iv) डॉ० राजेन्द्र प्रसाद भारत के प्रथम राष्ट्रपति थे। v) गोपाल बहुत अच्छा विद्यार्थी है। vi) मैं फैसला कर चुकी हूँ। vii) मेरा भाई बहुत नटखट है। viii) हमें पेड़ लगाना चाहिए।"
+            },
+            {
+              "label": "f",
+              "marks": 5,
+              "type": "MATCHING",
+              "textEn": "Match the names of the prose-pieces in List-A with the authors in List-B :",
+              "matchListA": [
+                { "key": "i", "text": "How Free is the Press" },
+                { "key": "ii", "text": "Bharat is My Home" },
+                { "key": "iii", "text": "The Artist" },
+                { "key": "iv", "text": "I Have a Dream" },
+                { "key": "v", "text": "Ideas That Have Helped Mankind" }
+              ],
+              "matchListB": [
+                { "key": "a", "text": "Martin Luther King, Jr." },
+                { "key": "b", "text": "Bertrand Russell" },
+                { "key": "c", "text": "Dr. Zakir Hussain" },
+                { "key": "d", "text": "Dorothy L. Sayers" },
+                { "key": "e", "text": "Shiga Naoya" }
+              ]
+            }
+          ],
+          "flags": ["Right margin clipped on Q6(d) List-B item (e): 'Walt Whitn' (Walt Whitman)."]
+        },
+        {
+          "questionNumber": 7,
+          "type": "PASSAGE",
+          "marks": 4,
+          "marksBreakdown": "4 × 1 = 4",
+          "textEn": "Read the passage carefully and answer the questions that follow :\nThe smile is the best tonic for our mind and body. It takes thirteen muscles to smile, but forty-three to be angry. To be cheerful, we have to create positive thoughts. On the other hand, if we constantly think about negative things, we feel unhappy. So the best way to avoid a negative idea is to replace it with a positive one. When we are relaxed and in bed, we should practise putting some cheerful thoughts.",
+          "subParts": [
+            { "label": "a", "marks": 1, "textEn": "What is the best tonic for our mind and body ?" },
+            { "label": "b", "marks": 1, "textEn": "What should we practise when we are relaxed in bed ?" },
+            { "label": "c", "marks": 1, "textEn": "What should we do to be cheerful ?" },
+            { "label": "d", "marks": 1, "textEn": "What happens when we constantly think about negative things ?" }
+          ],
+          "orAlternative": {
+            "marks": 4,
+            "textEn": "Write a précis of the following passage and give a suitable title :\nThe character of good men is like that of trees. They live for others and do not lose their qualities even in losing their lives. They always follow the right path. Praise is immaterial to them. To live for one's own sake is to lead the life of beasts. Only those who lay down their lives for others will live forever in a world of bliss."
+          },
+          "flags": []
+        }
+      ]
+    }
+  ]
+}

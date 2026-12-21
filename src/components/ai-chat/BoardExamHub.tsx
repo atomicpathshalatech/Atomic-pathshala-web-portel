@@ -28,6 +28,7 @@ import {
   type BoardSubPart,
 } from "@/lib/ai-chat/boardExam";
 import { ReportQuestionButton } from "@/components/student/ReportQuestionButton";
+import { StudentPyqExplorer } from "@/components/board-exam/StudentPyqExplorer";
 
 interface SubPartBlockProps {
   part: BoardSubPart;
@@ -271,6 +272,7 @@ export function BoardExamHub({
   backUrl = "/practice",
   backLabel = "Return to Practice",
 }: BoardExamHubProps) {
+  const [category, setCategory] = useState<"pyq" | "model">("pyq");
   const [board, setBoard] = useState("CBSE");
   const [className, setClassName] = useState<BoardClass>("12th");
   const [subject, setSubject] = useState("Physics");
@@ -330,7 +332,7 @@ export function BoardExamHub({
                 Atomic Pathshala
               </p>
               <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                Board Exam Hub
+                BOARD EXAM PAPERS
               </h1>
             </div>
           </div>
@@ -343,11 +345,45 @@ export function BoardExamHub({
           </Link>
         </div>
 
-        <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-          Select your Board, Class, Subject, and Mode. Practice authentic previous-year style papers and expected model exam papers with detailed step-by-step marking schemes.
-        </p>
+        {/* Category Switcher: Category A (PYQ) vs Category B (Expected / Model Papers) */}
+        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setCategory("pyq")}
+            className={`rounded-xl px-4 py-2.5 text-left transition ${
+              category === "pyq"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            }`}
+          >
+            <div className="text-xs font-extrabold uppercase tracking-wider">Category A</div>
+            <div className="text-sm font-bold">Previous Year Papers (PYQ)</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCategory("model")}
+            className={`rounded-xl px-4 py-2.5 text-left transition ${
+              category === "model"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            }`}
+          >
+            <div className="text-xs font-extrabold uppercase tracking-wider">Category B</div>
+            <div className="text-sm font-bold">Expected / Model Papers 2027</div>
+          </button>
+        </div>
 
-        {/* Configuration Card */}
+        {category === "pyq" ? (
+          <div className="mt-5">
+            <StudentPyqExplorer />
+          </div>
+        ) : (
+          <>
+            <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+              AI-assisted practice generator (clearly distinct from official Bihar Board historical PYQs).
+            </p>
+
+            {/* Configuration Card */}
         <div className="mt-6 space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           {/* Board Selector */}
           <div>
@@ -526,6 +562,8 @@ export function BoardExamHub({
             Complete authentic pattern with MCQs, Assertion-Reason, Short & Long Answer with OR choice.
           </p>
         </div>
+          </>
+        )}
       </div>
     </main>
   );

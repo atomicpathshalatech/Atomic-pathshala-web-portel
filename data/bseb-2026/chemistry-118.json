@@ -1,0 +1,1164 @@
+{
+  "sourceMeta": {
+    "filename": "BSEB_2026_Class12_Chemistry_118_SetA.pdf",
+    "board": "BIHAR_BOARD",
+    "boardLabel": "Bihar School Examination Board (BSEB)",
+    "examination": "INTERMEDIATE EXAMINATION - 2026 (ANNUAL)",
+    "year": 2026,
+    "className": "12th",
+    "stream": "I.Sc.",
+    "subject": "Chemistry",
+    "subjectHindi": "रसायन शास्त्र (ऐच्छिक)",
+    "subjectCode": "118",
+    "bookletCode": "TH/XII/0112",
+    "setCode": "A",
+    "language": "bilingual",
+    "fullMarks": 70,
+    "timeAllowed": "3 Hours 15 Minutes",
+    "totalPrintedPages": 40,
+    "pagesProvidedInScan": 39,
+    "missingPages": [2],
+    "declaredTotalQuestions": "70 + 20 + 6 = 96",
+    "answerKeyAvailable": false,
+    "notes": [
+      "Page 2/40 (instructions 5-8) is missing from the provided PDF scan.",
+      "Student pencil tick marks appear on some options in the scan; ignored as they are not official answer keys.",
+      "Q21 in Section A is missing its printed question number '21.' in the Hindi prompt on page 12/40 (page 12 of scan)."
+    ]
+  },
+  "instructions": [
+    {
+      "number": 1,
+      "hi": "परीक्षार्थी OMR उत्तर-पत्रक पर अपना प्रश्न पुस्तिका क्रमांक (10 अंकों का) अवश्य लिखें।",
+      "en": "Candidate must enter his / her Question Booklet Serial No. (10 Digits) in the OMR Answer Sheet."
+    },
+    {
+      "number": 2,
+      "hi": "परीक्षार्थी यथासंभव अपने शब्दों में ही उत्तर दें।",
+      "en": "Candidates are required to give their answers in their own words as far as practicable."
+    },
+    {
+      "number": 3,
+      "hi": "दाहिनी ओर हाशिये पर दिये हुए अंक पूर्णांक निर्दिष्ट करते हैं।",
+      "en": "Figures in the right hand margin indicate full marks."
+    },
+    {
+      "number": 4,
+      "hi": "प्रश्नों को ध्यानपूर्वक पढ़ने के लिए परीक्षार्थियों को 15 मिनट का अतिरिक्त समय दिया गया है।",
+      "en": "15 minutes of extra time have been allotted for the candidates to read the questions carefully."
+    }
+  ],
+  "sections": [
+    {
+      "code": "SECTION_A",
+      "titleHi": "वस्तुनिष्ठ प्रश्न",
+      "titleEn": "Objective Type Questions",
+      "instructionHi": "प्रश्न संख्या 1 से 70 तक के प्रत्येक प्रश्न के साथ चार विकल्प दिए गए हैं, जिनमें से एक सही है। अपने द्वारा चुने गए सही विकल्प को OMR शीट पर चिह्नित करें। किन्हीं 35 प्रश्नों का उत्तर दें।",
+      "instructionEn": "Question Nos. 1 to 70 have four options, out of which only one is correct. You have to mark your selected option, on the OMR Sheet. Answer any 35 questions.",
+      "totalQuestions": 70,
+      "attemptRequired": 35,
+      "marksPerQuestion": 1,
+      "totalMarks": 35,
+      "questions": [
+        {
+          "questionNumber": 1,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 2,
+          "textHi": "एक फलक केन्द्रित घनाकार इकाई सेल में परमाणुओं की संख्या होती है",
+          "textEn": "The number of atoms present in a face centred cubic unit cell is",
+          "optionsHi": { "A": "2", "B": "3", "C": "4", "D": "12" },
+          "optionsEn": { "A": "2", "B": "3", "C": "4", "D": "12" },
+          "hasDiagram": true,
+          "diagramDescription": "Hand-drawn cube showing face-centred cubic (FCC) unit cell with dots on faces",
+          "flags": []
+        },
+        {
+          "questionNumber": 2,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 2,
+          "textHi": "पिंड-केन्द्रित घनाकार सेल में पैकिंग का संकुलन गुणांक होता है",
+          "textEn": "The packing fraction for body-centred cubic cell is",
+          "optionsHi": { "A": "0.42", "B": "0.53", "C": "0.68", "D": "0.82" },
+          "optionsEn": { "A": "0.42", "B": "0.53", "C": "0.68", "D": "0.82" },
+          "hasDiagram": true,
+          "diagramDescription": "Hand-drawn cube showing unit cell diagram beside Q2",
+          "flags": []
+        },
+        {
+          "questionNumber": 3,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 3,
+          "textHi": "निम्नलिखित में कौन लौहचुंबकीय पदार्थ है ?",
+          "textEn": "Which of the following is ferromagnetic substance ?",
+          "optionsHi": { "A": "Fe", "B": "Cu", "C": "NaCl", "D": "MnO" },
+          "optionsEn": { "A": "Fe", "B": "Cu", "C": "NaCl", "D": "MnO" },
+          "flags": []
+        },
+        {
+          "questionNumber": 4,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 3,
+          "textHi": "निम्नलिखित में किसमें फ्रेंकेल दोष है ?",
+          "textEn": "Which of the following has Frenkel defect ?",
+          "optionsHi": { "A": "सोडियम क्लोराइड", "B": "ग्रेफाइट", "C": "सिल्वर क्लोराइड", "D": "हीरा" },
+          "optionsEn": { "A": "Sodium chloride", "B": "Graphite", "C": "Silver chloride", "D": "Diamond" },
+          "flags": []
+        },
+        {
+          "questionNumber": 5,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 4,
+          "textHi": "निम्नलिखित में किस यौगिक का जलीय घोल असामान्य परासरणी दाब प्रदर्शित करता है ?",
+          "textEn": "An aqueous solution of which of the following compounds exhibits abnormal osmotic pressure ?",
+          "optionsHi": { "A": "यूरिया", "B": "सामान्य नमक", "C": "ग्लूकोस", "D": "सुक्रोस" },
+          "optionsEn": { "A": "Urea", "B": "Common salt", "C": "Glucose", "D": "Sucrose" },
+          "flags": []
+        },
+        {
+          "questionNumber": 6,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 4,
+          "textHi": "किसी विलेय के विलायक में एक मोलल घोल के क्वथनांक उन्नयन को कहा जाता है",
+          "textEn": "The elevation in boiling point produced by one molal solution of a solute in a solvent is called",
+          "optionsHi": { "A": "क्वथनांकमापी स्थिरांक", "B": "वाष्प-दाब स्थिरांक", "C": "हिमांकमितीय स्थिरांक", "D": "इनमें से कोई नहीं" },
+          "optionsEn": { "A": "Ebullioscopic constant", "B": "Vapour pressure constant", "C": "Cryoscopic constant", "D": "None of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 7,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 5,
+          "textHi": "निम्नलिखित में किसके जलीय घोल का वाष्प-दाब सबसे कम होगा ?",
+          "textEn": "Aqueous solution of which of the following will have lowest vapour pressure ?",
+          "optionsHi": { "A": "0.1 M BaCl₂", "B": "0.1 M यूरिया", "C": "0.1 M Na₂SO₄", "D": "0.1 M Na₃PO₄" },
+          "optionsEn": { "A": "0.1 M BaCl₂", "B": "0.1 M Urea", "C": "0.1 M Na₂SO₄", "D": "0.1 M Na₃PO₄" },
+          "flags": []
+        },
+        {
+          "questionNumber": 8,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 5,
+          "textHi": "234.2 ग्राम चीनी के जलीय घोल में 34.2 ग्राम चीनी है, तो घोल का मोलल सांद्रण है",
+          "textEn": "34.2 g of sugar is present in 234.2 g of its aqueous solution. Then its molal concentration is",
+          "optionsHi": { "A": "0.1", "B": "0.5", "C": "5.5", "D": "55.0" },
+          "optionsEn": { "A": "0.1", "B": "0.5", "C": "5.5", "D": "55.0" },
+          "flags": []
+        },
+        {
+          "questionNumber": 9,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 6,
+          "textHi": "निम्नलिखित में कौन समीकरण फैराडे के विद्युत-अपघटन संबंधी प्रथम नियम को व्यक्त करता है ?",
+          "textEn": "Which of the following equations represents the Faraday's first law of electrolysis ?",
+          "optionsHi": { "A": "mz = c.t", "B": "m = c.z.t", "C": "mc = z.t", "D": "c = m.z.t" },
+          "optionsEn": { "A": "mz = c.t", "B": "m = c.z.t", "C": "mc = z.t", "D": "c = m.z.t" },
+          "flags": []
+        },
+        {
+          "questionNumber": 10,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 6,
+          "textHi": "तनुता बढ़ाने पर किसी विद्युत-अपघट्य का विशिष्ट चालकत्व",
+          "textEn": "On increasing dilution, the specific conductance of an electrolyte",
+          "optionsHi": { "A": "बढ़ता है", "B": "घटता है", "C": "स्थिर रहता है", "D": "इनमें से कोई नहीं" },
+          "optionsEn": { "A": "increases", "B": "decreases", "C": "remains constant", "D": "none of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 11,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 7,
+          "textHi": "A, B, C और D धातुओं के मानक अवकरण विभव क्रमशः -3.05, -1.66, -0.40 और +0.80 वोल्ट हैं। इनमें किस धातु की अवकरण क्षमता सबसे अधिक होगी ?",
+          "textEn": "The standard reduction potentials of metals A, B, C and D are -3.05, -1.66, -0.40 and +0.80 volt respectively. Which metal of the following would have the highest reducing power ?",
+          "optionsHi": { "A": "A", "B": "B", "C": "C", "D": "D" },
+          "optionsEn": { "A": "A", "B": "B", "C": "C", "D": "D" },
+          "flags": []
+        },
+        {
+          "questionNumber": 12,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 7,
+          "textHi": "निम्नलिखित में कौन द्वितीयक सेल है ?",
+          "textEn": "Which of the following is a secondary cell ?",
+          "optionsHi": { "A": "लेकलांशे सेल", "B": "लेड-स्टोरेज बैटरी", "C": "सांद्रण सेल", "D": "इनमें से सभी" },
+          "optionsEn": { "A": "Leclanche cell", "B": "Lead storage battery", "C": "Concentration cell", "D": "All of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 13,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 8,
+          "textHi": "निम्नलिखित में कौन अभिक्रिया के वेग पर ताप के प्रभाव को व्यक्त करता है ?",
+          "textEn": "Which of the following represents the effect of temperature on reaction rate ?",
+          "optionsHi": { "A": "नर्नस्ट समीकरण", "B": "गिब्स-हेल्महोल्ट्ज़ समीकरण", "C": "आर्हेनियस समीकरण", "D": "वाण्ट हॉफ समीकरण" },
+          "optionsEn": { "A": "Nernst's equation", "B": "Gibbs-Helmholtz equation", "C": "Arrhenius equation", "D": "Van't Hoff equation" },
+          "flags": []
+        },
+        {
+          "questionNumber": 14,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 8,
+          "textHi": "निम्नलिखित में कौन प्रथम कोटि की अभिक्रिया नहीं है ?",
+          "textEn": "Which of the following is not a first order reaction ?",
+          "optionsHi": {
+            "A": "CH₃COOC₂H₅ + H₂O —(H⁺)→ CH₃COOH + C₂H₅OH",
+            "B": "CH₃COOC₂H₅ + NaOH → CH₃COONa + C₂H₅OH",
+            "C": "2H₂O₂ → 2H₂O + O₂",
+            "D": "2N₂O₅ → 4NO₂ + O₂"
+          },
+          "optionsEn": {
+            "A": "CH₃COOC₂H₅ + H₂O —(H⁺)→ CH₃COOH + C₂H₅OH",
+            "B": "CH₃COOC₂H₅ + NaOH → CH₃COONa + C₂H₅OH",
+            "C": "2H₂O₂ → 2H₂O + O₂",
+            "D": "2N₂O₅ → 4NO₂ + O₂"
+          },
+          "flags": []
+        },
+        {
+          "questionNumber": 15,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 9,
+          "textHi": "अभिक्रिया aA + bB → उत्पाद के लिए -d[A]/dt बराबर होता है",
+          "textEn": "For a reaction, aA + bB → products, -d[A]/dt is equal to",
+          "optionsHi": { "A": "-d[B]/dt", "B": "(-b/d) d[B]/dt", "C": "(-a/b) d[B]/dt", "D": "(-b/a) d[B]/dt" },
+          "optionsEn": { "A": "-d[B]/dt", "B": "(-b/d) d[B]/dt", "C": "(-a/b) d[B]/dt", "D": "(-b/a) d[B]/dt" },
+          "flags": []
+        },
+        {
+          "questionNumber": 16,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 10,
+          "textHi": "रेडियोसक्रिय क्षय है एक",
+          "textEn": "Radioactive decay is a",
+          "optionsHi": { "A": "शून्य कोटि की अभिक्रिया", "B": "प्रथम कोटि की अभिक्रिया", "C": "द्वितीय कोटि की अभिक्रिया", "D": "तृतीय कोटि की अभिक्रिया" },
+          "optionsEn": { "A": "Zero order reaction", "B": "First order reaction", "C": "Second order reaction", "D": "Third order reaction" },
+          "flags": []
+        },
+        {
+          "questionNumber": 17,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 10,
+          "textHi": "288 K पर 1 ग्राम चारकोल के द्वारा H₂, CH₄, CO₂ एवं NH₃ गैसों के अधिशोषित आयतन का क्रम है",
+          "textEn": "The volumes of gases H₂, CH₄, CO₂ and NH₃ adsorbed by 1 g of charcoal at 288 K are in the order",
+          "optionsHi": { "A": "H₂ > CH₄ > CO₂ > NH₃", "B": "CH₄ > CO₂ > NH₃ > H₂", "C": "CO₂ > NH₃ > H₂ > CH₄", "D": "NH₃ > CO₂ > CH₄ > H₂" },
+          "optionsEn": { "A": "H₂ > CH₄ > CO₂ > NH₃", "B": "CH₄ > CO₂ > NH₃ > H₂", "C": "CO₂ > NH₃ > H₂ > CH₄", "D": "NH₃ > CO₂ > CH₄ > H₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 18,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 11,
+          "textHi": "लैंगमूर के अधिशोषण समताप का सही व्यंजक है",
+          "textEn": "The correct expression for Langmuir's adsorption isotherm is",
+          "optionsHi": { "A": "x/m = (1+aP)/b", "B": "x/m = aP/(1+bP)", "C": "x/m = (1+aP)/(1+bP)", "D": "x/m = 1/a + bP/a" },
+          "optionsEn": { "A": "x/m = (1+aP)/b", "B": "x/m = aP/(1+bP)", "C": "x/m = (1+aP)/(1+bP)", "D": "x/m = 1/a + bP/a" },
+          "flags": []
+        },
+        {
+          "questionNumber": 19,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 11,
+          "textHi": "कोलॉइडी कणों का आकार होता है",
+          "textEn": "The size of colloidal particle is",
+          "optionsHi": { "A": "1 nm - 10 nm", "B": "10 nm - 100 nm", "C": "1 nm - 100 nm", "D": "10 nm - 1000 nm" },
+          "optionsEn": { "A": "1 nm - 10 nm", "B": "10 nm - 100 nm", "C": "1 nm - 100 nm", "D": "10 nm - 1000 nm" },
+          "flags": []
+        },
+        {
+          "questionNumber": 20,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 12,
+          "textHi": "धुआँ एक कोलॉइडी अवस्था है जिसमें",
+          "textEn": "Smoke is a colloidal state in which",
+          "optionsHi": { "A": "एक गैस ठोस में परिक्षिप्त रहता है", "B": "एक ठोस गैस में परिक्षिप्त रहता है", "C": "एक गैस गैस में परिक्षिप्त रहता है", "D": "एक द्रव गैस में परिक्षिप्त रहता है" },
+          "optionsEn": { "A": "a gas is dispersed in solid", "B": "a solid is dispersed in gas", "C": "a gas is dispersed in gas", "D": "a liquid is dispersed in gas" },
+          "flags": []
+        },
+        {
+          "questionNumber": 21,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 12,
+          "textHi": "मक्खन एक उदाहरण है",
+          "textEn": "Butter is an example of",
+          "optionsHi": { "A": "जेल का", "B": "पायस का", "C": "सॉल का", "D": "फोम का" },
+          "optionsEn": { "A": "Gel", "B": "Emulsion", "C": "Sol", "D": "Foam" },
+          "flags": ["Question number '21.' missing in source print on page 12"]
+        },
+        {
+          "questionNumber": 22,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 13,
+          "textHi": "निम्नलिखित में कौन पदार्थ पायसीकारक का कार्य करता है ?",
+          "textEn": "Which one of the following substances acts as an emulsifier ?",
+          "optionsHi": { "A": "साधारण लवण", "B": "यूरिया", "C": "साबुन", "D": "तेल" },
+          "optionsEn": { "A": "Common salt", "B": "Urea", "C": "Soap", "D": "Oil" },
+          "flags": []
+        },
+        {
+          "questionNumber": 23,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 13,
+          "textHi": "निम्नलिखित में कौन जैव उत्प्रेरक है ?",
+          "textEn": "Which of the following is a biological catalyst ?",
+          "optionsHi": { "A": "कार्बोहाइड्रेट", "B": "एंजाइम", "C": "ऐमीनो अम्ल", "D": "नाइट्रोजन युक्त भस्म" },
+          "optionsEn": { "A": "Carbohydrate", "B": "Enzyme", "C": "Amino acid", "D": "Nitrogenous base" },
+          "flags": []
+        },
+        {
+          "questionNumber": 24,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 14,
+          "textHi": "निम्नलिखित में कौन आकार चयनात्मक उत्प्रेरक है ?",
+          "textEn": "Which of the following is a shape selective catalyst ?",
+          "optionsHi": { "A": "V₂O₅", "B": "Cr₂O₃", "C": "MnO₂", "D": "ZSM-5" },
+          "optionsEn": { "A": "V₂O₅", "B": "Cr₂O₃", "C": "MnO₂", "D": "ZSM-5" },
+          "flags": []
+        },
+        {
+          "questionNumber": 25,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 14,
+          "textHi": "थर्माइट विधि में अवकारक है",
+          "textEn": "In thermite process, reducing agent is",
+          "optionsHi": { "A": "C", "B": "Zn", "C": "Na", "D": "Al" },
+          "optionsEn": { "A": "C", "B": "Zn", "C": "Na", "D": "Al" },
+          "flags": []
+        },
+        {
+          "questionNumber": 26,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 14,
+          "textHi": "निम्नलिखित में किस धातु का निष्कर्षण तनु सायनाइड विलयन से उसके अयस्क के निक्षालन से प्राप्त किया जाता है ?",
+          "textEn": "Which of the following metals is extracted by leaching the ore with dilute cyanide solution ?",
+          "optionsHi": { "A": "सिल्वर", "B": "टाइटेनियम", "C": "वैनेडियम", "D": "जिंक" },
+          "optionsEn": { "A": "Silver", "B": "Titanium", "C": "Vanadium", "D": "Zinc" },
+          "flags": []
+        },
+        {
+          "questionNumber": 27,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 15,
+          "textHi": "हड्डियों का मुख्य संघटक है",
+          "textEn": "The main constituent of bones is",
+          "optionsHi": { "A": "CaCO₃", "B": "Ca₃(PO₄)₂", "C": "CaSO₄", "D": "CaF₂" },
+          "optionsEn": { "A": "CaCO₃", "B": "Ca₃(PO₄)₂", "C": "CaSO₄", "D": "CaF₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 28,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 15,
+          "textHi": "निम्नलिखित में किस धातु का निष्कर्षण उसके अयस्क के विद्युत-अपघटन से नहीं होता है ?",
+          "textEn": "Which of the following metals is not extracted by the eletrolysis of its ore ?",
+          "optionsHi": { "A": "Na", "B": "Mg", "C": "Al", "D": "Fe" },
+          "optionsEn": { "A": "Na", "B": "Mg", "C": "Al", "D": "Fe" },
+          "flags": []
+        },
+        {
+          "questionNumber": 29,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 16,
+          "textHi": "P₄O₁₀ का व्यापक उपयोग होता है",
+          "textEn": "The extensive use of P₄O₁₀ is done as",
+          "optionsHi": { "A": "अवकारक के रूप में", "B": "प्रतिरक्षक के रूप में", "C": "ऑक्सीकारक के रूप में", "D": "निर्जलीकारक के रूप में" },
+          "optionsEn": { "A": "Reducing agent", "B": "Preservative", "C": "Oxidising agent", "D": "Dehydrating agent" },
+          "flags": []
+        },
+        {
+          "questionNumber": 30,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 16,
+          "textHi": "निम्नलिखित में कौन ऑक्साइड सबसे अधिक अम्लीय होता है ?",
+          "textEn": "Which of the following oxides is the most acidic ?",
+          "optionsHi": { "A": "P₂O₅", "B": "N₂O₅", "C": "Sb₂O₅", "D": "As₂O₅" },
+          "optionsEn": { "A": "P₂O₅", "B": "N₂O₅", "C": "Sb₂O₅", "D": "As₂O₅" },
+          "flags": []
+        },
+        {
+          "questionNumber": 31,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 16,
+          "textHi": "निम्नलिखित में किसका बन्धन ऊर्जा सबसे अधिक है ?",
+          "textEn": "Which of the following has the highest bond energy ?",
+          "optionsHi": { "A": "O - O", "B": "S - S", "C": "Se - Se", "D": "Te - Te" },
+          "optionsEn": { "A": "O - O", "B": "S - S", "C": "Se - Se", "D": "Te - Te" },
+          "flags": []
+        },
+        {
+          "questionNumber": 32,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 17,
+          "textHi": "सल्फर अणु होते हैं",
+          "textEn": "Sulphur molecule is",
+          "optionsHi": { "A": "द्विपरमाण्विक", "B": "चतुष्परमाण्विक", "C": "त्रिपरमाण्विक", "D": "अष्टपरमाण्विक" },
+          "optionsEn": { "A": "Diatomic", "B": "Tetratomic", "C": "Triatomic", "D": "Octatomic" },
+          "flags": []
+        },
+        {
+          "questionNumber": 33,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 17,
+          "textHi": "निम्नलिखित में कौन सबसे सबल भस्म है ?",
+          "textEn": "Which of the following is the strongest base ?",
+          "optionsHi": { "A": "ClO₄⁻", "B": "ClO₃⁻", "C": "ClO₂⁻", "D": "ClO⁻" },
+          "optionsEn": { "A": "ClO₄⁻", "B": "ClO₃⁻", "C": "ClO₂⁻", "D": "ClO⁻" },
+          "flags": []
+        },
+        {
+          "questionNumber": 34,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 18,
+          "textHi": "निम्नलिखित में कौन शून्य के अतिरिक्त सिर्फ एक ऑक्सीकरण अवस्था प्रदर्शित करता है ?",
+          "textEn": "Which of the following exhibits only one oxidation state other than zero ?",
+          "optionsHi": { "A": "Cl₂", "B": "F₂", "C": "I₂", "D": "Br₂" },
+          "optionsEn": { "A": "Cl₂", "B": "F₂", "C": "I₂", "D": "Br₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 35,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 18,
+          "textHi": "निम्नलिखित में कौन अवकारक का कार्य नहीं कर सकता है ?",
+          "textEn": "Which of the following cannot act as a reducing agent ?",
+          "optionsHi": { "A": "NO₂", "B": "SO₂", "C": "ClO₂", "D": "CO₂" },
+          "optionsEn": { "A": "NO₂", "B": "SO₂", "C": "ClO₂", "D": "CO₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 36,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 18,
+          "textHi": "निम्नलिखित में कौन उत्कृष्ट गैस आसानी से द्रवीकृत हो सकता है ?",
+          "textEn": "Which of the following noble gases can most easily be liquefied ?",
+          "optionsHi": { "A": "Ar", "B": "Ne", "C": "Xe", "D": "Kr" },
+          "optionsEn": { "A": "Ar", "B": "Ne", "C": "Xe", "D": "Kr" },
+          "flags": []
+        },
+        {
+          "questionNumber": 37,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 19,
+          "textHi": "सल्फर का पेरॉक्सी अम्ल है",
+          "textEn": "The peroxy acid of sulphur is",
+          "optionsHi": { "A": "H₂S₂O₇", "B": "H₂S₂O₈", "C": "H₂SO₄", "D": "H₂SO₃" },
+          "optionsEn": { "A": "H₂S₂O₇", "B": "H₂S₂O₈", "C": "H₂SO₄", "D": "H₂SO₃" },
+          "flags": []
+        },
+        {
+          "questionNumber": 38,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 19,
+          "textHi": "निम्नलिखित में किस विधि के द्वारा नाइट्रिक अम्ल का निर्माण अमोनिया से होता है ?",
+          "textEn": "In which of the following processes is nitric acid manufactured from ammonia ?",
+          "optionsHi": { "A": "ओस्टवाल्ड विधि", "B": "बर्कलैंड-आइडे विधि", "C": "प्रयोगशाला विधि", "D": "इनमें से सभी" },
+          "optionsEn": { "A": "Ostwald process", "B": "Birkeland-Eyde process", "C": "Laboratory process", "D": "All of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 39,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 20,
+          "textHi": "निम्नलिखित में कौन गैस जल के ऊपर संग्रहीत नहीं की जा सकती है ?",
+          "textEn": "Which of the following gases cannot be collected over water ?",
+          "optionsHi": { "A": "H₂", "B": "O₂", "C": "CH₄", "D": "SO₂" },
+          "optionsEn": { "A": "H₂", "B": "O₂", "C": "CH₄", "D": "SO₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 40,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 20,
+          "textHi": "पारा (Hg) और ओजोन की अभिक्रिया से निम्नलिखित में कौन बनता है ?",
+          "textEn": "Which of the following is formed by the reaction of Hg with ozone ?",
+          "optionsHi": { "A": "HgO", "B": "HgO₂", "C": "Hg₂O", "D": "इनमें से कोई नहीं" },
+          "optionsEn": { "A": "HgO", "B": "HgO₂", "C": "Hg₂O", "D": "None of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 41,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 20,
+          "textHi": "क्लोरीन का विरंजक गुण का कारण है",
+          "textEn": "The bleaching property of chlorine is due to",
+          "optionsHi": { "A": "अम्लीय गुण", "B": "ऑक्सीकारक गुण", "C": "अवकारक गुण", "D": "वायु प्रदूषक गुण" },
+          "optionsEn": { "A": "Acidic property", "B": "Oxidising property", "C": "Reducing property", "D": "Air polluting property" },
+          "flags": []
+        },
+        {
+          "questionNumber": 42,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 21,
+          "textHi": "उत्कृष्ट गैसों का बाह्यतम इलेक्ट्रॉनिक विन्यास होता है",
+          "textEn": "The outermost electronic configuration of inert gases is",
+          "optionsHi": { "A": "ns² np²", "B": "ns² np⁴", "C": "ns² np⁵", "D": "ns² np⁶" },
+          "optionsEn": { "A": "ns² np²", "B": "ns² np⁴", "C": "ns² np⁵", "D": "ns² np⁶" },
+          "flags": []
+        },
+        {
+          "questionNumber": 43,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 21,
+          "textHi": "यदि एक संक्रमण तत्व का इलेक्ट्रॉनिक विन्यास +3 ऑक्सीकरण अवस्था में [Ar]3d⁴ है, तो इसकी परमाणु संख्या होगी",
+          "textEn": "If the electronic configuration of a transition element in its +3 oxidation state is [Ar]3d⁴, then its atomic number would be",
+          "optionsHi": { "A": "25", "B": "26", "C": "22", "D": "19" },
+          "optionsEn": { "A": "25", "B": "26", "C": "22", "D": "19" },
+          "flags": []
+        },
+        {
+          "questionNumber": 44,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 22,
+          "textHi": "लैंथेनाइड तत्वों की सबसे सामान्य ऑक्सीकरण अवस्था होती है",
+          "textEn": "The most common oxidation state of lanthanide elements is",
+          "optionsHi": { "A": "+2", "B": "+3", "C": "+4", "D": "0" },
+          "optionsEn": { "A": "+2", "B": "+3", "C": "+4", "D": "0" },
+          "flags": []
+        },
+        {
+          "questionNumber": 45,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 22,
+          "textHi": "Ni(CO)₄ में Ni की ऑक्सीकरण अवस्था है",
+          "textEn": "The oxidation state of Ni in Ni(CO)₄ is",
+          "optionsHi": { "A": "+4", "B": "+3", "C": "+2", "D": "0" },
+          "optionsEn": { "A": "+4", "B": "+3", "C": "+2", "D": "0" },
+          "flags": []
+        },
+        {
+          "questionNumber": 46,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 22,
+          "textHi": "जटिल यौगिक [Co(NH₃)₅Cl]Cl₂ के जलीय विलयन में आयनों की संख्या होती है",
+          "textEn": "The number of ions in aqueous solution of [Co(NH₃)₅Cl]Cl₂ is",
+          "optionsHi": { "A": "3", "B": "4", "C": "2", "D": "6" },
+          "optionsEn": { "A": "3", "B": "4", "C": "2", "D": "6" },
+          "flags": []
+        },
+        {
+          "questionNumber": 47,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 23,
+          "textHi": "[Co(NH₃)₅Br]SO₄ एवं [Co(NH₃)₅SO₄]Br एक दूसरे के हैं",
+          "textEn": "[Co(NH₃)₅Br]SO₄ and [Co(NH₃)₅SO₄]Br are related to each other as",
+          "optionsHi": { "A": "आयनन समावयव", "B": "लिंकेज समावयव", "C": "समन्वय समावयव", "D": "ज्यामितिक समावयव" },
+          "optionsEn": { "A": "Ionisation isomers", "B": "Linkage isomers", "C": "Co-ordination isomers", "D": "Geometric isomers" },
+          "flags": []
+        },
+        {
+          "questionNumber": 48,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 23,
+          "textHi": "विटामिन B₁₂ में उपस्थित रहता है",
+          "textEn": "Vitamin B₁₂ contains",
+          "optionsHi": { "A": "कोबाल्ट", "B": "मैग्नेशियम", "C": "लोहा", "D": "निकेल" },
+          "optionsEn": { "A": "Cobalt", "B": "Magnesium", "C": "Iron", "D": "Nickel" },
+          "flags": []
+        },
+        {
+          "questionNumber": 49,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 24,
+          "textHi": "जब क्लोरोफार्म ऐसीटोन से अभिक्रिया करता है, तब निम्नलिखित में कौन बनता है ?",
+          "textEn": "When chloroform reacts with acetone then which of the following is formed ?",
+          "optionsHi": { "A": "एथिलीन डाइक्लोराइड", "B": "मेसिटिलीन", "C": "क्लोरेटोन", "D": "क्लोरल" },
+          "optionsEn": { "A": "Ethylene dichloride", "B": "Mesitylene", "C": "Chloretone", "D": "Chloral" },
+          "flags": []
+        },
+        {
+          "questionNumber": 50,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 24,
+          "textHi": "वुर्ट्ज़ अभिक्रिया में ऐल्किल हेलाइड का अवकरण निम्नलिखित में किसके द्वारा होता है ?",
+          "textEn": "In Wurtz reaction, the reduction of alkyl halide is carried with",
+          "optionsHi": { "A": "Zn/HCl", "B": "HI", "C": "Zn/Cu युग्म", "D": "शुष्क ईथर की उपस्थिति में Na" },
+          "optionsEn": { "A": "Zn/HCl", "B": "HI", "C": "Zn/Cu couple", "D": "Na in presence of dry ether" },
+          "flags": []
+        },
+        {
+          "questionNumber": 51,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 24,
+          "textHi": "एथिल ब्रोमाइड को ऐल्कोहॉलीय कॉस्टिक पोटाश के साथ उबालने पर बनता है",
+          "textEn": "Ethyl bromide on boiling with alcoholic caustic potash gives",
+          "optionsHi": { "A": "एथिल ऐल्कोहॉल", "B": "एथिलीन", "C": "ऐसीटिलीन", "D": "एथेन" },
+          "optionsEn": { "A": "Ethyl alcohol", "B": "Ethylene", "C": "Acetylene", "D": "Ethane" },
+          "flags": []
+        },
+        {
+          "questionNumber": 52,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 25,
+          "textHi": "C₆H₅-X + 2Na + RX —(शुष्क ईथर)→ C₆H₅-R + 2NaX, अभिक्रिया को कहते हैं",
+          "textEn": "The reaction, C₆H₅-X + 2Na + RX —(Dry ether)→ C₆H₅-R + 2NaX is called",
+          "optionsHi": { "A": "वुर्ट्ज़ अभिक्रिया", "B": "वुर्ट्ज़-फिटिग अभिक्रिया", "C": "फिटिग अभिक्रिया", "D": "फ्रैंकलैण्ड अभिक्रिया" },
+          "optionsEn": { "A": "Wurtz reaction", "B": "Wurtz-Fittig reaction", "C": "Fittig reaction", "D": "Frankland reaction" },
+          "hasDiagram": true,
+          "diagramDescription": "Benzene ring structural equation for Wurtz-Fittig reaction",
+          "flags": []
+        },
+        {
+          "questionNumber": 53,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 25,
+          "textHi": "निम्नलिखित में कौन-सा अभिकर्मक एथिल एमीन से अभिक्रिया कर एथिल ऐल्कोहॉल बनाता है ?",
+          "textEn": "Which of the following reagents reacts with ethyl amine to give ethyl alcohol ?",
+          "optionsHi": { "A": "Br₂/KOH", "B": "अम्लीकृत KMnO₄", "C": "HNO₃", "D": "HNO₂" },
+          "optionsEn": { "A": "Br₂/KOH", "B": "Acidified KMnO₄", "C": "HNO₃", "D": "HNO₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 54,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 26,
+          "textHi": "निम्नलिखित में किसे काष्ठ स्पिरिट कहा जाता है ?",
+          "textEn": "Which of the following is known as wood spirit ?",
+          "optionsHi": { "A": "मेथिल ऐल्कोहॉल", "B": "एथिल ऐल्कोहॉल", "C": "ग्लिसरॉल", "D": "ग्लाइकॉल" },
+          "optionsEn": { "A": "Methyl alcohol", "B": "Ethyl alcohol", "C": "Glycerol", "D": "Glycol" },
+          "flags": []
+        },
+        {
+          "questionNumber": 55,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 26,
+          "textHi": "एक ऐल्कोहॉल के वाष्प को जब तप्त अवकृत ताँबा के ऊपर से गुजारा जाता है, तो एक ऐल्कीन बनता है। यह ऐल्कोहॉल है",
+          "textEn": "When vapours of an alcohol are passed over hot reduced copper, it gives an alkene. The alcohol is",
+          "optionsHi": { "A": "प्राइमरी", "B": "सेकेण्डरी", "C": "टर्शियरी", "D": "इनमें से कोई नहीं" },
+          "optionsEn": { "A": "Primary", "B": "Secondary", "C": "Tertiary", "D": "None of these" },
+          "flags": []
+        },
+        {
+          "questionNumber": 56,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 27,
+          "textHi": "फिनॉल निम्नलिखित में किसके साथ एक विशेष रंग का यौगिक बनाता है ?",
+          "textEn": "Phenol gives a compound of characteristic colouration with which among the following ?",
+          "optionsHi": { "A": "आयोडीन घोल", "B": "ब्रोमीन जल", "C": "FeCl₃ का जलीय विलयन", "D": "अमोनियम हाइड्रोक्साइड" },
+          "optionsEn": { "A": "Iodine solution", "B": "Bromine water", "C": "Aqueous FeCl₃ solution", "D": "Ammonium hydroxide" },
+          "flags": []
+        },
+        {
+          "questionNumber": 57,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 27,
+          "textHi": "ईथर का सामान्य सूत्र होता है",
+          "textEn": "The general formula of ether is",
+          "optionsHi": { "A": "CₙH₂ₙO", "B": "CₙH₂ₙ₊₁O", "C": "CₙH₂ₙ₊₂O", "D": "CₙH₂ₙO₂" },
+          "optionsEn": { "A": "CₙH₂ₙO", "B": "CₙH₂ₙ₊₁O", "C": "CₙH₂ₙ₊₂O", "D": "CₙH₂ₙO₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 58,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 28,
+          "textHi": "निम्नलिखित में कौन अभिकर्मक ऐसीटल्डिहाइड एवं ऐसीटोन दोनों से आसानी से अभिक्रिया करता है ?",
+          "textEn": "Which of the following reagents reacts easily with both Acetaldehyde and Acetone ?",
+          "optionsHi": { "A": "फेहलिंग घोल", "B": "ग्रिग्नार्ड अभिकर्मक", "C": "शिफ का अभिकर्मक", "D": "टॉलेन का अभिकर्मक" },
+          "optionsEn": { "A": "Fehling solution", "B": "Grignard reagent", "C": "Schiff's reagent", "D": "Tollen's regent" },
+          "flags": []
+        },
+        {
+          "questionNumber": 59,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 28,
+          "textHi": "CH₃CH₂COCH₂CH₃ का IUPAC नाम है",
+          "textEn": "The IUPAC name of CH₃CH₂COCH₂CH₃ is",
+          "optionsHi": { "A": "डाइएथिल कीटोन", "B": "3-पेन्टेनोन", "C": "2-पेन्टेनोन", "D": "मेथिल प्रोपिल कीटोन" },
+          "optionsEn": { "A": "Diethyl ketone", "B": "3-Pentanone", "C": "2-Pentanone", "D": "Methyl propyl ketone" },
+          "flags": []
+        },
+        {
+          "questionNumber": 60,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 29,
+          "textHi": "निम्नलिखित में किसके साथ कैनिजारो अभिक्रिया होती है ?",
+          "textEn": "With which of the following does Cannizzaro's reaction take place",
+          "optionsHi": { "A": "CH₃CHO", "B": "HCHO", "C": "HCOOH", "D": "CH₃COCH₃" },
+          "optionsEn": { "A": "CH₃CHO", "B": "HCHO", "C": "HCOOH", "D": "CH₃COCH₃" },
+          "flags": []
+        },
+        {
+          "questionNumber": 61,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 29,
+          "textHi": "निम्नलिखित में कौन टार्टरिक अम्ल है ?",
+          "textEn": "Which of the following is tartaric acid ?",
+          "optionsHi": {
+            "A": "CH₃-CH(OH)-COOH",
+            "B": "CH₂(COOH)-CH₂(COOH)",
+            "C": "HO-CH(COOH)-CH(OH)-COOH",
+            "D": "CH₂(COOH)-C(OH)(COOH)-CH₂(COOH)"
+          },
+          "optionsEn": {
+            "A": "CH₃-CH(OH)-COOH",
+            "B": "CH₂(COOH)-CH₂(COOH)",
+            "C": "HO-CH(COOH)-CH(OH)-COOH",
+            "D": "CH₂(COOH)-C(OH)(COOH)-CH₂(COOH)"
+          },
+          "hasDiagram": true,
+          "diagramDescription": "2D structural formulas for lactic, succinic, tartaric, and citric acids",
+          "flags": []
+        },
+        {
+          "questionNumber": 62,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 30,
+          "textHi": "एक कार्बनिक यौगिक की अभिक्रिया NaHCO₃ के संतृप्त विलयन से कराने पर बुदबुदाहट होती है। तब वह यौगिक है",
+          "textEn": "An organic compound on reaction with saturated solution of NaHCO₃ gives effervescence. Then the compound is",
+          "optionsHi": { "A": "ऐल्केन", "B": "ऐल्कीन", "C": "ऐसीटिक अम्ल", "D": "एथिल ऐल्कोहॉल" },
+          "optionsEn": { "A": "Alkane", "B": "Alkene", "C": "Acetic acid", "D": "Ethyl alcohol" },
+          "flags": []
+        },
+        {
+          "questionNumber": 63,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 30,
+          "textHi": "निम्नलिखित में कौन आइसोप्रोपिल एमीन है ?",
+          "textEn": "Which of the following is Isopropyl amine ?",
+          "optionsHi": {
+            "A": "CH₃-CH₂-CH₂-NH₂",
+            "B": "CH₃-NH-C₂H₅",
+            "C": "CH₃-CH(NH₂)-CH₃",
+            "D": "CH₃-CH(CH₃)-CH₂-NH₂"
+          },
+          "optionsEn": {
+            "A": "CH₃-CH₂-CH₂-NH₂",
+            "B": "CH₃-NH-C₂H₅",
+            "C": "CH₃-CH(NH₂)-CH₃",
+            "D": "CH₃-CH(CH₃)-CH₂-NH₂"
+          },
+          "flags": []
+        },
+        {
+          "questionNumber": 64,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 31,
+          "textHi": "निम्नलिखित में किस विधि से मेथिल ऐमीन बनाया जाता है ?",
+          "textEn": "By which of the following processes, is methyl amine prepared ?",
+          "optionsHi": { "A": "वुर्ट्ज़ अभिक्रिया", "B": "हॉफमान ब्रोमऐमाइड अभिक्रिया", "C": "फ्रिडल-क्राफ्ट्स अभिक्रिया", "D": "कोल्बे अभिक्रिया" },
+          "optionsEn": { "A": "Wurtz reaction", "B": "Hoffmann Bromamide reaction", "C": "Friedel-Crafts reaction", "D": "Kolbe's reaction" },
+          "flags": []
+        },
+        {
+          "questionNumber": 65,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 31,
+          "textHi": "माल्टोस के जल अपघटन से प्राप्त होता है",
+          "textEn": "Maltose on hydrolysis gives",
+          "optionsHi": { "A": "ग्लूकोस + फ्रक्टोस", "B": "गैलेक्टोस + ग्लूकोस + फ्रक्टोस", "C": "स्टार्च + सुक्रोस", "D": "ग्लूकोस के दो अणु" },
+          "optionsEn": { "A": "Glucose + Fructose", "B": "Galactose + Glucose + Fructose", "C": "Starch + Sucrose", "D": "Two molecules of Glucose" },
+          "flags": []
+        },
+        {
+          "questionNumber": 66,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 31,
+          "textHi": "निम्नलिखित में कौन एक वृहत अणु नहीं है ?",
+          "textEn": "Which of the following is not a macromolecule ?",
+          "optionsHi": { "A": "DNA", "B": "स्टार्च", "C": "पामिटेट", "D": "इन्सुलिन" },
+          "optionsEn": { "A": "DNA", "B": "Starch", "C": "Palmitate", "D": "Insulin" },
+          "flags": []
+        },
+        {
+          "questionNumber": 67,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 32,
+          "textHi": "निम्नलिखित में कौन ज्वीटर आयन बनाने में समर्थ है ?",
+          "textEn": "Which of the following is capable of forming Zwitter ion ?",
+          "optionsHi": { "A": "H₂N-CH₂COOH", "B": "CH₃COOH", "C": "CH₃CH₂NH₂", "D": "CH₃NO₂" },
+          "optionsEn": { "A": "H₂N-CH₂COOH", "B": "CH₃COOH", "C": "CH₃CH₂NH₂", "D": "CH₃NO₂" },
+          "flags": []
+        },
+        {
+          "questionNumber": 68,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 32,
+          "textHi": "निम्नलिखित में किसका उपयोग प्रति-ऑक्सीकारक के रूप में होता है ?",
+          "textEn": "Which of the following is used as antioxidant ?",
+          "optionsHi": { "A": "साइट्रिक अम्ल", "B": "EDTA", "C": "सोडियम नाइट्राइट", "D": "सोडियम ग्लूकोनेट" },
+          "optionsEn": { "A": "Citric acid", "B": "EDTA", "C": "Sodium nitrite", "D": "Sodium gluconate" },
+          "flags": []
+        },
+        {
+          "questionNumber": 69,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 33,
+          "textHi": "राइबोफ्लेविन निम्नलिखित में किसका रासायनिक नाम है ?",
+          "textEn": "Riboflavin is the chemical name of which of the following ?",
+          "optionsHi": { "A": "विटामिन B₁", "B": "विटामिन B₂", "C": "विटामिन B₆", "D": "विटामिन B कॉम्प्लेक्स" },
+          "optionsEn": { "A": "Vitamin B₁", "B": "Vitamin B₂", "C": "Vitamin B₆", "D": "Vitamin B complex" },
+          "flags": []
+        },
+        {
+          "questionNumber": 70,
+          "type": "MCQ",
+          "marks": 1,
+          "sourcePage": 33,
+          "textHi": "निम्नलिखित में किसका उपयोग उपशामक के रूप में होता है ?",
+          "textEn": "Which of the following is used as tranquilizer ?",
+          "optionsHi": { "A": "ल्यूमिनल", "B": "टोफ्रानिल", "C": "मेसकालिन", "D": "सल्फाडाइजीन" },
+          "optionsEn": { "A": "Luminal", "B": "Tofranil", "C": "Mescaline", "D": "Sulphadiazine" },
+          "flags": []
+        }
+      ]
+    },
+    {
+      "code": "SECTION_B_SHORT",
+      "titleHi": "लघु उत्तरीय प्रश्न",
+      "titleEn": "Short Answer Type Questions",
+      "instructionHi": "प्रश्न संख्या 1 से 20 लघु उत्तरीय हैं। किन्हीं 10 प्रश्नों के उत्तर दें। प्रत्येक के लिए 2 अंक निर्धारित है :",
+      "instructionEn": "Question Nos. 1 to 20 are Short Answer Type. Answer any 10 questions. Each question carries 2 marks :",
+      "totalQuestions": 20,
+      "attemptRequired": 10,
+      "marksPerQuestion": 2,
+      "totalMarks": 20,
+      "questions": [
+        {
+          "questionNumber": 1,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 34,
+          "textHi": "कृत्रिम स्वीटनर किसे कहते हैं ? एक उदाहरण दें।",
+          "textEn": "What is called artificial sweetener ? Give an example.",
+          "flags": []
+        },
+        {
+          "questionNumber": 2,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 34,
+          "textHi": "ब्यूना-N-रबर क्या है ?",
+          "textEn": "What is Buna-N-rubber ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 3,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 34,
+          "textHi": "DNA फिंगर-प्रिंटिंग की उपयोगिता का उल्लेख करें।",
+          "textEn": "Mention the utility of DNA fingerprinting.",
+          "flags": []
+        },
+        {
+          "questionNumber": 4,
+          "type": "SHORT",
+          "marks": 2,
+          "marksBreakdown": "1 + 1",
+          "sourcePage": 34,
+          "textHi": "निम्नलिखित के संरचना सूत्र लिखें : (a) 2-ऐमीनोएथेनॉल (b) N-एथिलएथेनामाइन",
+          "textEn": "Write structural formulae of the following : (a) 2-Aminoethanol (b) N-Ethylethanamine",
+          "subParts": [
+            { "label": "a", "marks": 1, "textHi": "2-ऐमीनोएथेनॉल", "textEn": "2-Aminoethanol" },
+            { "label": "b", "marks": 1, "textHi": "N-एथिलएथेनामाइन", "textEn": "N-Ethylethanamine" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 5,
+          "type": "SHORT",
+          "marks": 2,
+          "marksBreakdown": "1 + 1",
+          "sourcePage": 35,
+          "textHi": "निम्नलिखित के IUPAC नाम लिखें : (a) लैक्टिक अम्ल (b) टार्टरिक अम्ल",
+          "textEn": "Write IUPAC names of the following : (a) Lactic acid (b) Tartaric acid",
+          "subParts": [
+            { "label": "a", "marks": 1, "textHi": "लैक्टिक अम्ल", "textEn": "Lactic acid" },
+            { "label": "b", "marks": 1, "textHi": "टार्टरिक अम्ल", "textEn": "Tartaric acid" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 6,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 35,
+          "textHi": "फेहलिंग विलयन क्या होता है ?",
+          "textEn": "What is Fehling's solution ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 7,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 35,
+          "textHi": "मध्यावयवता किसे कहते हैं ? उदाहरण दें।",
+          "textEn": "What is metamerism ? Give example.",
+          "flags": []
+        },
+        {
+          "questionNumber": 8,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 35,
+          "textHi": "परिशोधित स्पिरिट किसे कहते हैं ?",
+          "textEn": "What is called rectified spirit ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 9,
+          "type": "SHORT",
+          "marks": 2,
+          "marksBreakdown": "1 + 1",
+          "sourcePage": 35,
+          "textHi": "एथिल ब्रोमाइड से आप निम्न यौगिक कैसे प्राप्त करेंगे ? (a) एथीन (b) डाइएथिल ईथर",
+          "textEn": "How would you obtain the following compounds from ethyl bromide ? (a) Ethene (b) Diethyl ether",
+          "subParts": [
+            { "label": "a", "marks": 1, "textHi": "एथीन", "textEn": "Ethene" },
+            { "label": "b", "marks": 1, "textHi": "डाइएथिल ईथर", "textEn": "Diethyl ether" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 10,
+          "type": "SHORT",
+          "marks": 2,
+          "marksBreakdown": "1 + 1",
+          "sourcePage": 36,
+          "textHi": "निम्नलिखित जटिल यौगिकों के IUPAC नाम लिखें : (a) [Co(NH₃)₅Cl]Cl₂ (b) K₃[Fe(C₂O₄)₃]",
+          "textEn": "Write IUPAC names of the following complex compounds : (a) [Co(NH₃)₅Cl]Cl₂ (b) K₃[Fe(C₂O₄)₃]",
+          "subParts": [
+            { "label": "a", "marks": 1, "textHi": "[Co(NH₃)₅Cl]Cl₂", "textEn": "[Co(NH₃)₅Cl]Cl₂" },
+            { "label": "b", "marks": 1, "textHi": "K₃[Fe(C₂O₄)₃]", "textEn": "K₃[Fe(C₂O₄)₃]" }
+          ],
+          "flags": []
+        },
+        {
+          "questionNumber": 11,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "संक्रमण तत्व जटिल यौगिकों का निर्माण क्यों करते हैं ?",
+          "textEn": "Why do transition elements form complex compounds ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 12,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "इंटरहैलोजन यौगिक किन्हें कहते हैं ? उदाहरण दें।",
+          "textEn": "What are called interhalogen compounds ? Give examples.",
+          "flags": []
+        },
+        {
+          "questionNumber": 13,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "“कमरे के तापक्रम पर डाइऑक्सीजन गैस है, जबकि सल्फर ठोस है।” कारण बताएँ।",
+          "textEn": "\"Dioxygen is a gas whereas sulphur is solid at room temperature.\" Give reason.",
+          "flags": []
+        },
+        {
+          "questionNumber": 14,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "आर्थोफॉस्फोरिक अम्ल की संरचना एवं भास्मिकता बताएँ।",
+          "textEn": "Give the structure and basicity of orthophosphoric acid.",
+          "flags": []
+        },
+        {
+          "questionNumber": 15,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "भर्जन और निस्तापन में अन्तर स्पष्ट करें।",
+          "textEn": "Differentiate between Roasting and Calcination.",
+          "flags": []
+        },
+        {
+          "questionNumber": 16,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 36,
+          "textHi": "ब्राउनीय गति पर एक संक्षिप्त टिप्पणी लिखें।",
+          "textEn": "Write a short note on Brownian movement.",
+          "flags": []
+        },
+        {
+          "questionNumber": 17,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 37,
+          "textHi": "छद्म प्रथम कोटि की अभिक्रिया क्या है ? उदाहरण दें।",
+          "textEn": "What is Pseudo first order reaction ? Give example.",
+          "flags": []
+        },
+        {
+          "questionNumber": 18,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 37,
+          "textHi": "विद्युत-रासायनिक सेल में लवण-सेतु का क्या कार्य है ?",
+          "textEn": "What is the function of salt bridge in Electrochemical cell ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 19,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 37,
+          "textHi": "आदर्श विलयन एवं अनादर्श विलयन में क्या अंतर है ?",
+          "textEn": "What are the differences between Ideal solution and Non-ideal solution ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 20,
+          "type": "SHORT",
+          "marks": 2,
+          "sourcePage": 37,
+          "textHi": "N गोलों के संवृत पैकिंग में कितने अष्टफलकीय और कितने चतुष्फलकीय रिक्ति होती हैं ?",
+          "textEn": "How many tetrahedral and octahedral voids are there in a closed packing of N spheres ?",
+          "flags": []
+        }
+      ]
+    },
+    {
+      "code": "SECTION_B_LONG",
+      "titleHi": "दीर्घ उत्तरीय प्रश्न",
+      "titleEn": "Long Answer Type Questions",
+      "instructionHi": "प्रश्न संख्या 21 से 26 दीर्घ उत्तरीय प्रश्न हैं। किन्हीं 3 प्रश्नों के उत्तर दें। प्रत्येक के लिए 5 अंक निर्धारित है :",
+      "instructionEn": "Question Nos. 21 to 26 are Long Answer Type Questions. Answer any 3 questions. Each question carries 5 marks :",
+      "totalQuestions": 6,
+      "attemptRequired": 3,
+      "marksPerQuestion": 5,
+      "totalMarks": 15,
+      "questions": [
+        {
+          "questionNumber": 21,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 37,
+          "textHi": "क्रिस्टल कितने प्रकार के होते हैं ? संक्षेप में उनका वर्णन करें।",
+          "textEn": "How many types of crystals are there ? Explain them in brief.",
+          "flags": []
+        },
+        {
+          "questionNumber": 22,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 38,
+          "textHi": "प्राथमिक और द्वितीयक सेल से आप क्या समझते हैं ? प्रत्येक का एक-एक उदाहरण देकर उल्लेख करें।",
+          "textEn": "What do you understand by Primary and Secondary cells ? Mention giving one example of each.",
+          "flags": []
+        },
+        {
+          "questionNumber": 23,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 38,
+          "textHi": "कॉपर पाइराइट से कॉपर के निष्कर्षण का वर्णन करें।",
+          "textEn": "Explain extraction of copper from copper pyrite.",
+          "flags": []
+        },
+        {
+          "questionNumber": 24,
+          "type": "LONG",
+          "marks": 5,
+          "marksBreakdown": "1 + 2 + 2",
+          "sourcePage": 38,
+          "textHi": "हैलोजन क्या हैं ? उनके नाम एवं इलेक्ट्रॉनिक विन्यास लिखें। हाइड्राइड बनाने की हैलोजन की प्रवृत्ति पर प्रकाश डालें।",
+          "textEn": "What are halogens ? Write their names and electronic configurations. Throw light on the tendency of halogen to form hydrides.",
+          "flags": []
+        },
+        {
+          "questionNumber": 25,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 38,
+          "textHi": "ऐल्कोहॉल किस प्रकार का यौगिक है ? मोनोहाइड्रिक ऐल्कोहॉल का वर्गीकरण किस प्रकार किया जाता है ?",
+          "textEn": "What type of compound is an alcohol ? How is monohydric alcohol classified ?",
+          "flags": []
+        },
+        {
+          "questionNumber": 26,
+          "type": "LONG",
+          "marks": 5,
+          "sourcePage": 39,
+          "textHi": "निम्नलिखित संरचनाओं के IUPAC नाम लिखें :",
+          "textEn": "Write IUPAC names of the following structures :",
+          "subParts": [
+            { "label": "a", "marks": 1, "textHi": "CH₃-CH(CH₃)-CH₂-CHO", "textEn": "CH₃-CH(CH₃)-CH₂-CHO" },
+            { "label": "b", "marks": 1, "textHi": "CH₃-CH(OH)-CH₂-CHO", "textEn": "CH₃-CH(OH)-CH₂-CHO" },
+            { "label": "c", "marks": 1, "textHi": "CH₃-C(CH₃)₂-CO-CH₃", "textEn": "CH₃-C(CH₃)₂-CO-CH₃" },
+            { "label": "d", "marks": 1, "textHi": "CHO-CHO", "textEn": "CHO-CHO" },
+            { "label": "e", "marks": 1, "textHi": "CCl₃CHO", "textEn": "CCl₃CHO" }
+          ],
+          "hasDiagram": true,
+          "diagramDescription": "2D branched chemical structures (a) to (e)",
+          "flags": []
+        }
+      ]
+    }
+  ]
+}
