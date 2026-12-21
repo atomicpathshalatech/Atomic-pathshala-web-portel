@@ -89,10 +89,10 @@ export async function POST(request: NextRequest) {
     });
 
     // Stage 3: Generate paper & detailed solutions
-    const raw = await generateBoardExamContent(prompt);
+    let raw = await generateBoardExamContent(prompt);
 
     // Stage 4: Parse & structurally validate marks, numbering, options, and solution depth
-    const paper = parseBoardExamJson(
+    let paper = parseBoardExamJson(
       raw,
       boardEntry.value,
       className,
@@ -101,6 +101,26 @@ export async function POST(request: NextRequest) {
       language,
       referenceAnalysis
     );
+
+    const marksOk = paper?.validationReport?.checks.find((c) => c.name === "Marks Sum Validation")?.passed;
+    if (paper && !marksOk) {
+      const retryPrompt = `${prompt}\n\nCORRECTION REQUIRED: Your previous response only summed to ${
+        paper.questions.reduce((s, q) => s + (q.subParts ?? []).reduce((a, b) => a + (b.marks || 0), 0), 0)
+      } marks across ${paper.questions.length} questions. You MUST output ALL required questions so the total marks equal ${paper.totalMarks}.`;
+      const retryRaw = await generateBoardExamContent(retryPrompt);
+      const retryPaper = parseBoardExamJson(
+        retryRaw,
+        boardEntry.value,
+        className,
+        subject,
+        mode,
+        language,
+        referenceAnalysis
+      );
+      if (retryPaper && retryPaper.questions.length >= paper.questions.length) {
+        paper = retryPaper;
+      }
+    }
 
     if (!paper) {
       return NextResponse.json(

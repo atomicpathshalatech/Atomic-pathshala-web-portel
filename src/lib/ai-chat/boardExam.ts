@@ -157,8 +157,10 @@ function getBoardStructureInstruction(
   className: BoardClass,
   subject: string,
   ref: ReferenceAnalysisSummary
-): { structureText: string; targetMarks: number; timeAllowed: string } {
+): { structureText: string; targetMarks: number; timeAllowed: string; requiredQuestionCount: number } {
   if (ref.blueprint.found && ref.blueprint.sections.length > 0) {
+    const fullMarks = ref.blueprint.fullMarks || 70;
+    const is70 = fullMarks === 70;
     const bpLines = ref.blueprint.sections
       .map(
         (s) =>
@@ -168,13 +170,43 @@ function getBoardStructureInstruction(
       )
       .join("\n");
 
+    if (board === "BIHAR_BOARD" && is70) {
+      return {
+        targetMarks: 70,
+        timeAllowed: ref.blueprint.timeAllowed || "3 Hours 15 Minutes",
+        requiredQuestionCount: 48,
+        structureText: `Use the verified ${boardLabel} Class ${className} ${subject} blueprint (${ref.blueprint.source}):
+${bpLines}
+MANDATORY QUESTION COUNTS (48 questions total in "questions" array, summing strictly to 70 marks):
+- Questions 1 to 35 (35 items): "Section-A (Objective Type Questions)" ("खण्ड - अ (वस्तुनिष्ठ प्रश्न)"), 1 mark each = 35 marks (type: "mcq", 4 options).
+- Questions 36 to 45 (10 items): "Section-B (Short Answer Type Questions)" ("खण्ड - ब (लघु उत्तरीय प्रश्न)"), 2 marks each = 20 marks (type: "short").
+- Questions 46 to 48 (3 items): "Section-B (Long Answer Type Questions)" ("खण्ड - ब (दीर्घ उत्तरीय प्रश्न)"), 5 marks each = 15 marks (type: "long", each with an "orAlternative").
+CRITICAL: You MUST output ALL 48 question objects (questionNumber 1 through 48) in the JSON "questions" array. Do NOT stop early or output sample placeholders.`,
+      };
+    }
+
+    if (board === "BIHAR_BOARD" && fullMarks === 100) {
+      return {
+        targetMarks: 100,
+        timeAllowed: ref.blueprint.timeAllowed || "3 Hours 15 Minutes",
+        requiredQuestionCount: 66,
+        structureText: `Use the verified ${boardLabel} Class ${className} ${subject} blueprint (${ref.blueprint.source}):
+${bpLines}
+MANDATORY QUESTION COUNTS (66 questions total in "questions" array, summing strictly to 100 marks):
+- Questions 1 to 50 (50 items): "Section-A (Objective Type Questions)" ("खण्ड - अ (वस्तुनिष्ठ प्रश्न)"), 1 mark each = 50 marks (type: "mcq", 4 options).
+- Questions 51 to 60 (10 items): "Section-B (Short Answer Type Questions)" ("खण्ड - ब (लघु उत्तरीय प्रश्न)"), 2 marks each = 20 marks (type: "short").
+- Questions 61 to 66 (6 items): "Section-B (Long Answer Type Questions)" ("खण्ड - ब (दीर्घ उत्तरीय प्रश्न)"), 5 marks each = 30 marks (type: "long", each with an "orAlternative").
+CRITICAL: You MUST output ALL 66 question objects (questionNumber 1 through 66) in the JSON "questions" array. Do NOT stop early or output sample placeholders.`,
+      };
+    }
+
     return {
-      targetMarks: ref.blueprint.fullMarks || 70,
+      targetMarks: fullMarks,
       timeAllowed: ref.blueprint.timeAllowed || "3 Hours 15 Minutes",
+      requiredQuestionCount: 33,
       structureText: `Use the verified ${boardLabel} Class ${className} ${subject} blueprint (${ref.blueprint.source}):
 ${bpLines}
-Total Target Marks for this practice paper: ${ref.blueprint.fullMarks} marks, Time: ${ref.blueprint.timeAllowed}.
-To ensure complete, high-depth solutions without truncation, organize the paper into the exact board sections above with representative compulsory question counts whose marks sum strictly to ${ref.blueprint.fullMarks} marks (for example, in a 70M BSEB Science paper: Section A Objective MCQs = 35 questions × 1 mark = 35M; Section B Short Answer = 10 questions × 2 marks = 20M; Section B Long Answer = 3 questions × 5 marks = 15M with internal OR alternatives — total = 70M; in a 100M BSEB paper: Section A = 50 MCQs × 1M = 50M, Section B Short = 10 × 2M = 20M, Section B Long = 6 × 5M = 30M or subject-appropriate breakdown summing to 100M).`,
+Generate all compulsory questions across these exact sections so their marks sum strictly to ${fullMarks} marks. Do NOT output only 1 sample per section.`,
     };
   }
 
@@ -184,30 +216,32 @@ To ensure complete, high-depth solutions without truncation, organize the paper 
     return {
       targetMarks: total,
       timeAllowed: "3 Hours 15 Minutes",
+      requiredQuestionCount: is70 ? 48 : 66,
       structureText: is70
         ? `Follow Bihar School Examination Board (BSEB) Class 12 ${subject} pattern (70 Marks, 3 Hours 15 Minutes):
-1. "Section-A (Objective Type Questions)" — 35 MCQs (1 mark each = 35 marks).
-2. "Section-B (Short Answer Type Questions)" — 10 Short Answer questions (2 marks each = 20 marks).
-3. "Section-B (Long Answer Type Questions)" — 3 Long Answer questions (5 marks each = 15 marks), each with an "orAlternative" of equal difficulty and marks.
-Total marks MUST equal 70.`
+- Questions 1 to 35 (35 items): "Section-A (Objective Type Questions)" ("खण्ड - अ (वस्तुनिष्ठ प्रश्न)"), 1 mark each = 35 marks.
+- Questions 36 to 45 (10 items): "Section-B (Short Answer Type Questions)" ("खण्ड - ब (लघु उत्तरीय प्रश्न)"), 2 marks each = 20 marks.
+- Questions 46 to 48 (3 items): "Section-B (Long Answer Type Questions)" ("खण्ड - ब (दीर्घ उत्तरीय प्रश्न)"), 5 marks each = 15 marks, each with an "orAlternative".
+CRITICAL: Output ALL 48 question objects (questionNumber 1..48). Total marks MUST equal 70.`
         : `Follow Bihar School Examination Board (BSEB) Class ${className} ${subject} pattern (100 Marks, 3 Hours 15 Minutes):
-1. "Section-A (Objective Type Questions)" — 50 MCQs (1 mark each = 50 marks).
-2. "Section-B (Short Answer Type Questions)" — 10 Short Answer questions (2 marks each = 20 marks).
-3. "Section-B (Long Answer Type Questions)" — 6 Long Answer questions (5 marks each = 30 marks), each with an "orAlternative".
-Total marks MUST equal 100.`,
+- Questions 1 to 50 (50 items): "Section-A (Objective Type Questions)", 1 mark each = 50 marks.
+- Questions 51 to 60 (10 items): "Section-B (Short Answer Type Questions)", 2 marks each = 20 marks.
+- Questions 61 to 66 (6 items): "Section-B (Long Answer Type Questions)", 5 marks each = 30 marks, each with an "orAlternative".
+CRITICAL: Output ALL 66 question objects (questionNumber 1..66). Total marks MUST equal 100.`,
     };
   }
 
   return {
     targetMarks: 70,
     timeAllowed: "3 Hours",
-    structureText: `Follow ${boardLabel} Class ${className} ${subject} official pattern (70 Marks, 3 Hours):
+    requiredQuestionCount: 33,
+    structureText: `Follow ${boardLabel} Class ${className} ${subject} official pattern (70 Marks, 3 Hours, ALL 33 questions):
 1. "Section A — Multiple Choice Questions" (questionNumber 1-16, 1 mark each = 16 marks, including 2 Assertion-Reason questions).
 2. "Section B — Very Short Answer Questions" (questionNumber 17-21, 2 marks each = 10 marks).
 3. "Section C — Short Answer Questions" (questionNumber 22-28, 3 marks each = 21 marks).
 4. "Section D — Case-Based / Source-Based Questions" (questionNumber 29-30, 4 marks each = 8 marks).
 5. "Section E — Long Answer Questions" (questionNumber 31-33, 5 marks each = 15 marks, each with an "orAlternative").
-Total marks MUST equal 70.`,
+CRITICAL: Output ALL 33 questions (questionNumber 1..33). Total marks MUST equal 70.`,
   };
 }
 
@@ -240,7 +274,7 @@ Generate authentic previous-year-style questions reflecting ${boardLabel}'s real
         : `MODE: BOARD PATTERN MODEL PAPER
 Generate a complete official-blueprint model paper strictly matching ${boardLabel}'s latest examination structure, section hierarchy, and marking scheme.`;
 
-  const { structureText, targetMarks, timeAllowed } = getBoardStructureInstruction(
+  const { structureText, targetMarks, timeAllowed, requiredQuestionCount } = getBoardStructureInstruction(
     board,
     boardLabel,
     className,
@@ -277,7 +311,7 @@ MANDATORY SOLUTION DEPTH (NO ONE-LINE SHORTCUTS):
 ${getSubjectSolutionGuidelines(subject)}
 ${evidenceBlock}
 
-Respond with ONLY valid JSON in this exact shape (no markdown fences, no commentary):
+Respond with ONLY valid JSON in this exact shape (no markdown fences, no commentary). You MUST include ALL ${requiredQuestionCount} questions in "questions" (totalMarks = ${targetMarks}):
 {
   "totalMarks": ${targetMarks},
   "timeAllowed": "${timeAllowed}",

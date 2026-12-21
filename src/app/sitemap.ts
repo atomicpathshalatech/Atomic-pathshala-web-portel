@@ -35,7 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   const [posts, publishedQuestions, chapterGroupings, eligibleTeachers, seoArticles] = await Promise.all([
-    getPublishedBlogPosts(500),
+    getPublishedBlogPosts(500).catch(() => []),
     prisma.question.findMany({
       where: {
         ...VERIFIED_PYQ_QUESTION_WHERE,
@@ -46,7 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         slug: true,
         createdAt: true,
       },
-    }),
+    }).catch(() => []),
     prisma.question.groupBy({
       by: ["subject", "chapter"],
       where: {
@@ -54,7 +54,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         chapter: { not: null },
       },
       _count: { id: true },
-    }),
+    }).catch(() => []),
     prisma.teacherSeo.findMany({
       where: {
         isPublicProfileEnabled: true,
@@ -65,7 +65,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         slug: true,
         updatedAt: true,
       },
-    }),
+    }).catch(() => []),
     prisma.seoContentArticle.findMany({
       where: {
         status: "PUBLISHED",
@@ -75,7 +75,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         slug: true,
         updatedAt: true,
       },
-    }),
+    }).catch(() => []),
   ]);
 
   const teacherUrls: MetadataRoute.Sitemap = eligibleTeachers.map((t) => ({
