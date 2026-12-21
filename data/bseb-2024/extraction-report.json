@@ -1,0 +1,245 @@
+{
+  "generatedAt": "2026-12-21T08:13:29.628Z",
+  "board": "Bihar School Examination Board (BSEB)",
+  "year": 2024,
+  "class": "12th",
+  "totalPapers": 5,
+  "fullyReconciledPapers": 5,
+  "incompletePapers": 0,
+  "grandTotalDetected": 501,
+  "grandTotalExtracted": 501,
+  "grandTotalMissing": 0,
+  "papers": [
+    {
+      "file": "biology-119.json",
+      "originalFilename": "biology_2024.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "examination": "INTERMEDIATE EXAMINATION-2024 (ANNUAL)",
+      "year": 2024,
+      "class": "12th",
+      "subject": "Biology (Elective)",
+      "subjectCode": "119",
+      "setCode": "F",
+      "bookletCode": "24/A/XII-5009-(36/40)",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 32,
+      "missingPages": [],
+      "totalQuestionsDetected": 96,
+      "totalQuestionsExtracted": 96,
+      "missingQuestionsCount": 0,
+      "flaggedQuestionsCount": 3,
+      "answerKeyAvailable": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6,
+          "missing": 0
+        }
+      ],
+      "extractionErrors": [],
+      "notes": [
+        "Original language is Bilingual (Hindi and English printed together).",
+        "All 32 pages and 96 questions (70 MCQ + 20 Short + 6 Long) are present.",
+        "Student pen/pencil marks appear on some options; ignored as they are not official answer keys."
+      ],
+      "reconciled": true
+    },
+    {
+      "file": "chemistry-118.json",
+      "originalFilename": "chemistry_2024.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "examination": "INTERMEDIATE EXAMINATION - 2024 (ANNUAL)",
+      "year": 2024,
+      "class": "12th",
+      "subject": "Chemistry (Elective)",
+      "subjectCode": "118",
+      "setCode": "D",
+      "bookletCode": "24/A/XII-5005-(34/40)",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 32,
+      "missingPages": [],
+      "totalQuestionsDetected": 96,
+      "totalQuestionsExtracted": 96,
+      "missingQuestionsCount": 0,
+      "flaggedQuestionsCount": 3,
+      "answerKeyAvailable": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6,
+          "missing": 0
+        }
+      ],
+      "extractionErrors": [],
+      "notes": [
+        "Original language is Bilingual (Hindi and English printed together).",
+        "All 32 pages and 96 questions (70 MCQ + 20 Short + 6 Long) are present.",
+        "Student pen tick marks appear on some options; ignored as they are not official answer keys."
+      ],
+      "reconciled": true
+    },
+    {
+      "file": "english-105.json",
+      "originalFilename": "english_sentup_2024.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "examination": "INTERMEDIATE SENT-UP EXAMINATION - 2024",
+      "year": 2024,
+      "class": "12th",
+      "subject": "English (Compulsory)",
+      "subjectCode": "105/124/205/223/305/330",
+      "setCode": "A",
+      "bookletCode": "27011",
+      "language": "english",
+      "totalPrintedPages": 16,
+      "pagesProvidedInScan": 16,
+      "missingPages": [],
+      "totalQuestionsDetected": 107,
+      "totalQuestionsExtracted": 107,
+      "missingQuestionsCount": 0,
+      "flaggedQuestionsCount": 3,
+      "answerKeyAvailable": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 100,
+          "extracted": 100,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B",
+          "declared": 7,
+          "extracted": 7,
+          "missing": 0
+        }
+      ],
+      "extractionErrors": [],
+      "notes": [
+        "This is the BSEB Intermediate Sent-Up Examination - 2024 paper (not Annual).",
+        "Original language is English (with 8 Hindi sentences in Section B Q6(e) for translation into English).",
+        "All 16 pages and 107 questions (100 MCQ + 7 Descriptive) are present.",
+        "Watermark/logo partially covers right margin of Section B Q6(d) List-B (d)-(e) and Q7 OR passage on pages 15-16.",
+        "Student pen tick marks appear on some options; ignored as they are not official answer keys."
+      ],
+      "reconciled": true
+    },
+    {
+      "file": "hindi-106.json",
+      "originalFilename": "hindi_2024.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "examination": "INTERMEDIATE EXAMINATION-2024 (ANNUAL)",
+      "year": 2024,
+      "class": "12th",
+      "subject": "Hindi (Compulsory)",
+      "subjectCode": "106/125/206/224",
+      "setCode": "D",
+      "bookletCode": "24/A/XII-5012-(34/40)",
+      "language": "hindi",
+      "totalPrintedPages": 24,
+      "pagesProvidedInScan": 24,
+      "missingPages": [],
+      "totalQuestionsDetected": 106,
+      "totalQuestionsExtracted": 106,
+      "missingQuestionsCount": 0,
+      "flaggedQuestionsCount": 5,
+      "answerKeyAvailable": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 100,
+          "extracted": 100,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B",
+          "declared": 6,
+          "extracted": 6,
+          "missing": 0
+        }
+      ],
+      "extractionErrors": [],
+      "notes": [
+        "Original language is Hindi.",
+        "All 24 pages and 106 questions (100 MCQ + 6 Subjective) are present.",
+        "Page 14 (Section A Q64-Q68) is severely faded/blurry in the scanned PDF and has been flagged for manual verification.",
+        "Student pen tick marks appear on some options; ignored as they are not official answer keys."
+      ],
+      "reconciled": true
+    },
+    {
+      "file": "physics-117.json",
+      "originalFilename": "physics_2024.pdf",
+      "board": "Bihar School Examination Board (BSEB)",
+      "examination": "INTERMEDIATE EXAMINATION - 2024 (ANNUAL)",
+      "year": 2024,
+      "class": "12th",
+      "subject": "Physics (Elective)",
+      "subjectCode": "117",
+      "setCode": "A",
+      "bookletCode": "24/A/XII-5003-(31/40)",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 32,
+      "missingPages": [],
+      "totalQuestionsDetected": 96,
+      "totalQuestionsExtracted": 96,
+      "missingQuestionsCount": 0,
+      "flaggedQuestionsCount": 0,
+      "answerKeyAvailable": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20,
+          "missing": 0
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6,
+          "missing": 0
+        }
+      ],
+      "extractionErrors": [],
+      "notes": [
+        "Original language is Bilingual (Hindi and English printed together).",
+        "All 32 pages and 96 questions (70 MCQ + 20 Short + 6 Long) are present.",
+        "Student pen tick/dot marks appear on some options; ignored as they are not official answer keys."
+      ],
+      "reconciled": true
+    }
+  ]
+}

@@ -196,9 +196,10 @@ export function AdminBoardPapersManager() {
             onChange={(e) => setYearFilter(e.target.value)}
             className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs"
           >
-            <option value="ALL">All Years (2026, 2025)</option>
+            <option value="ALL">All Years (2026, 2025, 2024)</option>
             <option value="2026">2026</option>
             <option value="2025">2025</option>
+            <option value="2024">2024</option>
           </select>
           <select
             value={subjectFilter}

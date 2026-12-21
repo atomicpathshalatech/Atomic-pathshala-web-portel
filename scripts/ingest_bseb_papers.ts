@@ -146,7 +146,8 @@ async function ingestFolder(yearDir: string) {
       totalMarks: s.totalMarks || null,
     }));
 
-    const title = `BSEB Class 12 ${subjName} (${year}) — Set ${setCode}`;
+    const isSentUp = String(meta.examination || "").toUpperCase().includes("SENT-UP");
+    const title = `BSEB Class 12 ${subjName} (${year}${isSentUp ? " Sent-Up" : ""}) — Set ${setCode}`;
 
     const sourcePaper = await prisma.sourcePaper.upsert({
       where: {
@@ -304,8 +305,11 @@ async function ingestFolder(yearDir: string) {
 }
 
 async function main() {
-  await ingestFolder("bseb-2026");
-  await ingestFolder("bseb-2025");
+  const args = process.argv.slice(2);
+  const folders = args.length > 0 ? args : ["bseb-2026", "bseb-2025", "bseb-2024"];
+  for (const folder of folders) {
+    await ingestFolder(folder);
+  }
   const totalPapers = await prisma.sourcePaper.count();
   const totalQuestions = await prisma.boardExamQuestion.count();
   const publishedPyqs = await prisma.previousYearPaper.count({ where: { isPublished: true } });
