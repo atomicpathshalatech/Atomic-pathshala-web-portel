@@ -147,6 +147,27 @@ const nextConfig = {
       // Exercise Builder and PYQ question-module PDFs are printed by Chrome.
       "/api/team/exercises/[id]/export": ["node_modules/@sparticuz/chromium/bin/**"],
       "/api/team/pyq/modules/[id]/export": ["node_modules/@sparticuz/chromium/bin/**"],
+      // Board Exam Papers & Most Expected Papers PDFs (Hindi Kokila + Times New Roman + KaTeX + Chromium)
+      "/api/board-exam/pyq/[id]/pdf": [
+        "node_modules/@sparticuz/chromium/bin/**",
+        "public/fonts/**",
+        "node_modules/katex/dist/**",
+      ],
+      "/api/board-exam/pyq/[id]/pdf/route": [
+        "node_modules/@sparticuz/chromium/bin/**",
+        "public/fonts/**",
+        "node_modules/katex/dist/**",
+      ],
+      "/api/board-exam/expected/pdf": [
+        "node_modules/@sparticuz/chromium/bin/**",
+        "public/fonts/**",
+        "node_modules/katex/dist/**",
+      ],
+      "/api/board-exam/expected/pdf/route": [
+        "node_modules/@sparticuz/chromium/bin/**",
+        "public/fonts/**",
+        "node_modules/katex/dist/**",
+      ],
     },
   },
   async headers() {

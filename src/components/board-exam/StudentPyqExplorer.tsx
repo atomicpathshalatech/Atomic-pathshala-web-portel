@@ -78,6 +78,8 @@ export function StudentPyqExplorer() {
   const [loading, setLoading] = useState(true);
   const [activePaper, setActivePaper] = useState<any | null>(null);
   const [loadingPaper, setLoadingPaper] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -106,12 +108,38 @@ export function StudentPyqExplorer() {
 
   const openPaper = async (paperId: string) => {
     setLoadingPaper(true);
+    setDownloadError(null);
     try {
       const res = await fetch(`/api/board-exam/pyq?paperId=${paperId}`);
       const data = await res.json();
       if (res.ok && data.paper) setActivePaper(data.paper);
     } finally {
       setLoadingPaper(false);
+    }
+  };
+
+  const downloadPdf = async (paperId: string, filenameHint: string) => {
+    setDownloadingId(paperId);
+    setDownloadError(null);
+    try {
+      const res = await fetch(`/api/board-exam/pyq/${paperId}/pdf`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `PDF download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filenameHint;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setDownloadError(err?.message || "Could not download PDF. Please try again.");
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -164,14 +192,33 @@ export function StudentPyqExplorer() {
             </div>
           </div>
 
-          <a
-            href={`/api/board-exam/pyq/${activePaper.id}/pdf`}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+          <button
+            type="button"
+            disabled={downloadingId === activePaper.id}
+            onClick={() =>
+              void downloadPdf(
+                activePaper.id,
+                `BSEB_Class12_${activePaper.boardSubject.name.replace(/[^a-zA-Z0-9]+/g, "_")}_${activePaper.year}_Set${
+                  activePaper.setCode || "A"
+                }.pdf`
+              )
+            }
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
           >
-            <Download className="h-4 w-4" />
-            Download PDF
-          </a>
+            {downloadingId === activePaper.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            {downloadingId === activePaper.id ? "Generating PDF..." : "Download PDF"}
+          </button>
         </div>
+
+        {downloadError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+            {downloadError}
+          </div>
+        )}
 
         {instructions.length > 0 && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-slate-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-slate-200">
@@ -315,6 +362,11 @@ export function StudentPyqExplorer() {
   return (
     <div className="space-y-5">
       {/* Filters */}
+      {downloadError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+          {downloadError}
+        </div>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <select
           value={boardFilter}
@@ -428,13 +480,20 @@ export function StudentPyqExplorer() {
                   <BookOpen className="h-3.5 w-3.5" />
                   Open Paper
                 </button>
-                <a
-                  href={`/api/board-exam/pyq/${p.id}/pdf`}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                <button
+                  type="button"
+                  disabled={downloadingId === p.id}
+                  onClick={() =>
+                    void downloadPdf(
+                      p.id,
+                      `BSEB_Class12_${p.boardSubject.name.replace(/[^a-zA-Z0-9]+/g, "_")}_${p.year}_Set${p.setCode || "A"}.pdf`
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  <FileText className="h-3.5 w-3.5" />
-                  PDF
-                </a>
+                  {downloadingId === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                  {downloadingId === p.id ? "PDF..." : "PDF"}
+                </button>
               </div>
             </div>
           ))}
