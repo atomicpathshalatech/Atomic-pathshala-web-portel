@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateBoardExamContent } from "@/lib/ai-chat/gemini";
-import { buildBoardExamPrompt, parseBoardExamJson, BOARDS, type BoardClass, type BoardLanguage, type BoardMode } from "@/lib/ai-chat/boardExam";
+import {
+  buildBoardExamPrompt,
+  parseBoardExamJson,
+  BOARDS,
+  type BoardClass,
+  type BoardLanguage,
+  type BoardMode,
+} from "@/lib/ai-chat/boardExam";
+import { analyzeBoardReferences } from "@/lib/board-exam/reference-analyzer";
 import { requireCurrentUser, UnauthorizedError } from "@/lib/ai-chat/auth";
 import {
   hasActiveSubscription,
@@ -10,10 +18,11 @@ import {
 } from "@/lib/ai-chat/access";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 const VALID_CLASSES: BoardClass[] = ["10th", "12th"];
-const VALID_LANGUAGES: BoardLanguage[] = ["hindi", "english", "hinglish"];
-const VALID_MODES: BoardMode[] = ["pyq", "model_paper"];
+const VALID_LANGUAGES: BoardLanguage[] = ["bilingual", "hindi", "english", "hinglish"];
+const VALID_MODES: BoardMode[] = ["most_expected", "pyq", "model_paper"];
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,7 +32,6 @@ export async function POST(request: NextRequest) {
       subject?: string;
       language?: string;
       mode?: string;
-      year?: string;
     };
 
     const boardEntry = BOARDS.find((b) => b.value === body.board);
@@ -36,12 +44,15 @@ export async function POST(request: NextRequest) {
     if (!body.subject?.trim()) {
       return NextResponse.json({ error: "Subject is required." }, { status: 400 });
     }
+
     const language = VALID_LANGUAGES.includes(body.language as BoardLanguage)
       ? (body.language as BoardLanguage)
-      : "hindi";
-    const mode = VALID_MODES.includes(body.mode as BoardMode) ? (body.mode as BoardMode) : "pyq";
+      : "bilingual";
+    const mode = VALID_MODES.includes(body.mode as BoardMode)
+      ? (body.mode as BoardMode)
+      : "most_expected";
     const className = body.className as BoardClass;
-    const year = body.year?.trim() || undefined;
+    const subject = body.subject.trim();
 
     const user = await requireCurrentUser();
     const isSubscribed = await hasActiveSubscription(user.id);
@@ -58,31 +69,57 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Stage 1: Retrieve & analyse ALL available DB references across all historical years
+    const referenceAnalysis = await analyzeBoardReferences({
+      boardCode: boardEntry.value,
+      boardLabel: boardEntry.label,
+      className,
+      subject,
+    });
+
+    // Stage 2: Build board-specific evidence prompt
     const prompt = buildBoardExamPrompt({
       board: boardEntry.value,
       boardLabel: boardEntry.label,
       className,
-      subject: body.subject.trim(),
+      subject,
       language,
       mode,
-      year,
+      referenceAnalysis,
     });
 
+    // Stage 3: Generate paper & detailed solutions
     const raw = await generateBoardExamContent(prompt);
-    const paper = parseBoardExamJson(raw, boardEntry.value, className, body.subject.trim(), mode, year);
+
+    // Stage 4: Parse & structurally validate marks, numbering, options, and solution depth
+    const paper = parseBoardExamJson(
+      raw,
+      boardEntry.value,
+      className,
+      subject,
+      mode,
+      language,
+      referenceAnalysis
+    );
 
     if (!paper) {
       return NextResponse.json(
-        { error: "Could not generate the paper. Please try again." },
+        { error: "Could not parse a valid structured paper from AI output. Please try again." },
         { status: 502 }
       );
     }
 
-    if (user) {
-      await recordQuestionUsage(user.id, "BOARD_EXAM_GENERATED");
-    }
+    await recordQuestionUsage(user.id, "BOARD_EXAM_GENERATED");
 
-    return NextResponse.json({ paper });
+    return NextResponse.json({
+      paper,
+      pipelineStages: [
+        { stage: "Reference Retrieval & Trend Analysis", status: "COMPLETED" },
+        { stage: "Board Blueprint Mapping", status: referenceAnalysis.blueprint.found ? "COMPLETED" : "FALLBACK_GUIDELINE" },
+        { stage: "Question & Solution Generation", status: "COMPLETED" },
+        { stage: "Structural & Depth Validation", status: paper.validationReport?.passed ? "PASSED" : "WARNINGS" },
+      ],
+    });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ error: "Sign in required." }, { status: 401 });

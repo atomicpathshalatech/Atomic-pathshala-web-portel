@@ -8,7 +8,7 @@ import {
   BOARDS,
   CLASSES,
   SUBJECTS_BY_CLASS,
-  YEARS,
+  LANGUAGES,
   MODES,
   type BoardClass,
   type BoardLanguage,
@@ -29,11 +29,10 @@ type Tab = "papers" | "boards" | "pattern" | "generate";
 export default function AdminBoardExamPage() {
   const [activeTab, setActiveTab] = useState<Tab>("papers");
   const [selectedClass, setSelectedClass] = useState<BoardClass>("12th");
-  const [selectedBoard, setSelectedBoard] = useState("CBSE");
+  const [selectedBoard, setSelectedBoard] = useState("BIHAR_BOARD");
   const [selectedSubject, setSelectedSubject] = useState("Physics");
-  const [selectedYear, setSelectedYear] = useState("2024");
-  const [selectedMode, setSelectedMode] = useState<BoardMode>("pyq");
-  const [selectedLang, setSelectedLang] = useState<BoardLanguage>("hindi");
+  const [selectedMode, setSelectedMode] = useState<BoardMode>("most_expected");
+  const [selectedLang, setSelectedLang] = useState<BoardLanguage>("bilingual");
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewPaper, setPreviewPaper] = useState<BoardPaper | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -51,7 +50,6 @@ export default function AdminBoardExamPage() {
           subject: selectedSubject,
           language: selectedLang,
           mode: selectedMode,
-          year: selectedYear,
         }),
       });
       const data = await res.json();
@@ -82,7 +80,7 @@ export default function AdminBoardExamPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Board Exam Hub</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Class 10 &amp; 12 board practice — {BOARDS.length} boards, PYQ and model papers, {YEARS[YEARS.length - 1]?.value}–{YEARS[0]?.value}
+            Class 10 &amp; 12 board practice — {BOARDS.length} boards, Most Expected, PYQ &amp; Board Pattern Model Papers
           </p>
         </div>
         <Link
@@ -192,7 +190,7 @@ export default function AdminBoardExamPage() {
               <p className="text-[11px] text-slate-500 mt-0.5">Check exactly what a student will get for these choices.</p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <label className="block">
                 <span className="block text-[11px] font-medium text-slate-500 mb-1">Board</span>
                 <select value={selectedBoard} onChange={(e) => setSelectedBoard(e.target.value)} className={field}>
@@ -242,21 +240,13 @@ export default function AdminBoardExamPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="block text-[11px] font-medium text-slate-500 mb-1">Year</span>
-                <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className={field}>
-                  {YEARS.map((y) => (
-                    <option key={y.value} value={y.value}>
-                      {y.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
                 <span className="block text-[11px] font-medium text-slate-500 mb-1">Language</span>
                 <select value={selectedLang} onChange={(e) => setSelectedLang(e.target.value as BoardLanguage)} className={field}>
-                  <option value="hindi">Hindi</option>
-                  <option value="english">English</option>
-                  <option value="hinglish">Hinglish</option>
+                  {LANGUAGES.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -268,7 +258,7 @@ export default function AdminBoardExamPage() {
               className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-semibold text-white shadow-sm transition"
             >
               {loadingPreview ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              {loadingPreview ? "Generating…" : "Generate paper"}
+              {loadingPreview ? "Analysing References & Generating…" : "Generate Most Expected Paper"}
             </button>
 
             {previewError && (
