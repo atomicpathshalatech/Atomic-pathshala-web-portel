@@ -111,7 +111,7 @@ export async function renderHtmlPdf(
   try {
     const page = await browser.newPage();
     await page.emulateMediaType("print");
-    await page.setContent(html, { waitUntil: "networkidle0", timeout });
+    await page.setContent(html, { waitUntil: "load", timeout });
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(async () => {
       await Promise.all(

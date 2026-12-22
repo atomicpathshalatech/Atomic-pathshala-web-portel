@@ -40,7 +40,7 @@ function renderLatex(input?: string | null): string {
     .join("");
 }
 
-export function buildExpectedPaperPdfHtml(paper: BoardPaper): string {
+export function buildExpectedPaperPdfHtml(paper: BoardPaper, logoUrl?: string | null): string {
   const fontsCss = getEmbeddedPdfFontsCss();
   const katexCss = getEmbeddedKatexCss();
   const boardName = paper.boardLabel || paper.board;
@@ -175,6 +175,36 @@ export function buildExpectedPaperPdfHtml(paper: BoardPaper): string {
     .hi { font-family: 'Kokila', 'Times New Roman', serif; font-size: 12.2pt; }
     .en { font-family: 'Times New Roman', serif; }
 
+    /* WATERMARK (Same as Test PDF, slightly smaller 75mm) */
+    .page-watermark {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 0;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .watermark-logo {
+      display: block;
+      width: 75mm;
+      height: auto;
+      opacity: 0.06;
+    }
+    .watermark-text {
+      font-family: 'Times New Roman', serif;
+      font-size: 32pt;
+      font-weight: 900;
+      color: rgba(0, 0, 0, 0.045);
+      letter-spacing: 5px;
+      text-transform: uppercase;
+    }
+    .content-layer {
+      position: relative;
+      z-index: 1;
+    }
+
     /* FRONT PAGE */
     .front-page {
       page-break-after: always;
@@ -191,6 +221,13 @@ export function buildExpectedPaperPdfHtml(paper: BoardPaper): string {
       text-align: center;
       border-bottom: 2px solid #1d4ed8;
       padding-bottom: 12px;
+    }
+    .ap-official-logo {
+      display: block;
+      margin: 0 auto 8px auto;
+      height: 54px;
+      width: auto;
+      object-fit: contain;
     }
     .ap-logo-mark {
       display: inline-block;
@@ -402,16 +439,21 @@ export function buildExpectedPaperPdfHtml(paper: BoardPaper): string {
     .sol-ans {
       font-size: 10.5pt;
       color: #1e293b;
-      margin-top: 2px;
+      margin-top: 3px;
+      line-height: 1.5;
     }
   </style>
 </head>
 <body>
+  <div class="page-watermark">
+    ${logoUrl ? `<img class="watermark-logo" src="${logoUrl}" alt="" />` : `<div class="watermark-text">ATOMIC PATHSHALA</div>`}
+  </div>
+  <div class="content-layer">
   <!-- FRONT PAGE -->
   <div class="front-page">
     <div>
       <div class="ap-brand-header">
-        <div class="ap-logo-mark">ATOMIC PATHSHALA</div>
+        ${logoUrl ? `<img class="ap-official-logo" src="${logoUrl}" alt="Atomic Pathshala" />` : `<div class="ap-logo-mark">ATOMIC PATHSHALA</div>`}
         <h1 class="ap-title">ATOMIC PATHSHALA</h1>
         <div class="ap-tagline">Learn &bull; Explore &bull; Excel</div>
         <div><span class="paper-badge">${escapeHtml(paperLabel)}</span></div>
@@ -473,6 +515,7 @@ export function buildExpectedPaperPdfHtml(paper: BoardPaper): string {
       <div style="font-size:9.5pt;color:#475569;">Prepared by Atomic Pathshala &bull; ${escapeHtml(boardName)}</div>
     </div>
     ${solutionsHtml}
+  </div>
   </div>
 </body>
 </html>`;

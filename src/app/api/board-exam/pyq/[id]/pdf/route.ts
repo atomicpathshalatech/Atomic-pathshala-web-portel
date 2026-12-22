@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { renderHtmlPdf } from "@/lib/pdf/html-to-pdf";
 import { buildPyqPaperHtml } from "@/lib/board-exam/pyq-pdf-html";
+import { brandLogoDataUrl } from "@/lib/pdf/brand-logo";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,7 +36,8 @@ export async function GET(
       return NextResponse.json({ error: "Paper not found or not published" }, { status: 404 });
     }
 
-    const html = buildPyqPaperHtml(pyq);
+    const logoUrl = brandLogoDataUrl();
+    const html = buildPyqPaperHtml(pyq, logoUrl);
     const headerTemplate = `<div style="font-size:8px;width:100%;text-align:right;padding:0 14mm;color:#64748b;font-family:'Times New Roman',serif;">
       Atomic Pathshala | ${pyq.board.shortName} Class 12 ${pyq.boardSubject.name} (${pyq.year})
     </div>`;

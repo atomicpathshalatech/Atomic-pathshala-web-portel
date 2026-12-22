@@ -302,11 +302,19 @@ ${languageLine}
 BOARD STRUCTURE & MARKS VALIDATION:
 ${structureText}
 
-MANDATORY SOLUTION DEPTH (NO ONE-LINE SHORTCUTS):
-- 1-mark questions: correct answer + brief justification.
-- 2-mark questions: complete 3-5 line explanation with formula/reason.
-- 3-mark / 4-mark questions: structured multi-point explanation with steps/formulas.
-- 5-mark questions: comprehensive board-worthy answer (100-150+ words or full multi-step derivation/calculation) with definition, principle, steps/equations, and conclusion.
+MANDATORY WRITTEN-EXAM SOLUTION STANDARDS (FORMAT ACCORDING TO QUESTION DEMAND & TYPE — READY TO WRITE IN BOARD EXAM COPY):
+- NEVER write rough outlines, meta-notes ("explain X here"), or 1-line shortcuts for subjective questions. Write the ACTUAL complete answer a student writes in the examination sheet using newline (\\n) formatting:
+- 1-Mark Objective / MCQ: Correct option + concise 1-2 line scientific/grammatical/formula justification.
+- 2-Mark Short Answer (40-60 words):
+  * Definition/Concept: Clear textbook definition + formula / SI unit / 1 example.
+  * Difference/Comparison ("Distinguish between..."): 2-3 clear contrasting points.
+  * Numerical: "Given:\\n...\\nFormula:\\n...\\nCalculation:\\n...\\nAnswer: ... (with SI unit)".
+  * "Why / Explain": Direct reason + underlying law/principle in 3-4 clear sentences.
+- 3-Mark / 4-Mark Short Answer II (60-90 words): Structured numbered points, balanced chemical equation with conditions, or 3-step derivation.
+- 5-Mark Long Answer (120-180+ words or full derivation):
+  * Derivation/Proof: "Statement / Principle:\\n...\\nSetup / Diagram Description:\\n...\\nStep-by-Step Derivation:\\n...\\nFinal Result & Conclusion: ...".
+  * Device/Process/Descriptive: "Introduction / Definition:\\n...\\nPrinciple:\\n...\\nConstruction & Working (numbered points):\\n...\\nApplications / Conclusion: ...".
+  * Language (Essay / Letter / Explanation): Proper Title + Introduction + Body + Conclusion (for Essay); proper To/Subject/Salutation/Body/Subscription format (for Letter/Application); Reference (संदर्भ) + Context (प्रसंग) + Explanation (व्याख्या) (for Explanation).
 ${getSubjectSolutionGuidelines(subject)}
 ${evidenceBlock}
 

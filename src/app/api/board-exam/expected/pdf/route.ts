@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderHtmlPdf } from "@/lib/pdf/html-to-pdf";
 import { buildExpectedPaperPdfHtml } from "@/lib/board-exam/expected-pdf-html";
+import { brandLogoDataUrl } from "@/lib/pdf/brand-logo";
 import type { BoardPaper } from "@/lib/ai-chat/boardExam";
 
 export const runtime = "nodejs";
@@ -14,7 +15,8 @@ export async function POST(req: NextRequest) {
     }
 
     const paper = body.paper;
-    const html = buildExpectedPaperPdfHtml(paper);
+    const logoUrl = brandLogoDataUrl();
+    const html = buildExpectedPaperPdfHtml(paper, logoUrl);
     const boardShort = paper.boardLabel || paper.board;
 
     const headerTemplate = `<div style="font-size:8px;width:100%;display:flex;justify-content:space-between;padding:0 14mm;color:#64748b;font-family:'Times New Roman',serif;">

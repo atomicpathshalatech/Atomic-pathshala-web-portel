@@ -42,7 +42,7 @@ function renderLatexInText(input?: string | null): string {
     .join("");
 }
 
-export function buildPyqPaperHtml(pyq: any): string {
+export function buildPyqPaperHtml(pyq: any, logoUrl?: string | null): string {
   const sp = pyq.sourcePaper;
   const fontsCss = getEmbeddedPdfFontsCss();
   const katexCss = getEmbeddedKatexCss();
@@ -430,11 +430,56 @@ export function buildPyqPaperHtml(pyq: any): string {
       padding: 6px 8px;
       margin-bottom: 5px;
     }
+    .page-watermark {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 0;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .watermark-logo {
+      display: block;
+      width: 75mm;
+      height: auto;
+      opacity: 0.06;
+    }
+    .watermark-text {
+      font-family: 'Times New Roman', serif;
+      font-size: 32pt;
+      font-weight: 900;
+      color: rgba(0, 0, 0, 0.045);
+      letter-spacing: 5px;
+      text-transform: uppercase;
+    }
+    .content-layer {
+      position: relative;
+      z-index: 1;
+    }
+    .brand-logo-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .brand-logo-img {
+      height: 22px;
+      width: auto;
+      object-fit: contain;
+    }
   </style>
 </head>
 <body>
+  <div class="page-watermark">
+    ${logoUrl ? `<img class="watermark-logo" src="${logoUrl}" alt="" />` : `<div class="watermark-text">ATOMIC PATHSHALA</div>`}
+  </div>
+  <div class="content-layer">
   <div class="brand-bar">
-    <span class="brand-name">Atomic Pathshala — Previous Year Question Paper Archive</span>
+    <span class="brand-logo-wrap">
+      ${logoUrl ? `<img class="brand-logo-img" src="${logoUrl}" alt="Atomic Pathshala" />` : ""}
+      <span class="brand-name">Atomic Pathshala — Previous Year Question Paper Archive</span>
+    </span>
     <span>Student Reproduction Copy (Original BSEB Academic Content Preserved)</span>
   </div>
   <div class="paper-header">
@@ -453,6 +498,7 @@ export function buildPyqPaperHtml(pyq: any): string {
   </div>
   ${instructionsHtml}
   ${sectionsHtml}
+  </div>
 </body>
 </html>`;
 }
