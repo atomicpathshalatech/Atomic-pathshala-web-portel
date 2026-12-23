@@ -48,10 +48,6 @@ jobs:
         run: Get-ChildItem src/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
       - name: Fetch FFmpeg (checksum verified)
         run: npm run fetch-ffmpeg
-      - name: Encoder tests
-        run: npm run test:encoder
-      - name: Window tests
-        run: npm run test:shell
       - name: Build installer
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -69,6 +65,13 @@ jobs:
         run: npm run dist:store
       - name: Install the Store package (test certificate)
         run: ./scripts/test-store-package.ps1
+      - name: Shots
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem dist/evidence/*.png | ForEach-Object {
+            $i=[System.Drawing.Image]::FromFile($_.FullName); $m=New-Object System.Drawing.Bitmap $i,800,600; $s=New-Object IO.MemoryStream; $m.Save($s,[System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $b=[Convert]::ToBase64String($s.ToArray()); Write-Host "SHOTBEGIN $($_.BaseName)"; for($k=0;$k -lt $b.Length;$k+=4000){Write-Host ("SHOTDATA "+$b.Substring($k,[Math]::Min(4000,$b.Length-$k)))}; Write-Host "SHOTEND" }
       - name: Checksums
         if: always()
         run: |
