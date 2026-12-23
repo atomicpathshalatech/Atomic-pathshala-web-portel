@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "@/lib/rbac/guard";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { awardXp } from "@/lib/gamification/xp";
+import { recordLearningActivity, toISTDateKey } from "@/lib/attendance/streak-engine";
 
 // XP for finishing a video lecture. Kept below LIVE_CLASS_ATTENDANCE's 20 —
 // watching an on-demand recording is lower-effort than attending live.
@@ -50,7 +51,23 @@ export async function POST(_request: NextRequest, { params }: { params: { id: st
     const progress = await prisma.lectureProgress.create({
       data: { lectureId: lecture.id, studentId: student.id },
     });
-    await awardXp(student.id, LECTURE_COMPLETE_XP, "LECTURE_COMPLETED", { lectureId: lecture.id });
+    await awardXp(student.id, LECTURE_COMPLETE_XP, "LECTURE_COMPLETED", {
+      lectureId: lecture.id,
+      idempotencyKey: `RECORDED_LECTURE:lecture:${lecture.id}:${student.id}`,
+    });
+    await recordLearningActivity({
+      studentId: student.id,
+      category: "RECORDED_CLASS",
+      action: "COMPLETED",
+      title: lecture.title,
+      subject: lecture.chapter.subject.title,
+      chapter: lecture.chapter.title,
+      sourceEntityType: "Lecture",
+      sourceEntityId: lecture.id,
+      idempotencyKey: `RECORDED_CLASS:lecture:${lecture.id}:${student.id}:${toISTDateKey()}`,
+      progressPercent: 100,
+      isCompleted: true,
+    }).catch((err) => console.error("[lecture_complete_activity_error]", err));
 
     return apiSuccess({ completedAt: progress.completedAt, alreadyCompleted: false }, 201);
   } catch (error) {

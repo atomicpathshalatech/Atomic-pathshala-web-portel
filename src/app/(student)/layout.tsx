@@ -1,6 +1,7 @@
 import { requireStudentSession } from "@/lib/auth/session";
 import { StudentShell } from "@/components/student/StudentShell";
 import { MiniPlayerProvider } from "@/components/video-player/MiniPlayerContext";
+import { recordAppOpenAttendance, toISTDateKey } from "@/lib/attendance/streak-engine";
 
 export default async function StudentPortalLayout({
   children,
@@ -17,7 +18,17 @@ export default async function StudentPortalLayout({
   const studentName = student?.user?.name || session.user.name || "Student";
   const studentIdCode = student?.studentIdCode || "AP-STUDENT";
   const targetExam = student?.targetExam || "NEET";
-  const currentStreakDays = student?.currentStreakDays || 1;
+
+  let currentStreakDays = student?.currentStreakDays ?? 0;
+  const todayIST = toISTDateKey(new Date());
+  if (student && !teamPreview && student.lastAttendanceDate !== todayIST) {
+    try {
+      const res = await recordAppOpenAttendance({ studentId: student.id });
+      currentStreakDays = res.streak.currentStreak;
+    } catch (err) {
+      console.error("[student_layout_attendance_error]", err);
+    }
+  }
 
   return (
     <MiniPlayerProvider>

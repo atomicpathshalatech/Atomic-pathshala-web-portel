@@ -28,6 +28,7 @@ export type StudentNavItem = {
 // Sidebar items for Student Learning Hub
 const SIDEBAR_ITEMS: StudentNavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "space_dashboard" },
+  { href: "/attendance", label: "Attendance", icon: "calendar_today" },
   { href: "/courses", label: "My Batches", icon: "school" },
   { href: "/messages", label: "Messages & Inbox", icon: "forum" },
   { href: "/practice/ncert", label: "NCERT Practice", icon: "menu_book" },
@@ -276,6 +277,44 @@ export function StudentShell({
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname]);
+
+  // Sync app-open attendance once per IST day / foreground resume
+  useEffect(() => {
+    if (teamPreview) return;
+    const getISTDay = () =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+
+    const syncAppOpen = () => {
+      try {
+        const today = getISTDay();
+        const key = "ap_attendance_synced_day";
+        if (sessionStorage.getItem(key) === today) return;
+        sessionStorage.setItem(key, today);
+        fetch("/api/student/attendance/app-open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newSession: true }),
+          keepalive: true,
+        }).catch(() => {
+          sessionStorage.removeItem(key);
+        });
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    syncAppOpen();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncAppOpen();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [teamPreview]);
 
   if (isExamAttempt || isLiveClass || isRecordedPlayer) {
     return (

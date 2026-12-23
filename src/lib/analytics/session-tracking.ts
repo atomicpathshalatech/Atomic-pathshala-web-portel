@@ -67,6 +67,26 @@ export async function recordSuccessfulLogin(params: {
     }),
   ]);
 
+  if (params.role === "STUDENT") {
+    try {
+      const student = await prisma.student.findUnique({
+        where: { userId: params.userId },
+        select: { id: true },
+      });
+      if (student) {
+        const { recordAppOpenAttendance } = await import("@/lib/attendance/streak-engine");
+        await recordAppOpenAttendance({
+          studentId: student.id,
+          deviceType: deviceInfo.deviceCategory,
+          incrementSession: true,
+          occurredAt: now,
+        });
+      }
+    } catch (err) {
+      console.error("[attendance_login_sync_error]", err);
+    }
+  }
+
   return session;
 }
 
@@ -138,7 +158,11 @@ export async function processHeartbeat(params: {
     orderBy: { lastHeartbeatAt: "desc" },
   });
 
+  let wasNewSession = false;
+  let creditSec = 0;
+
   if (!session) {
+    wasNewSession = true;
     session = await prisma.userSession.create({
       data: {
         userId: params.userId,
@@ -163,7 +187,7 @@ export async function processHeartbeat(params: {
   } else {
     const deltaSec = Math.max(0, Math.round((now.getTime() - session.lastHeartbeatAt.getTime()) / 1000));
     const isVisible = params.isVisible !== false;
-    const creditSec =
+    creditSec =
       isVisible && deltaSec > 0 && deltaSec <= IDLE_THRESHOLD_SEC
         ? Math.min(deltaSec, HEARTBEAT_INTERVAL_SEC + 30)
         : 0;
@@ -186,6 +210,27 @@ export async function processHeartbeat(params: {
       data: { lastActiveAt: now },
     })
     .catch(() => {});
+
+  if (params.role === "STUDENT") {
+    try {
+      const student = await prisma.student.findUnique({
+        where: { userId: params.userId },
+        select: { id: true },
+      });
+      if (student) {
+        const { recordAppOpenAttendance } = await import("@/lib/attendance/streak-engine");
+        await recordAppOpenAttendance({
+          studentId: student.id,
+          deviceType: params.meta?.deviceCategory || "DESKTOP",
+          incrementSession: wasNewSession,
+          activeSecondsDelta: creditSec,
+          occurredAt: now,
+        });
+      }
+    } catch (err) {
+      console.error("[attendance_heartbeat_sync_error]", err);
+    }
+  }
 
   return session;
 }

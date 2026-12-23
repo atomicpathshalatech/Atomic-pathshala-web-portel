@@ -69,6 +69,29 @@ export async function POST(request: Request) {
         activityName: "CORRECT_ANSWER",
         metadata: { testName: body.testName, subject: result.subject, scorePercent },
       });
+
+      const student = await prisma.student.findUnique({ where: { userId: user.id }, select: { id: true } });
+      if (student) {
+        const { recordLearningActivity } = await import("@/lib/attendance/streak-engine");
+        await recordLearningActivity({
+          studentId: student.id,
+          category: "QUESTION_PRACTICE",
+          action: "SUBMITTED",
+          title: body.testName,
+          subject: result.subject,
+          sourceEntityType: "TestAttempt",
+          sourceEntityId: attempt.id,
+          idempotencyKey: `QUIZ_RESULT:${attempt.id}`,
+          questionsAttempted: result.correct + result.wrong,
+          correctAnswers: result.correct,
+          incorrectAnswers: result.wrong,
+          skippedQuestions: result.unattempted,
+          score: result.score,
+          maxScore: result.maxScore,
+          accuracyPercent: Math.round(scorePercent * 10) / 10,
+          isCompleted: true,
+        }).catch(() => {});
+      }
     }
 
     await registerDailyActivity(user.id);

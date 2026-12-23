@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "@/lib/rbac/guard";
 import { resolveWhiteboardAccess } from "@/lib/whiteboard/access";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
+import { recordLearningActivity, toISTDateKey } from "@/lib/attendance/streak-engine";
 
 export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -44,6 +45,20 @@ export async function POST(_request: NextRequest, { params }: { params: { id: st
           activeDurationSec: { increment: diffSec },
         },
       });
+
+      if (diffSec > 0) {
+        await recordLearningActivity({
+          studentId: access.entityId,
+          category: "LIVE_CLASS",
+          action: "WATCHED",
+          sourceEntityType: "WhiteboardSession",
+          sourceEntityId: params.id,
+          idempotencyKey: `LIVE_CLASS:${params.id}:${access.entityId}:${toISTDateKey(now)}`,
+          durationSeconds: diffSec,
+          incrementDuration: true,
+          occurredAt: now,
+        }).catch(() => {});
+      }
     } else {
       await prisma.liveClassAttendance.create({
         data: {

@@ -78,6 +78,13 @@ export async function POST(request: Request) {
       },
     });
 
+    try {
+      const { awardXp } = await import("@/lib/gamification/xp");
+      await awardXp(student.id, 15, "DOUBT_RESOLVED", { doubtId: doubt.id });
+    } catch (xpErr) {
+      console.error("[doubt_xp_error]", xpErr);
+    }
+
     return apiSuccess({ doubt }, 201);
   } catch (error) {
     return handleApiError(error);

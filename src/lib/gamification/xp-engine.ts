@@ -1,6 +1,11 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { Prisma, XPReason } from "@prisma/client";
+import {
+  toISTDateKey,
+  getISTDayBounds,
+  recalculateStudentStreak,
+} from "@/lib/attendance/streak-engine";
 
 export type ActivityCategory =
   | "DAILY_LOGIN"
@@ -144,8 +149,9 @@ export async function awardActivityXp(params: ProcessRewardParams): Promise<Rewa
     };
   }
 
-  // 3. Frequency & Limit Checks
-  const todayStart = dateOnlyUTC(now);
+  // 3. Frequency & Limit Checks (Asia/Kolkata calendar day)
+  const todayIST = toISTDateKey(now);
+  const todayStart = getISTDayBounds(todayIST).start;
   const weekStart = startOfWeekUTC(now);
 
   if (rule.frequencyLimit === "ONCE_LIFETIME") {
@@ -348,36 +354,49 @@ export async function awardActivityXp(params: ProcessRewardParams): Promise<Rewa
 
           const prevXp = student.xp;
           const nextXp = prevXp + calculatedXp;
-
-          // Streak calculation
-          const today = dateOnlyUTC(now);
-          const lastDay = student.lastActivityDate ? dateOnlyUTC(student.lastActivityDate) : null;
-          const oneDayMs = 24 * 60 * 60 * 1000;
-
-          let nextStreak: number;
-          if (!lastDay) {
-            nextStreak = 1;
-          } else if (lastDay.getTime() === today.getTime()) {
-            nextStreak = student.currentStreakDays;
-          } else if (today.getTime() - lastDay.getTime() === oneDayMs) {
-            nextStreak = student.currentStreakDays + 1;
-          } else {
-            nextStreak = 1;
-          }
-          const nextLongest = Math.max(student.longestStreakDays, nextStreak);
           const nextLevel = levelForXp(nextXp);
 
-          // Update student
+          // Update XP & level first; streak is computed deterministically by Streak Engine
           await tx.student.update({
             where: { id: studentId },
             data: {
               xp: nextXp,
               level: nextLevel,
-              currentStreakDays: nextStreak,
-              longestStreakDays: nextLongest,
-              lastActivityDate: today,
             },
           });
+
+          // Ensure today's IST attendance row exists so streak engine counts this day
+          const attendanceDate = toISTDateKey(now);
+          const existingAtt = await tx.studentAttendance.findUnique({
+            where: { studentId_attendanceDate: { studentId, attendanceDate } },
+          });
+          if (!existingAtt) {
+            await tx.studentAttendance.create({
+              data: {
+                studentId,
+                attendanceDate,
+                status: "PRESENT",
+                source: activityName === "DAILY_LOGIN" ? "APP_OPEN" : "ACTIVITY",
+                firstAppOpenAt: now,
+                lastActivityAt: now,
+                sessionCount: 1,
+                hasLearningActivity: activityName !== "DAILY_LOGIN",
+              },
+            });
+          } else {
+            await tx.studentAttendance.update({
+              where: { id: existingAtt.id },
+              data: {
+                status: "PRESENT",
+                lastActivityAt: now,
+                hasLearningActivity:
+                  existingAtt.hasLearningActivity || activityName !== "DAILY_LOGIN",
+              },
+            });
+          }
+
+          const streakResult = await recalculateStudentStreak(tx, studentId, { now });
+          const nextStreak = streakResult.currentStreak;
 
           // Insert XPTransaction
           const transaction = await tx.xPTransaction.create({

@@ -288,7 +288,12 @@ model Student {
   // awarded — lets awardXp tell "already active today" (no streak change)
   // apart from "active yesterday" (streak++) apart from "gap of 2+ days"
   // (streak resets to 1) without a separate activity-log scan.
-  lastActivityDate    DateTime?
+  lastActivityDate         DateTime?
+  streakStartDate          String?
+  lastAttendanceDate       String?
+  totalPresentDays         Int       @default(0)
+  totalActiveDays          Int       @default(0)
+  lastStreakRecalculatedAt DateTime?
 
   doubts           Doubt[]
   subscription Subscription?
@@ -332,6 +337,9 @@ model Student {
   ncertPageProgress    NcertStudentPageProgress[]
   mistakeResolutions   MistakeResolution[]
   whatsappInboundMessages WhatsAppInboundMessage[]
+  attendances          StudentAttendance[]
+  learningEvents       StudentLearningEvent[]
+  attendanceCorrections AttendanceCorrectionAudit[]
 
   @@index([city, state])
   @@index([targetExam])
@@ -12424,6 +12432,113 @@ model BoardExamAuditLog {
   createdAt     DateTime     @default(now())
 
   @@index([sourcePaperId, createdAt])
+}
+
+// ==========================================================================
+// SMART ATTENDANCE, DAILY ACTIVITY & STREAK ENGINE
+// ==========================================================================
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
+enum LearningActivityCategory {
+  APP_OPEN
+  LIVE_CLASS
+  RECORDED_CLASS
+  QUESTION_PRACTICE
+  TEST
+  DPP
+  NOTES
+  STUDY_MATERIAL
+  PYQ
+  DOUBT
+  ASSIGNMENT
+}
+
+model StudentAttendance {
+  id                  String           @id @default(cuid())
+  studentId           String
+  attendanceDate      String           // Canonical YYYY-MM-DD in Asia/Kolkata
+  status              AttendanceStatus @default(PRESENT)
+  source              String           @default("APP_OPEN") // APP_OPEN | ACTIVITY | HISTORICAL_RECOVERY | ADMIN_CORRECTION
+  firstAppOpenAt      DateTime?
+  lastActivityAt      DateTime?
+  sessionCount        Int              @default(0)
+  totalActiveSeconds  Int              @default(0)
+  deviceTypes         String[]         @default([])
+  activityCount       Int              @default(0)
+  hasLearningActivity Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, attendanceDate])
+  @@index([attendanceDate])
+  @@index([studentId, status])
+  @@map("student_attendances")
+}
+
+model StudentLearningEvent {
+  id                 String                   @id @default(cuid())
+  studentId          String
+  attendanceDate     String                   // Canonical YYYY-MM-DD in Asia/Kolkata
+  category           LearningActivityCategory
+  action             String                   // OPENED | STARTED | WATCHED | COMPLETED | ATTEMPTED | SUBMITTED
+  title              String?
+  subject            String?
+  chapter            String?
+  topic              String?
+  teacherName        String?
+  sourceEntityType   String?
+  sourceEntityId     String?
+  idempotencyKey     String?                  @unique
+  durationSeconds    Int                      @default(0)
+  progressPercent    Float?
+  questionsAttempted Int                      @default(0)
+  correctAnswers     Int                      @default(0)
+  incorrectAnswers   Int                      @default(0)
+  skippedQuestions   Int                      @default(0)
+  score              Float?
+  maxScore           Float?
+  accuracyPercent    Float?
+  isCompleted        Boolean                  @default(false)
+  metadata           Json?
+  occurredAt         DateTime                 @default(now())
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, attendanceDate])
+  @@index([studentId, category, attendanceDate])
+  @@index([sourceEntityType, sourceEntityId])
+  @@index([occurredAt])
+  @@map("student_learning_events")
+}
+
+model AttendanceCorrectionAudit {
+  id              String            @id @default(cuid())
+  studentId       String
+  attendanceDate  String
+  previousStatus  AttendanceStatus?
+  newStatus       AttendanceStatus
+  adminId         String?
+  actorType       String            @default("ADMIN") // ADMIN | SYSTEM_RECOVERY
+  reason          String
+  previousStreak  Int?
+  newStreak       Int?
+  evidenceSummary Json?
+  createdAt       DateTime          @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, attendanceDate])
+  @@index([createdAt])
+  @@map("attendance_correction_audits")
 }
 
 

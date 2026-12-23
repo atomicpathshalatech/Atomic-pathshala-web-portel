@@ -8,6 +8,7 @@ import { resolveWhiteboardAccess } from "@/lib/whiteboard/access";
 import { pushMessage } from "@/lib/whiteboard/messages";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { awardXp } from "@/lib/gamification/xp";
+import { recordLearningActivity, toISTDateKey } from "@/lib/attendance/streak-engine";
 
 /**
  * Student-only "I'm here" ping — called once a student lands in the
@@ -103,6 +104,21 @@ export async function POST(_request: NextRequest, { params }: { params: { id: st
 
     // Real, backend-driven XP — not a display placeholder.
     await awardXp(access.entityId, 20, "LIVE_CLASS_ATTENDANCE", { whiteboardSessionId: params.id });
+
+    await recordLearningActivity({
+      studentId: access.entityId,
+      category: "LIVE_CLASS",
+      action: "JOINED",
+      title: wbSession.batchSchedule?.title || wbSession.title || "Live Class",
+      subject: wbSession.batchSchedule?.subject || null,
+      sourceEntityType: "WhiteboardSession",
+      sourceEntityId: params.id,
+      idempotencyKey: `LIVE_CLASS:${params.id}:${access.entityId}:${toISTDateKey()}`,
+      metadata: {
+        batchScheduleId: wbSession.batchScheduleId,
+        whiteboardSessionId: params.id,
+      },
+    }).catch((err) => console.error("[live_class_join_activity_error]", err));
 
     const studentUser = await prisma.user.findUnique({
       where: { id: session.user.id },

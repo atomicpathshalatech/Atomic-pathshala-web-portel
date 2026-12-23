@@ -122,6 +122,30 @@ export async function POST(request: Request) {
       metadata: { quizId: body.quizId, correct: body.correct, wrong: body.wrong },
     });
 
+    const student = await prisma.student.findUnique({ where: { userId: user.id }, select: { id: true } });
+    if (student) {
+      const { recordLearningActivity } = await import("@/lib/attendance/streak-engine");
+      await recordLearningActivity({
+        studentId: student.id,
+        category: "QUESTION_PRACTICE",
+        action: "SUBMITTED",
+        title: body.topic ? `${body.subject} — ${body.topic}` : `${body.subject} Practice Quiz`,
+        subject: body.subject,
+        topic: body.topic ?? null,
+        sourceEntityType: "QuizAttempt",
+        sourceEntityId: attempt.id,
+        idempotencyKey: `QUIZ_ATTEMPT:${attempt.id}`,
+        durationSeconds: body.timeTakenSec ?? 0,
+        questionsAttempted: body.correct + body.wrong,
+        correctAnswers: body.correct,
+        incorrectAnswers: body.wrong,
+        skippedQuestions: body.unattempted,
+        score: body.score,
+        accuracyPercent: body.accuracy,
+        isCompleted: true,
+      }).catch(() => {});
+    }
+
     return NextResponse.json({ attempt }, { status: 201 });
   } catch (error) {
     console.error("[Quiz attempt API]", error);

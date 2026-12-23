@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { allowedIncrement, parseContentKey } from "@/lib/video/watch-time";
+import { recordLearningActivity, toISTDateKey } from "@/lib/attendance/streak-engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
     });
     const add = allowedIncrement(beat.playedSec, existing ? Date.now() - existing.lastWatchedAt.getTime() : null);
     const now = new Date();
-    await prisma.videoWatch.upsert({
+    const watchRow = await prisma.videoWatch.upsert({
       where: { studentId_contentKey: { studentId: student.id, contentKey: beat.contentKey } },
       create: {
         studentId: student.id,
@@ -72,6 +73,35 @@ export async function POST(request: NextRequest) {
         lastWatchedAt: now,
       },
     });
+
+    if (watchRow.watchedSec >= 60) {
+      const { awardXp } = await import("@/lib/gamification/xp");
+      await awardXp(student.id, 15, "LECTURE_COMPLETED", {
+        lectureId: lectureId || batchScheduleId,
+        idempotencyKey: `RECORDED_LECTURE:${beat.contentKey}:${student.id}`,
+      }).catch((err) => console.error("[video_watch_xp_error]", err));
+    }
+
+    if (add > 0) {
+      const progressPercent =
+        beat.durationSec && beat.durationSec > 0 && beat.positionSec !== undefined
+          ? Math.min(100, Math.round((beat.positionSec / beat.durationSec) * 100))
+          : null;
+      await recordLearningActivity({
+        studentId: student.id,
+        category: "RECORDED_CLASS",
+        action: progressPercent !== null && progressPercent >= 90 ? "COMPLETED" : "WATCHED",
+        sourceEntityType: lectureId ? "Lecture" : "BatchSchedule",
+        sourceEntityId: lectureId || batchScheduleId,
+        idempotencyKey: `RECORDED_CLASS:${beat.contentKey}:${student.id}:${toISTDateKey(now)}`,
+        durationSeconds: add,
+        incrementDuration: true,
+        progressPercent,
+        isCompleted: progressPercent !== null && progressPercent >= 90,
+        occurredAt: now,
+      }).catch((err) => console.error("[video_watch_activity_error]", err));
+    }
+
     return apiSuccess({ tracked: true, added: add });
   } catch (error) {
     return handleApiError(error);

@@ -29,6 +29,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
       { href: "/team/doubt-booking", label: "Doubt Book Session", icon: "event_available", permission: PERMISSIONS.WHITEBOARD_ACCESS, description: "1-on-1 student doubt bookings and slots" },
       { href: "/team/batches", label: "Batches", icon: "groups", permission: PERMISSIONS.BATCH_READ, description: "Academic batches, courses & schedules" },
       { href: "/team/chapters", label: "Chapters", icon: "auto_stories", permission: PERMISSIONS.CHAPTER_READ, description: "Curriculum chapters and lecture plans" },
+      { href: "/team/class-strategy", label: "Class Strategy Engine", icon: "psychology_alt", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, description: "AI-powered YouTube & live class execution strategy generator" },
       { href: "/team/recorded-lectures", label: "Recorded Lectures", icon: "video_library", permission: PERMISSIONS.LECTURE_READ, superAdminOnly: true, description: "Video archive and lecture recordings" },
       { href: "/team/study-material", label: "Study Material", icon: "folder_open", permission: PERMISSIONS.STUDY_MATERIAL_MANAGE, description: "Formula sheets, mind maps, and chapter notes" },
       { href: "/team/tests", label: "Tests", icon: "quiz", permission: PERMISSIONS.TEST_READ, description: "Mock tests, blueprints and exams" },
@@ -97,6 +98,7 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
     items: [
       { href: "/team/role-preview", label: "View As / Role Preview", icon: "visibility", permission: PERMISSIONS.ROLE_MANAGE, superAdminOnly: true, description: "Simulate and inspect any employee or role portal experience" },
       { href: "/team/students", label: "Student Management", icon: "school", permission: PERMISSIONS.STUDENT_READ_ANY, description: "Student accounts, enrollments and academic records" },
+      { href: "/team/attendance", label: "Student Attendance", icon: "calendar_today", permission: PERMISSIONS.STUDENT_READ_ANY, description: "Student attendance, streaks, daily activity & manual corrections" },
       { href: "/team/users", label: "Team & Staff Management", icon: "badge", permission: PERMISSIONS.USER_READ, description: "Staff directories, user accounts, and credentials" },
       { href: "/team/id-cards", label: "ID Cards", icon: "id_card", permission: PERMISSIONS.USER_STATUS_MANAGE, description: "Staff ID card generation and dispatch" },
       { href: "/team/invitations", label: "Staff Invitations", icon: "mail", permission: PERMISSIONS.STAFF_INVITE, description: "Staff invitation and onboarding links" },

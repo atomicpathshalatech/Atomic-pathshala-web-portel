@@ -131,18 +131,79 @@ export async function finalizeAttempt(attemptId: string, isLate: boolean) {
   try {
     const correct = answerUpdates.length > 0 ? (await prisma.attemptAnswer.count({ where: { attemptId, isCorrect: true } })) : 0;
     const isDpp = attempt.test.testType === "DPP" || String(attempt.test.code ?? "").toUpperCase().startsWith("DPP");
-    const { awardXp } = await import("@/lib/gamification/xp");
-    await awardXp(attempt.studentId, Math.min(200, 20 + correct * 4), isDpp ? "DPP_COMPLETED" : "TEST_COMPLETED", {
-      attemptId,
-      testId: attempt.test.id,
-      correct,
+    const { awardActivityXp } = await import("@/lib/gamification/xp-engine");
+    await awardActivityXp({
+      studentId: attempt.studentId,
+      activityName: isDpp ? "DPP_COMPLETION" : "TEST_SUBMISSION",
+      sourceEntityId: attemptId,
+      idempotencyKey: `${isDpp ? "DPP_COMPLETION" : "TEST_SUBMISSION"}:${attemptId}:${attempt.studentId}`,
+      payload: { attemptId, testId: attempt.test.id, correct },
     });
+    if (correct > 0) {
+      await awardActivityXp({
+        studentId: attempt.studentId,
+        activityName: "CORRECT_ANSWER",
+        sourceEntityId: attemptId,
+        idempotencyKey: `TEST_CORRECT:${attemptId}:${attempt.studentId}`,
+        customXp: correct * 10,
+        payload: { attemptId, testId: attempt.test.id, correct },
+      });
+    }
+    const totalTestQuestions = attempt.test.sections.reduce((acc, s) => acc + s.questions.length, 0);
+    const scorePercent = totalTestQuestions > 0 ? Math.round((correct / totalTestQuestions) * 100) : 0;
+    if (scorePercent >= 80) {
+      await awardActivityXp({
+        studentId: attempt.studentId,
+        activityName: "TEST_PERFORMANCE",
+        sourceEntityId: attemptId,
+        idempotencyKey: `TEST_PERF:${attemptId}:${attempt.studentId}`,
+        payload: { attemptId, testId: attempt.test.id, scorePercent },
+      });
+    }
+
   } catch (err) {
     console.error("Failed to award XP on submission:", err);
   }
 
   // Compute and persist full deterministic test analysis
   try {
+    try {
+      const [correctCount, incorrectCount] =
+        answerUpdates.length > 0
+          ? await Promise.all([
+              prisma.attemptAnswer.count({ where: { attemptId, isCorrect: true } }),
+              prisma.attemptAnswer.count({ where: { attemptId, isCorrect: false } }),
+            ])
+          : [0, 0];
+      const isDpp = attempt.test.testType === "DPP" || String(attempt.test.code ?? "").toUpperCase().startsWith("DPP");
+      const attempted = correctCount + incorrectCount;
+      const totalQ = attempt.test.sections.reduce((acc, s) => acc + s.questions.length, 0);
+      const skipped = Math.max(0, totalQ - attempted);
+      const accuracyPercent = attempted > 0 ? Math.round((correctCount / attempted) * 1000) / 10 : 0;
+
+      const { recordLearningActivity } = await import("@/lib/attendance/streak-engine");
+      await recordLearningActivity({
+        studentId: attempt.studentId,
+        category: isDpp ? "DPP" : "TEST",
+        action: isLate ? "AUTO_SUBMITTED" : "SUBMITTED",
+        title: attempt.test.name,
+        sourceEntityType: isDpp ? "Dpp" : "Test",
+        sourceEntityId: attempt.test.id,
+        idempotencyKey: `${isDpp ? "DPP" : "TEST"}:${attemptId}`,
+        questionsAttempted: attempted,
+        correctAnswers: correctCount,
+        incorrectAnswers: incorrectCount,
+        skippedQuestions: skipped,
+        score,
+        maxScore: null,
+        accuracyPercent,
+        isCompleted: true,
+        metadata: { attemptId, testCode: attempt.test.code },
+      });
+    } catch (actErr) {
+      console.error("Failed to record test/DPP learning activity:", actErr);
+    }
+
     const { calculateAndStoreTestAnalysis } = await import("./analysis-engine");
     await calculateAndStoreTestAnalysis(attemptId);
   } catch (err) {

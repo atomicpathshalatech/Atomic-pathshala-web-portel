@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 type ScheduleWithTeacher = BatchSchedule & { teacher: (Teacher & { user: User }) | null };
 
 export default async function StudentDashboardPage() {
-  const { student } = await requireStudentSession();
+  const { student, teamPreview } = await requireStudentSession();
   const now = new Date();
   const istTodayKey = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -35,6 +35,17 @@ export default async function StudentDashboardPage() {
   }).format(now);
   const startOfToday = new Date(`${istTodayKey}T00:00:00+05:30`);
   const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+
+  let effectiveStreakDays = student.currentStreakDays;
+  if (!teamPreview && student.lastAttendanceDate !== istTodayKey) {
+    try {
+      const { recordAppOpenAttendance } = await import("@/lib/attendance/streak-engine");
+      const res = await recordAppOpenAttendance({ studentId: student.id, occurredAt: now });
+      effectiveStreakDays = res.streak.currentStreak;
+    } catch (err) {
+      console.error("[dashboard_attendance_error]", err);
+    }
+  }
 
   const enrollments = await prisma.batchEnrollment.findMany({
     where: { studentId: student.id, status: "ACTIVE" },
@@ -392,7 +403,7 @@ export default async function StudentDashboardPage() {
         greeting={greeting}
         firstName={firstName}
         targetExam={targetExam}
-        streakDays={student.currentStreakDays}
+        streakDays={effectiveStreakDays}
         todayDone={todayDone}
         todayTotal={todayScheduleCount}
         continueHref={continueHref}

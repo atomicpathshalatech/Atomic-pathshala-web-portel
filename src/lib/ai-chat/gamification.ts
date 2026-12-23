@@ -1,21 +1,12 @@
 import { getPrisma } from "@/lib/ai-chat/prisma";
 import { awardActivityXp } from "@/lib/gamification/xp-engine";
+import {
+  toISTDateKey,
+  previousISTDateKey,
+  recordAppOpenAttendance,
+} from "@/lib/attendance/streak-engine";
 
 const prisma = getPrisma();
-
-function isSameCalendarDay(a: Date, b: Date) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
-function isYesterday(previous: Date, now: Date) {
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  return isSameCalendarDay(previous, yesterday);
-}
 
 export async function awardXp(
   userId: string,
@@ -60,46 +51,44 @@ export async function awardXp(
 }
 
 export async function registerDailyActivity(userId: string) {
-  const profile = await prisma.userProfile.findUnique({ where: { userId } });
-  if (!profile) return;
-
   const now = new Date();
-  const last = profile.lastActiveDate;
+  const todayIST = toISTDateKey(now);
+  const yesterdayIST = previousISTDateKey(todayIST);
 
-  if (last && isSameCalendarDay(last, now)) {
-    return;
+  const profile = await prisma.userProfile.findUnique({ where: { userId } });
+  if (profile) {
+    const lastKey = profile.lastActiveDate ? toISTDateKey(profile.lastActiveDate) : null;
+    if (lastKey !== todayIST) {
+      const continuesStreak = lastKey === yesterdayIST;
+      const nextStreak = continuesStreak ? profile.currentStreak + 1 : 1;
+      const nextLongest = Math.max(profile.longestStreak, nextStreak);
+      try {
+        await prisma.userProfile.update({
+          where: { userId },
+          data: {
+            currentStreak: nextStreak,
+            longestStreak: nextLongest,
+            lastActiveDate: now,
+            xp: { increment: 5 },
+          },
+        });
+      } catch (err) {
+        console.warn("[ai-chat] userProfile daily update skipped:", err);
+      }
+    }
   }
 
-  const continuesStreak = last ? isYesterday(last, now) : false;
-  const nextStreak = continuesStreak ? profile.currentStreak + 1 : 1;
-  const nextLongest = Math.max(profile.longestStreak, nextStreak);
-
-  try {
-    await prisma.userProfile.update({
-      where: { userId },
-      data: {
-        currentStreak: nextStreak,
-        longestStreak: nextLongest,
-        lastActiveDate: now,
-        xp: { increment: 5 },
-      },
-    });
-  } catch (err) {
-    // UserProfile may not exist yet or may have been deleted concurrently
-    console.warn("[ai-chat] userProfile daily update skipped:", err);
-  }
-
-  // Award student daily login XP through centralized engine (ONCE_PER_DAY)
+  // Record authoritative student attendance & daily login XP in Asia/Kolkata
   try {
     const student = await prisma.student.findUnique({ where: { userId }, select: { id: true } });
     if (student) {
-      const todayStr = now.toISOString().split("T")[0];
+      await recordAppOpenAttendance({ studentId: student.id, occurredAt: now });
       await awardActivityXp({
         studentId: student.id,
         activityName: "DAILY_LOGIN",
-        sourceEntityId: todayStr,
-        idempotencyKey: `DAILY_LOGIN:${todayStr}:${student.id}`,
-        payload: { userId, loginDate: todayStr },
+        sourceEntityId: todayIST,
+        idempotencyKey: `DAILY_LOGIN:${todayIST}:${student.id}`,
+        payload: { userId, loginDate: todayIST },
       });
     }
   } catch (err) {
