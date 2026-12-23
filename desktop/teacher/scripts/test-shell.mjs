@@ -53,7 +53,7 @@ async function launch(env = {}) {
   return { app, page, home };
 }
 const external = (app) => app.evaluate(() => globalThis.__ext);
-const windows = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ id: w.id, url: w.webContents.getURL(), title: w.getTitle(), b: w.getBounds(), z: w.webContents.getZoomLevel(), fs: w.isFullScreen() })));
+const windows = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ id: w.id, url: w.webContents.getURL(), title: w.getTitle(), b: w.getBounds(), z: w.webContents.getZoomLevel(), fs: w.isFullScreen(), max: w.isMaximized() })));
 const tests = {
   async links() {
     const s = await portal();
@@ -141,7 +141,9 @@ const tests = {
     await page.waitForSelector("#h");
     const wa = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
     const w = (await windows(app))[0];
-    check(w.b.width <= wa.width && w.b.height <= wa.height, `window fits the screen (${wa.width}×${wa.height})`, w.b);
+    // A maximised window's frame lies up to 8 px outside the screen on each side; Windows does that for every app.
+    const frame = w.max && process.platform === "win32" ? 16 : 0;
+    check(w.b.width <= wa.width + frame && w.b.height <= wa.height + frame, `window fits the screen (${wa.width}×${wa.height})`, w.b);
     const mod = "Control";
     const key = (keyCode, modifiers = []) => app.evaluate(({ BrowserWindow }, k) => { const c = BrowserWindow.getAllWindows()[0].webContents; c.sendInputEvent({ type: "keyDown", ...k }); c.sendInputEvent({ type: "keyUp", ...k }); }, { keyCode, modifiers });
     await page.evaluate(() => { window.__mark = 1; });
