@@ -1,0 +1,88 @@
+# Builds and tests the Atomic Pathshala Windows app on a real Windows machine:
+# installs it, opens the live portal, updates from the previous release,
+# uninstalls. The files are under the run's Artifacts. It never publishes:
+# releasing is a separate, deliberate step (desktop/teacher/RELEASING.md).
+#
+# Optional repository secrets:
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD   code-signing certificate (.pfx as base64) → signed installer
+# Optional repository variables (Partner Center → Product identity) → real Store package:
+#   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME
+name: Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["desktop/**"]
+    paths: ["desktop/teacher/**", ".github/workflows/windows-app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop/teacher
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean install
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          node node_modules/electron/install.js
+      - name: Security check of shipped packages
+        run: npm audit --omit=dev
+      - name: Syntax check
+        run: Get-ChildItem src/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
+      - name: Fetch FFmpeg (checksum verified)
+        run: npm run fetch-ffmpeg
+      - name: Encoder tests
+        run: npm run test:encoder
+      - name: Window tests
+        run: npm run test:shell
+      - name: Build installer
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (-not $env:WIN_CSC_LINK) { Remove-Item Env:WIN_CSC_LINK, Env:WIN_CSC_KEY_PASSWORD -ErrorAction SilentlyContinue }
+          npm run dist
+      - name: Install / run / update / uninstall
+        run: ./scripts/test-installer.ps1
+      - name: Build Store package
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME || 'AtomicPathshala.TestOnly' }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=AtomicPathshalaTestOnly' }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Atomic Pathshala' }}
+        run: npm run dist:store
+      - name: Install the Store package (test certificate)
+        run: ./scripts/test-store-package.ps1
+      - name: Checksums
+        if: always()
+        run: |
+          Get-ChildItem dist -File | Where-Object { $_.Name -match '\.(exe|appx)$' } | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atomic-pathshala-windows
+          retention-days: 30
+          path: |
+            desktop/teacher/dist/*.exe
+            desktop/teacher/dist/*.blockmap
+            desktop/teacher/dist/*.appx
+            desktop/teacher/dist/latest.yml
+            desktop/teacher/dist/SHA256SUMS.txt
+            desktop/teacher/dist/evidence/**

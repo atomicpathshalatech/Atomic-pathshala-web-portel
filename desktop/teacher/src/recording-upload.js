@@ -24,6 +24,8 @@ const { buildArchiveArgs } = require("./encoder");
 const PART_BYTES = 16 * 1024 * 1024;
 let working = false;
 let ffmpegBin = null;
+let activeProc = null; // FFmpeg joining / converting a recording
+let closing = false;
 
 const recordingsRoot = () => path.join(app.getPath("userData"), "recordings");
 const jobsFile = () => path.join(recordingsRoot(), "pending.json");
@@ -70,23 +72,30 @@ function newRecordingDir(scheduleId, runId) {
 }
 
 /** After the class: queue its recording for joining + upload (and start if idle). */
-function queueRecording({ scheduleId, dir, encoder }) {
+function queueRecording({ scheduleId, dir, encoder, startNow = true }) {
   if (!scheduleId || !dir || !fs.existsSync(dir)) return;
   const jobs = readJobs();
   if (!jobs.some((j) => j.dir === dir)) jobs.push({ scheduleId, dir, encoder: encoder || "libopenh264", stage: "JOIN", createdAt: new Date().toISOString() });
   writeJobs(jobs);
-  void work();
+  if (startNow) void work();
 }
 
 function run(args) {
   return new Promise((resolve) => {
     const p = spawn(ffmpegBin, args, { windowsHide: true });
+    activeProc = p;
     let err = "";
     p.stderr.on("data", (d) => {
       err = (err + d.toString()).slice(-4000);
     });
-    p.on("exit", (code) => resolve({ code, err }));
-    p.on("error", (e) => resolve({ code: -1, err: String(e) }));
+    p.on("exit", (code) => {
+      if (activeProc === p) activeProc = null;
+      resolve({ code, err });
+    });
+    p.on("error", (e) => {
+      if (activeProc === p) activeProc = null;
+      resolve({ code: -1, err: String(e) });
+    });
   });
 }
 
@@ -177,7 +186,7 @@ async function processJob(job) {
 }
 
 async function work() {
-  if (working || !ffmpegBin) return;
+  if (working || closing || !ffmpegBin) return;
   working = true;
   try {
     for (;;) {
@@ -188,6 +197,7 @@ async function work() {
         writeJobs(readJobs().filter((j) => j.dir !== job.dir));
         fs.rmSync(job.dir, { recursive: true, force: true });
       } catch (e) {
+        if (closing) break; // the app is closing: the job carries on at the next start
         log(`job ${job.scheduleId} failed: ${e.message}`);
         status({ scheduleId: job.scheduleId, state: "FAILED" });
         updateJob(job.dir, { failedAt: new Date().toISOString(), error: String(e.message).slice(0, 300) });
@@ -206,4 +216,14 @@ function initRecordingUploads({ ffmpegPath }) {
   setInterval(() => void work(), 10 * 60_000).unref?.();
 }
 
-module.exports = { newRecordingDir, queueRecording, initRecordingUploads };
+/**
+ * The app is closing: stop a running conversion (it starts again next time).
+ * Left running, it would keep ffmpeg.exe in use and block the update that
+ * installs on exit.
+ */
+function stopRecordingWork() {
+  closing = true;
+  activeProc?.kill();
+}
+
+module.exports = { newRecordingDir, queueRecording, initRecordingUploads, stopRecordingWork };

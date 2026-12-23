@@ -15,7 +15,8 @@ stream keys.
 | `window.atomicDesktop` bridge (info, encoder API) | done |
 | Stage compositor in the teacher room (board + slide + camera → 1920×1080 video) | done — `src/lib/live-class/stage-compositor.ts` |
 | Built-in encoder (FFmpeg) → YouTube | done — `src/encoder.js`, `src/lib/live-class/desktop-streamer.ts` |
-| Signed installer | needs a code-signing certificate |
+| Microsoft Store package (signed by Microsoft) | builds — `npm run dist:store`, needs the Partner Center identity |
+| Signed installer for the website | needs a code-signing certificate |
 
 ## Run locally
 
@@ -73,7 +74,12 @@ with it (the installer copies them to `resources/ffmpeg`).
 
 ## Checks
 
+GitHub Actions → "Windows app" runs these on a real Windows machine, then
+installs, updates and uninstalls the built app. How to publish: `RELEASING.md`.
+
 ```bash
+npm run test:shell     # links, payment pop-ups, downloads, no internet, crash, small screens, closing mid-class
+pwsh scripts/test-installer.ps1   # after npm run dist; installs and removes the app on this PC
 ATOMIC_APP_URL=http://localhost:3217 npx electron . --smoke            # bridge present on the Atomic origin
 ATOMIC_APP_URL=http://localhost:3217 npx electron . --smoke-untrusted  # bridge absent anywhere else
 npm run test:encoder   # encoder → local RTMP ingest: format, keyframes, drop + reconnect, key redaction
