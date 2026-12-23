@@ -10,15 +10,14 @@ $r = New-Object IO.StreamReader ($zip.GetEntry("AppxManifest.xml").Open()); [xml
 $id = $m.Package.Identity
 Write-Host "Identity $($id.Name) $($id.Version) $($id.Publisher)"
 $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-$cer = Join-Path $env:TEMP "t.cer"; Export-Certificate $cert -FilePath $cer | Out-Null
-Import-Certificate $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+$cer = Join-Path $env:TEMP "t.cer"; Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
 $ok = $false
 try {
   & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $pkg; if ($LASTEXITCODE) { throw "signtool failed" }
   Add-AppxPackage $pkg
   $a = Get-AppxPackage $id.Name
-  $env:ATOMIC_NO_UPDATES = ""
   Start-Process "shell:AppsFolder\$($a.PackageFamilyName)!$($m.Package.Applications.Application.Id)"
   $end = (Get-Date).AddSeconds(45)
   while (-not $ok -and (Get-Date) -lt $end) { Start-Sleep 1; $ok = [bool](Get-Process "Atomic Pathshala" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -like "*WindowsApps*" }) }
