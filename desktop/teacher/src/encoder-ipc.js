@@ -21,7 +21,7 @@ const { existsSync } = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { EncoderRun, probeEncoders } = require("./encoder");
-const { newRecordingDir, queueRecording, initRecordingUploads } = require("./recording-upload");
+const { newRecordingDir, queueRecording, initRecordingUploads, stopRecordingWork } = require("./recording-upload");
 const { currentStageScheduleId } = require("./stage-window");
 
 function ffmpegPath() {
@@ -162,21 +162,43 @@ function registerEncoderIpc({ ipcMain, trustedSender }) {
     return current.run.status();
   });
 
-  app.on("before-quit", () => {
-    if (current) stopCurrent();
+  // Closing the app during a class: let FFmpeg finish the file and queue the
+  // recording first (a few seconds at most), then quit. Quitting straight
+  // away lost the class recording.
+  app.on("before-quit", (event) => {
+    quitting = true;
+    if (!current && !stopping) {
+      stopRecordingWork();
+      return;
+    }
+    event.preventDefault();
+    stopCurrent()
+      .catch((err) => encoderLog(`stop on quit: ${err && err.message}`))
+      .finally(() => app.quit());
   });
 }
 
-async function stopCurrent() {
+let quitting = false;
+let stopping = null; // the stop in progress, if any
+
+function stopCurrent() {
+  if (!current) return stopping || Promise.resolve();
   const c = current;
-  if (!c) return;
   current = null;
+  const p = finishRun(c).finally(() => {
+    if (stopping === p) stopping = null;
+  });
+  stopping = p;
+  return p;
+}
+
+async function finishRun(c) {
   try {
     await c.run.stop();
   } finally {
     if (powerSaveBlocker.isStarted(c.blockerId)) powerSaveBlocker.stop(c.blockerId);
     // The class is over (or the stream stopped): join + upload its recording.
-    if (c.recordDir) queueRecording({ scheduleId: c.scheduleId, dir: c.recordDir, encoder: c.encoder });
+    if (c.recordDir) queueRecording({ scheduleId: c.scheduleId, dir: c.recordDir, encoder: c.encoder, startNow: !quitting });
   }
 }
 

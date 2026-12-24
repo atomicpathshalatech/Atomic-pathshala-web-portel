@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILE = "ffmpeg-n9.0-latest-win64-lgpl-9.0.zip";
 const BASE = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dest = join(root, "vendor", "ffmpeg");
@@ -28,9 +27,13 @@ async function download(url) {
 }
 
 const checksums = (await download(`${BASE}/checksums.sha256`)).toString("utf8");
-const line = checksums.split(/\r?\n/).find((l) => l.trim().endsWith(FILE));
-if (!line) throw new Error(`${FILE} is not listed in checksums.sha256`);
-const expected = line.trim().split(/\s+/)[0].toLowerCase();
+// The newest release branch (n9.1, …) of the static LGPL build. The name was
+// once fixed here (n9.0) and every build broke when that branch was retired.
+const builds = [...checksums.matchAll(/^([0-9a-f]{64})\s+\*?(ffmpeg-n(\d+)\.(\d+)-latest-win64-lgpl-\3\.\4\.zip)\s*$/gim)]
+  .sort((a, b) => Number(b[3]) - Number(a[3]) || Number(b[4]) - Number(a[4]));
+if (!builds.length) throw new Error("No win64 LGPL release build is listed in checksums.sha256");
+const expected = builds[0][1].toLowerCase();
+const FILE = builds[0][2];
 
 console.log(`Downloading ${FILE}…`);
 const zip = await download(`${BASE}/${FILE}`);

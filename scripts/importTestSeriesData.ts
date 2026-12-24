@@ -22,12 +22,12 @@ try {
 } catch (e) {}
 
 const TARGET_DB_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://postgres.nsubtmwavgzfyxuhlmjx:AtomicPathshala9812@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true";
+  process.env.DATABASE_URL ?? "";
 
 const NEON_DB_URL =
-  process.env.NEON_DATABASE_URL ||
-  "postgresql://neondb_owner:npg_ai18FDPdAYyz@ep-floral-paper-ay3zi0t8-pooler.c-5.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+  process.env.NEON_DATABASE_URL ?? "";
+
+if (!TARGET_DB_URL || !NEON_DB_URL) throw new Error("Set DATABASE_URL and NEON_DATABASE_URL (never write them in this file).");
 
 const targetPrisma = new PrismaClient({
   datasources: { db: { url: TARGET_DB_URL } },

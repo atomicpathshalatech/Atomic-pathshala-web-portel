@@ -1,7 +1,7 @@
 {
   "name": "atomic-teacher-desktop",
   "productName": "Atomic Pathshala",
-  "version": "0.2.6",
+  "version": "1.0.0",
   "private": true,
   "description": "Atomic Pathshala Windows app for students and the team: opens the portal of whoever signs in, plus the teachers' built-in YouTube encoder.",
   "main": "src/main.js",
@@ -12,12 +12,15 @@
     "test:encoder": "node scripts/test-encoder.mjs",
     "test:e2e": "node scripts/test-desktop-e2e.mjs",
     "predist": "node scripts/fetch-ffmpeg.mjs",
-    "dist": "electron-builder --win nsis",
-    "dist:store": "electron-builder --win appx"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "dist:store": "node scripts/build-store.mjs",
+    "test:shell": "node scripts/test-shell.mjs",
+    "predist:store": "node scripts/fetch-ffmpeg.mjs"
   },
   "devDependencies": {
-    "electron": "44.4.5",
-    "electron-builder": "26.15.3"
+    "electron": "44.13.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.66.1"
   },
   "build": {
     "appId": "in.atomicpathshala.teacher",
@@ -46,15 +49,15 @@
       "deleteAppDataOnUninstall": false
     },
     "appx": {
-      "identityName": "REPLACE_WITH_PARTNER_CENTER_PACKAGE_IDENTITY_NAME",
-      "publisher": "CN=REPLACE_WITH_PARTNER_CENTER_PUBLISHER_ID",
       "publisherDisplayName": "Atomic Pathshala",
-      "applicationId": "AtomicPathshalaTeacher",
+      "applicationId": "AtomicPathshala",
       "displayName": "Atomic Pathshala",
       "backgroundColor": "#090D16",
       "languages": [
-        "en-US"
-      ]
+        "en-US",
+        "hi-IN"
+      ],
+      "artifactName": "Atomic-Pathshala-Store-${version}.${ext}"
     },
     "extraResources": [
       {
@@ -73,9 +76,29 @@
         "provider": "generic",
         "url": "https://pub-dfdc1ecb5e9b4183a8dc9ac9cc695380.r2.dev/desktop"
       }
-    ]
+    ],
+    "copyright": "Copyright © 2026 Atomic Pathshala",
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "hi"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
   },
   "dependencies": {
-    "electron-updater": "^6.8.9"
-  }
+    "electron-updater": "^6.8.11"
+  },
+  "overrides": {
+    "semver": "7.8.6"
+  },
+  "author": {
+    "name": "Atomic Pathshala"
+  },
+  "homepage": "https://atomicpathshala.in"
 }

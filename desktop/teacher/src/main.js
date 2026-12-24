@@ -19,7 +19,7 @@
  *   - every IPC call re-checks that it came from the trusted origin.
  */
 
-const { app, BrowserWindow, ipcMain, session, shell, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, session, screen, Menu, nativeImage } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { appUrl, isTrustedUrl } = require("./config");
@@ -27,17 +27,22 @@ const { registerEncoderIpc } = require("./encoder-ipc");
 const { registerStageIpc, closeStage } = require("./stage-window");
 const { registerYoutubeChatIpc, stopChat } = require("./youtube-chat");
 const { startSilentUpdates } = require("./updater");
+const { secureWindow, closeBlankDownloadWindows } = require("./window-security");
+const { addShortcuts, addEditMenu } = require("./window-input");
+const { log, pruneLogs, safeUrl } = require("./log");
 
 // Shown instead of Chromium's bare error page when the site cannot be
 // reached (no internet, Wi-Fi still connecting at start-up). It retries by
 // itself, so the app opens as soon as the connection is back.
-function offlinePage(target) {
+function offlinePage(target, message = "Check the internet connection. The app opens by itself as soon as it is back.") {
+  // In a script (not an onclick="…" attribute, where the quotes around the address ended the attribute and the button did nothing).
+  const address = JSON.stringify(target).replace(/</g, "\\u003c");
   const html = `<!doctype html><meta charset="utf-8"><title>Atomic Pathshala</title>
 <body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0d14;color:#e5e7eb;font-family:Segoe UI,system-ui,sans-serif;text-align:center">
 <div><h2 style="margin:0 0 8px">Connecting to Atomic Pathshala…</h2>
-<p style="color:#9ca3af;margin:0 0 16px">Check the internet connection. The app opens by itself as soon as it is back.</p>
-<button onclick="location.href=${JSON.stringify(target)}" style="padding:10px 18px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;cursor:pointer">Try again</button></div>
-<script>setTimeout(function(){location.href=${JSON.stringify(target)}},8000)</script></body>`;
+<p style="color:#9ca3af;margin:0 0 16px">${message}</p>
+<button id="retry" style="padding:10px 18px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;cursor:pointer">Try again</button></div>
+<script>function go(){location.href=${address}}document.getElementById("retry").onclick=go;setTimeout(go,8000)</script></body>`;
   return "data:text/html;charset=utf-8," + encodeURIComponent(html);
 }
 
@@ -78,6 +83,10 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
 
 let mainWindow = null;
 
+// Something unexpected in the background must not put a code dialog in front of a class.
+process.on("uncaughtException", (err) => log(`uncaught: ${err && err.stack ? err.stack : err}`));
+process.on("unhandledRejection", (err) => log(`unhandled: ${err && err.stack ? err.stack : err}`));
+
 function trustedSender(event) {
   const url = event.senderFrame?.url || "";
   return isTrustedUrl(url);
@@ -104,11 +113,15 @@ function createWindow() {
     : path.join(__dirname, "icon.png");
   const winIcon = nativeImage.createFromPath(iconPath);
 
+  // Never larger than the screen: a 1366×768 laptop at 125% scaling has only 1093×614 to give.
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  const small = area.width < 1440 || area.height < 900;
+
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
-    minHeight: 700,
+    width: Math.min(1440, area.width),
+    height: Math.min(900, area.height),
+    minWidth: Math.min(800, area.width),
+    minHeight: Math.min(500, area.height),
     show: !SMOKE || SMOKE_MINIMIZE,
     title: "Atomic Pathshala",
     icon: !winIcon.isEmpty() ? winIcon : path.join(__dirname, "icon.png"),
@@ -133,32 +146,64 @@ function createWindow() {
   }
 
   const wc = mainWindow.webContents;
-  wc.setWindowOpenHandler(({ url }) => {
-    if (isTrustedUrl(url)) return { action: "allow" };
-    if (/^https:\/\//.test(url)) shell.openExternal(url);
-    return { action: "deny" };
-  });
-  wc.on("will-navigate", (event, url) => {
-    if (!isTrustedUrl(url)) {
-      event.preventDefault();
-      if (/^https:\/\//.test(url)) shell.openExternal(url);
-    }
-  });
+  if (small && !SMOKE) mainWindow.maximize();
+  secureWindow(mainWindow, { icon: winIcon.isEmpty() ? undefined : winIcon });
+  addShortcuts(mainWindow);
+  addEditMenu(mainWindow);
   wc.on("will-attach-webview", (event) => event.preventDefault());
   // No connection: a friendly page that retries, not a blank error screen.
-  wc.on("did-fail-load", (_event, code, _desc, url, isMainFrame) => {
+  wc.on("did-fail-load", (_event, code, desc, url, isMainFrame) => {
     if (SMOKE || !isMainFrame || code === -3 /* aborted by a new navigation */) return;
     if (!isTrustedUrl(url)) return;
-    wc.loadURL(offlinePage(url));
+    log(`page not loaded (${code} ${desc}): ${safeUrl(url)}`);
+    wc.loadURL(offlinePage(url)).catch(() => undefined);
   });
+  if (!SMOKE) recoverFromCrashes(mainWindow);
 
-  mainWindow.loadURL(start);
+  // A failed load is handled by did-fail-load above.
+  mainWindow.loadURL(start).catch(() => undefined);
   mainWindow.on("closed", () => {
     mainWindow = null;
     closeStage(); // the offscreen stage never outlives the teacher's window
     stopChat();
   });
   return mainWindow;
+}
+
+/** The page process died or hangs: bring the portal back instead of leaving a white window. */
+function recoverFromCrashes(win) {
+  const wc = win.webContents;
+  let crashes = [];
+  wc.on("render-process-gone", (_event, details) => {
+    log(`page process gone: ${details.reason} (${details.exitCode})`);
+    if (details.reason === "clean-exit" || win.isDestroyed()) return;
+    const url = isTrustedUrl(wc.getURL()) ? wc.getURL() : appUrl().toString();
+    crashes = crashes.filter((t) => Date.now() - t < 60_000);
+    crashes.push(Date.now());
+    // Crashing over and over: wait on a plain page rather than spin.
+    const next = crashes.length > 3 ? offlinePage(url, "Something went wrong on this page. It reopens by itself in a few seconds.") : url;
+    setTimeout(() => {
+      if (!win.isDestroyed()) wc.loadURL(next).catch(() => undefined);
+    }, 500);
+  });
+  let asking = false;
+  win.on("unresponsive", async () => {
+    if (asking) return;
+    asking = true;
+    log("page not responding");
+    const { response } = await dialog.showMessageBox(win, {
+      type: "warning",
+      title: "Atomic Pathshala",
+      message: "This page is not responding.",
+      detail: "You can wait, or reload the page.",
+      buttons: ["Wait", "Reload"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    asking = false;
+    if (response === 1 && !win.isDestroyed()) wc.forcefullyCrashRenderer(); // reopened by render-process-gone
+  });
 }
 
 function registerIpc() {
@@ -223,6 +268,9 @@ async function runSmoke() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  pruneLogs();
+  log(`start ${app.getVersion()} electron ${process.versions.electron} ${process.platform} ${process.getSystemVersion()}`);
+  closeBlankDownloadWindows(session.defaultSession, () => mainWindow);
   hardenSession(session.defaultSession);
   registerIpc();
   if (SMOKE) {
@@ -230,7 +278,7 @@ app.whenReady().then(() => {
     return;
   }
   createWindow();
-  startSilentUpdates();
+  startSilentUpdates({ getWindow: () => mainWindow });
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

@@ -1,0 +1,146 @@
+# Builds and tests the Atomic Pathshala Windows app on a real Windows machine:
+# installs it, opens the live portal, updates from the previous release,
+# uninstalls. The files are under the run's Artifacts. It publishes only when
+# started by hand with "publish" set (desktop/teacher/RELEASING.md).
+#
+# Optional repository secrets:
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD   code-signing certificate (.pfx as base64) → signed installer
+# Optional repository variables (Partner Center → Product identity) → real Store package:
+#   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME
+# Needed to publish (the same secrets as the Android workflow):
+#   CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME
+name: Windows app
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "After all tests pass, publish to"
+        type: choice
+        options: ["nobody", "website", "website and installed apps"]
+        default: "nobody"
+  push:
+    branches: ["desktop/**"]
+    paths: ["desktop/teacher/**", ".github/workflows/windows-app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop/teacher
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean install
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          node node_modules/electron/install.js
+      - name: Security check of shipped packages
+        run: npm audit --omit=dev
+      - name: Syntax check
+        run: Get-ChildItem src/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit 1 } }
+      - name: Fetch FFmpeg (checksum verified)
+        run: npm run fetch-ffmpeg
+      - name: Encoder tests
+        run: npm run test:encoder
+      - name: Window tests
+        run: npm run test:shell
+      - name: Build installer
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (-not $env:WIN_CSC_LINK) { Remove-Item Env:WIN_CSC_LINK, Env:WIN_CSC_KEY_PASSWORD -ErrorAction SilentlyContinue }
+          npm run dist
+      - name: Install / run / update / uninstall
+        run: ./scripts/test-installer.ps1
+      - name: Build Store package
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME || 'AtomicPathshala.TestOnly' }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=AtomicPathshalaTestOnly' }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Atomic Pathshala' }}
+        run: npm run dist:store
+      - name: Install the Store package (test certificate)
+        run: ./scripts/test-store-package.ps1
+      - name: Checksums
+        if: always()
+        run: |
+          Get-ChildItem dist -File | Where-Object { $_.Name -match '\.(exe|appx)$' } | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atomic-pathshala-windows
+          retention-days: 30
+          path: |
+            desktop/teacher/dist/*.exe
+            desktop/teacher/dist/*.blockmap
+            desktop/teacher/dist/*.appx
+            desktop/teacher/dist/latest.yml
+            desktop/teacher/dist/SHA256SUMS.txt
+            desktop/teacher/dist/evidence/**
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish != 'nobody'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PUBLIC_BASE: https://pub-dfdc1ecb5e9b4183a8dc9ac9cc695380.r2.dev
+      ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: ${{ secrets.R2_BUCKET_NAME }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Storage secrets present
+        run: |
+          for n in ACCOUNT BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!n}" ] || { echo "::error::Storage secret missing for $n — nothing was published."; exit 1; }
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: atomic-pathshala-windows
+          path: dist
+      - name: Publish the tested installer
+        env:
+          TARGET: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          cd dist
+          VERSION=$(sed -n 's/^version: *//p' latest.yml); EXE=$(sed -n 's/^path: *//p' latest.yml)
+          grep " $EXE\$" SHA256SUMS.txt | tr -d '\r' | sha256sum -c -
+          LIVE=$(curl -fsS "$PUBLIC_BASE/apps/windows/latest.json" | jq -r .version)
+          echo "live $LIVE -> $VERSION"
+          up() { aws s3 cp "$1" "s3://$BUCKET/$2" --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --content-type "$3" --only-show-errors "${@:4}"; }
+          # A released file is never replaced by a different one under the same name.
+          if curl -fsSIo /dev/null "$PUBLIC_BASE/desktop/$EXE"; then
+            echo "::error::$EXE is already published — raise the version."; exit 1
+          fi
+          up "$EXE" "desktop/$EXE" application/vnd.microsoft.portable-executable
+          up "$EXE.blockmap" "desktop/$EXE.blockmap" application/octet-stream
+          # The public file must be byte for byte the tested one before anything points at it.
+          [ "$(curl -fsS "$PUBLIC_BASE/desktop/$EXE" | sha256sum | cut -d' ' -f1)" = "$(sha256sum "$EXE" | cut -d' ' -f1)" ]
+          jq -n --arg v "$VERSION" --arg f "$EXE" --argjson s "$(stat -c %s "$EXE")" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{platform:"windows",version:$v,key:("desktop/"+$f),fileName:$f,sizeBytes:$s,publishedAt:$t,notes:null}' > latest.json
+          up latest.json apps/windows/latest.json application/json --cache-control no-cache
+          if [ "$TARGET" = "website and installed apps" ]; then up latest.yml desktop/latest.yml text/yaml --cache-control no-cache; fi
+          curl -fsS "$PUBLIC_BASE/apps/windows/latest.json?t=$RANDOM"
+          echo "PUBLISHED $VERSION to $TARGET"
