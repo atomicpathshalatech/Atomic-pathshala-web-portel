@@ -6,6 +6,12 @@
 3. Continue only if the run is green. Download its `atomic-pathshala-windows` artifact.
 
 ## 2. Website release
+Easiest: GitHub → Actions → **Windows app** → Run workflow (branch `main`) → *publish*:
+- **website** — new downloads get this version; installed apps stay as they are.
+- **website and installed apps** — installed apps also update themselves. This can't be undone.
+
+By hand instead:
+
 Installed apps read `latest.yml` and update themselves, so this reaches every user.
 
 1. Unzip the artifact into one folder and compare the installer with `SHA256SUMS.txt`:
