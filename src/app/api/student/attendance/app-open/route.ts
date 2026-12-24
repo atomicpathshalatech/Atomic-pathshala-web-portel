@@ -19,15 +19,11 @@ export async function POST(request: NextRequest) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new UnauthorizedError();
 
-    if (session.user.role !== "STUDENT") {
-      return apiSuccess({ tracked: false, reason: "Non-student session" });
-    }
-
     const student = await prisma.student.findUnique({
       where: { userId: session.user.id },
       select: { id: true },
     });
-    if (!student) return apiError("Student profile not found.", 404);
+    if (!student) return apiSuccess({ tracked: false, reason: "No student profile" });
 
     const body = await request.json().catch(() => ({}));
     const meta = extractRequestMeta(request.headers);

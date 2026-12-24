@@ -211,7 +211,20 @@ export async function processHeartbeat(params: {
     })
     .catch(() => {});
 
-  if (params.role === "STUDENT") {
+  const mod = params.currentModule || "";
+  const isTeamModule =
+    mod === "Team Portal" ||
+    mod === "Content Studio" ||
+    mod === "Student Management" ||
+    mod === "Chapters" ||
+    mod === "Batches" ||
+    mod === "Teaching Schedule" ||
+    mod === "Live Classroom" ||
+    mod === "Analytics" ||
+    mod === "Performance Board" ||
+    mod.startsWith("/team");
+
+  if (params.role === "STUDENT" || !isTeamModule) {
     try {
       const student = await prisma.student.findUnique({
         where: { userId: params.userId },

@@ -21,7 +21,7 @@ export default async function StudentPortalLayout({
 
   let currentStreakDays = student?.currentStreakDays ?? 0;
   const todayIST = toISTDateKey(new Date());
-  if (student && !teamPreview && student.lastAttendanceDate !== todayIST) {
+  if (student && student.lastAttendanceDate !== todayIST) {
     try {
       const res = await recordAppOpenAttendance({ studentId: student.id });
       currentStreakDays = res.streak.currentStreak;
