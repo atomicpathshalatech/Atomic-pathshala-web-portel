@@ -5,7 +5,7 @@
 #
 # Optional repository secrets:
 #   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD   code-signing certificate (.pfx as base64) → signed installer
-# Optional repository variables (Partner Center → Product identity) → real Store package:
+# Optional repository variables, to override the Store identity set below (Partner Center → Product identity):
 #   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME
 # Needed to publish (the same secrets as the Android workflow):
 #   CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME
@@ -71,8 +71,8 @@ jobs:
         run: ./scripts/test-installer.ps1
       - name: Build Store package
         env:
-          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME || 'AtomicPathshala.TestOnly' }}
-          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=AtomicPathshalaTestOnly' }}
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME || 'AtomicPathshala.AtomicPathshala-NEETBoards' }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=C56E56EE-30F6-4F5D-9EB1-857D56BFCEC8' }}
           STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Atomic Pathshala' }}
         run: npm run dist:store
       - name: Install the Store package (test certificate)
