@@ -125,8 +125,9 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          sed -i 's/\r$//' SHA256SUMS.txt latest.yml # written on Windows
           VERSION=$(sed -n 's/^version: *//p' latest.yml); EXE=$(sed -n 's/^path: *//p' latest.yml)
-          grep " $EXE\$" SHA256SUMS.txt | tr -d '\r' | sha256sum -c -
+          grep " $EXE\$" SHA256SUMS.txt | sha256sum -c -
           LIVE=$(curl -fsS "$PUBLIC_BASE/apps/windows/latest.json" | jq -r .version)
           echo "live $LIVE -> $VERSION"
           up() { aws s3 cp "$1" "s3://$BUCKET/$2" --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --content-type "$3" --only-show-errors "${@:4}"; }
