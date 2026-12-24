@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Clock, Flame, Radio, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Clock, Flame, Radio, ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 
 export interface NextEventInfo {
   title: string;
@@ -17,6 +17,7 @@ export interface ProgressCardProps {
   firstName: string;
   targetExam: string;
   streakDays: number;
+  xpPoints?: number;
   /** today's real plan, from scheduled classes/DPP vs what the student has done */
   todayDone: number;
   todayTotal: number;
@@ -42,6 +43,7 @@ export function ProgressCard({
   firstName,
   targetExam,
   streakDays,
+  xpPoints = 0,
   todayDone,
   todayTotal,
   continueHref,
@@ -79,10 +81,22 @@ export function ProgressCard({
           </span>
         </div>
 
-        {/* Streak Badge */}
-        <div className="flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/30 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md">
-          <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400 animate-pulse" />
-          <span>{streakDays}d</span>
+        {/* XP + Streak Badges */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            href="/rewards"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-xs font-bold text-amber-100 backdrop-blur-md hover:bg-white/25 transition"
+          >
+            <Sparkles className="w-3 h-3 text-yellow-300" />
+            <span>{xpPoints.toLocaleString()} XP</span>
+          </Link>
+          <Link
+            href="/attendance"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/30 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md hover:bg-amber-500/30 transition"
+          >
+            <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400 animate-pulse" />
+            <span>{streakDays}d</span>
+          </Link>
         </div>
       </div>
 

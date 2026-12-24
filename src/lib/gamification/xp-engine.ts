@@ -62,11 +62,18 @@ export function dateOnlyUTC(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-function startOfWeekUTC(d: Date): Date {
-  const date = dateOnlyUTC(d);
-  const day = date.getUTCDay();
-  const diff = date.getUTCDate() - day + (day === 0 ? -6 : 1); // Monday start
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), diff));
+function startOfWeekIST(d: Date): Date {
+  const istKey = toISTDateKey(d);
+  const parts = istKey.split("-").map(Number);
+  const y = parts[0] ?? 1970;
+  const m = parts[1] ?? 1;
+  const dayNum = parts[2] ?? 1;
+  const utcDay = new Date(Date.UTC(y, m - 1, dayNum));
+  const dow = utcDay.getUTCDay();
+  const diff = dayNum - dow + (dow === 0 ? -6 : 1); // Monday start in IST
+  const monday = new Date(Date.UTC(y, m - 1, diff));
+  const mondayKey = monday.toISOString().slice(0, 10);
+  return getISTDayBounds(mondayKey).start;
 }
 
 /**
@@ -152,7 +159,7 @@ export async function awardActivityXp(params: ProcessRewardParams): Promise<Rewa
   // 3. Frequency & Limit Checks (Asia/Kolkata calendar day)
   const todayIST = toISTDateKey(now);
   const todayStart = getISTDayBounds(todayIST).start;
-  const weekStart = startOfWeekUTC(now);
+  const weekStart = startOfWeekIST(now);
 
   if (rule.frequencyLimit === "ONCE_LIFETIME") {
     const previous = await prisma.xPTransaction.count({

@@ -404,6 +404,7 @@ export default async function StudentDashboardPage() {
         firstName={firstName}
         targetExam={targetExam}
         streakDays={effectiveStreakDays}
+        xpPoints={student.xp}
         todayDone={todayDone}
         todayTotal={todayScheduleCount}
         continueHref={continueHref}

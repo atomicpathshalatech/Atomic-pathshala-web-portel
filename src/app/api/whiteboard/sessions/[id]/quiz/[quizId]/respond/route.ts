@@ -72,6 +72,29 @@ export async function POST(
 
     await pushQuizMetrics(quiz.id);
 
+    try {
+      const { awardActivityXp } = await import("@/lib/gamification/xp-engine");
+      await awardActivityXp({
+        studentId: access.entityId,
+        activityName: "LIVE_CLASS_PARTICIPATION",
+        sourceEntityId: quiz.id,
+        idempotencyKey: `LIVE_PARTICIPATION:${quiz.id}:${access.entityId}`,
+        payload: { whiteboardSessionId: params.id, quizId: quiz.id },
+      });
+      if (isCorrect) {
+        await awardActivityXp({
+          studentId: access.entityId,
+          activityName: "CORRECT_ANSWER",
+          sourceEntityId: quiz.id,
+          idempotencyKey: `LIVE_QUIZ_CORRECT:${quiz.id}:${access.entityId}`,
+          customXp: 10,
+          payload: { whiteboardSessionId: params.id, quizId: quiz.id },
+        });
+      }
+    } catch (xpErr) {
+      console.error("[live_quiz_xp_error]", xpErr);
+    }
+
     // isCorrect is deliberately withheld here too — students find out at
     // reveal, not the instant they answer, so the fastest responders can't
     // tip off everyone else still deciding.

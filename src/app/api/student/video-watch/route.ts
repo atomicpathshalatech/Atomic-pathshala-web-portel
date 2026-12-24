@@ -35,16 +35,35 @@ export async function POST(request: NextRequest) {
 
     let lectureId: string | null = null;
     let batchScheduleId: string | null = null;
+    let videoTitle: string | null = null;
+    let videoSubject: string | null = null;
+    let videoChapter: string | null = null;
+
     if (key.kind === "lecture") {
-      const lecture = await prisma.lecture.findUnique({ where: { id: key.id }, select: { id: true } });
+      const lecture = await prisma.lecture.findUnique({
+        where: { id: key.id },
+        select: {
+          id: true,
+          title: true,
+          chapter: { select: { title: true, subject: { select: { title: true } } } },
+        },
+      });
       if (!lecture) return apiError("Unknown video", 404);
       lectureId = lecture.id;
+      videoTitle = lecture.title;
+      videoChapter = lecture.chapter?.title ?? null;
+      videoSubject = lecture.chapter?.subject?.title ?? null;
     } else {
-      const schedule = await prisma.batchSchedule.findUnique({ where: { id: key.id }, select: { id: true, batchId: true } });
+      const schedule = await prisma.batchSchedule.findUnique({
+        where: { id: key.id },
+        select: { id: true, batchId: true, title: true, subject: true },
+      });
       if (!schedule) return apiError("Unknown video", 404);
       const enrolled = await prisma.batchEnrollment.count({ where: { studentId: student.id, batchId: schedule.batchId, status: "ACTIVE" } });
       if (!enrolled) return apiError("Not enrolled", 403);
       batchScheduleId = schedule.id;
+      videoTitle = schedule.title;
+      videoSubject = schedule.subject ?? null;
     }
 
     const existing = await prisma.videoWatch.findUnique({
@@ -91,6 +110,9 @@ export async function POST(request: NextRequest) {
         studentId: student.id,
         category: "RECORDED_CLASS",
         action: progressPercent !== null && progressPercent >= 90 ? "COMPLETED" : "WATCHED",
+        title: videoTitle,
+        subject: videoSubject,
+        chapter: videoChapter,
         sourceEntityType: lectureId ? "Lecture" : "BatchSchedule",
         sourceEntityId: lectureId || batchScheduleId,
         idempotencyKey: `RECORDED_CLASS:${beat.contentKey}:${student.id}:${toISTDateKey(now)}`,

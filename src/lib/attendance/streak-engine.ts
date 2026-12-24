@@ -342,7 +342,7 @@ export async function recordLearningActivity(params: RecordLearningActivityParam
   const incorrectAnswers = Math.max(0, Math.floor(params.incorrectAnswers ?? 0));
   const skippedQuestions = Math.max(0, Math.floor(params.skippedQuestions ?? 0));
 
-  return prisma.$transaction(
+  const txResult = await prisma.$transaction(
     async (tx) => {
       let event;
       let isNewEvent = false;
@@ -481,6 +481,24 @@ export async function recordLearningActivity(params: RecordLearningActivityParam
     },
     { timeout: 10000 }
   );
+
+  // Award DAILY_STUDY_STREAK (15 XP, ONCE_PER_DAY) on first learning activity of the IST day
+  if (params.category !== "APP_OPEN") {
+    try {
+      const { awardActivityXp } = await import("@/lib/gamification/xp-engine");
+      await awardActivityXp({
+        studentId: params.studentId,
+        activityName: "DAILY_STUDY_STREAK",
+        sourceEntityId: attendanceDate,
+        idempotencyKey: `DAILY_STUDY_STREAK:${attendanceDate}:${params.studentId}`,
+        payload: { attendanceDate, category: params.category },
+      });
+    } catch (err) {
+      console.error("[daily_study_streak_xp_error]", err);
+    }
+  }
+
+  return txResult;
 }
 
 /**
