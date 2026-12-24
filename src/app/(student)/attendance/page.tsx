@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireStudentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
-import { toISTDateKey } from "@/lib/attendance/streak-engine";
+import { recordAppOpenAttendance, toISTDateKey } from "@/lib/attendance/streak-engine";
 import { getStudentDailyReport } from "@/lib/attendance/daily-report";
 import { AttendanceDashboardClient } from "@/components/student/AttendanceDashboardClient";
 
@@ -12,9 +12,27 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function StudentAttendancePage() {
-  const { student } = await requireStudentSession();
+  const { student: initialStudent } = await requireStudentSession();
   const todayIST = toISTDateKey(new Date());
   const month = todayIST.slice(0, 7);
+
+  if (initialStudent.lastAttendanceDate !== todayIST) {
+    await recordAppOpenAttendance({ studentId: initialStudent.id }).catch(() => {});
+  }
+
+  const student =
+    (await prisma.student.findUnique({
+      where: { id: initialStudent.id },
+      select: {
+        id: true,
+        currentStreakDays: true,
+        longestStreakDays: true,
+        totalPresentDays: true,
+        totalActiveDays: true,
+        lastAttendanceDate: true,
+        streakStartDate: true,
+      },
+    })) ?? initialStudent;
 
   const [monthRows, dailyReport] = await Promise.all([
     prisma.studentAttendance.findMany({

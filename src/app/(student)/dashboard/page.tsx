@@ -37,7 +37,7 @@ export default async function StudentDashboardPage() {
   const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
 
   let effectiveStreakDays = student.currentStreakDays;
-  if (!teamPreview && student.lastAttendanceDate !== istTodayKey) {
+  if (student.lastAttendanceDate !== istTodayKey) {
     try {
       const { recordAppOpenAttendance } = await import("@/lib/attendance/streak-engine");
       const res = await recordAppOpenAttendance({ studentId: student.id, occurredAt: now });

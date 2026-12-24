@@ -280,7 +280,6 @@ export function StudentShell({
 
   // Sync app-open attendance once per IST day / foreground resume
   useEffect(() => {
-    if (teamPreview) return;
     const getISTDay = () =>
       new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
@@ -314,7 +313,7 @@ export function StudentShell({
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [teamPreview]);
+  }, []);
 
   if (isExamAttempt || isLiveClass || isRecordedPlayer) {
     return (
