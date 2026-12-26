@@ -59,6 +59,27 @@ test("multi-correct 'options B and D' is read as a set", () => {
   assert.equal(r.confidence, "explicit");
 });
 
+test("'answer is B and energy...' is read as B, NOT [B,E] (word-initial guard)", () => {
+  const r = deriveConcludedOption("Hence the correct answer is B and energy is conserved here.", OPTS);
+  assert.deepEqual(r.keys, ["B"]);
+  assert.equal(r.confidence, "explicit");
+});
+
+test("'answer is C and double-counting...' is not read as [C,D]", () => {
+  const r = deriveConcludedOption("Therefore the answer is C and dividing further changes nothing.", OPTS);
+  assert.deepEqual(r.keys, ["C"]);
+});
+
+test("'Band D' (word) does not become the set [B,D]", () => {
+  const r = deriveConcludedOption("The marching Band D played; so the final answer is A.", OPTS);
+  assert.deepEqual(r.keys, ["A"]);
+});
+
+test("real pair still works: 'the answer is B and D'", () => {
+  const r = deriveConcludedOption("After checking each, the answer is B and D.", OPTS);
+  assert.deepEqual(r.keys, ["B", "D"]);
+});
+
 test("prose with no option named → confidence none (never a false mismatch)", () => {
   const r = deriveConcludedOption("The net force balances out and the body stays in equilibrium.", OPTS);
   assert.deepEqual(r.keys, []);
@@ -126,6 +147,39 @@ test("a single confident reading cannot invalidate a multi-correct stored key", 
     type: "MULTIPLE_CORRECT",
     correctOptionIds: ["B", "D"],
     solution: "Clearly Final Answer : Option (B).",
+    options: OPTS,
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.confident, false);
+});
+
+test("overlap is not a mismatch: stored [B] vs read [B,E] noise → ok, not confident", () => {
+  const r = assertAnswerConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["B"],
+    solution: "Option B is correct. Final Answer : Option (B) and E would need ionisation.",
+    options: OPTS,
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.confident, false);
+});
+
+test("disjoint multi is still caught: stored [D] vs read [A,B]", () => {
+  const r = assertAnswerConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["D"],
+    solution: "The answer is A and B are the valid pair here.",
+    options: OPTS,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.confident, true);
+});
+
+test("empty stored key is not treated as an answer/solution conflict", () => {
+  const r = assertAnswerConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: [],
+    solution: "Final Answer : Option (B)",
     options: OPTS,
   });
   assert.equal(r.ok, true);

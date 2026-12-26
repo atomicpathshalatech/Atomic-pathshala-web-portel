@@ -109,8 +109,15 @@ export function deriveConcludedOption(
   if (explicitLetters.length > 0) {
     // "B and D" style: if the last explicit marker is immediately followed by
     // "and/," + another parenthesised/plain letter, capture the pair.
+    // Each letter must be a STANDALONE token (bounded by non-alphanumerics), so
+    // "the answer is B and energy is conserved" does NOT read as options [B, E] —
+    // the lookarounds stop a word-initial letter ("e" of "energy") being captured.
     const tail = text.slice(-80);
-    const multi = Array.from(tail.matchAll(/\(?\s*([A-Ha-h1-9])\s*\)?\s*(?:and|,|एवं|और|&)\s*\(?\s*([A-Ha-h1-9])\s*\)?/gi));
+    const multi = Array.from(
+      tail.matchAll(
+        /(?<![A-Za-z0-9])([A-Ha-h1-9])(?![A-Za-z0-9])\s*\)?\s*(?:and|,|एवं|और|&)\s*\(?\s*([A-Ha-h1-9])(?![A-Za-z0-9])/gi
+      )
+    );
     if (multi.length > 0) {
       const last = multi[multi.length - 1]!;
       const pair = normalizeKeys([tokenToLetter(last[1]!), tokenToLetter(last[2]!)]);
@@ -191,10 +198,28 @@ export function assertAnswerConsistency(input: {
     return { ok: true, confident: true, concluded, stored, confidence };
   }
 
-  // Edge case: stored is multi-correct but we only confidently read one option.
-  // A single-option reading can't disprove a multi-correct key, so don't block.
-  if (stored.length > 1 && concluded.length === 1) {
-    return { ok: true, confident: false, concluded, stored, confidence, reason: "single reading cannot verify a multi-correct key" };
+  // Only a DISJOINT reading is a true contradiction — "stored A, solution
+  // concludes B", with NO option in common. When the sets overlap (the stored
+  // answer is among what the solution concludes, e.g. stored [B] vs read
+  // [B, D]), the extra letter is almost always parse noise ("option E is
+  // wrong") or a genuinely multi-correct solution; we never hard-flag those,
+  // because the stored answer IS supported by the solution. An empty stored key
+  // is a separate data problem (missing key), not an answer/solution conflict,
+  // so it is not flagged here either.
+  const storedSet = new Set(stored);
+  const overlaps = stored.length > 0 && concluded.some((k) => storedSet.has(k));
+  if (stored.length === 0 || overlaps) {
+    return {
+      ok: true,
+      confident: false,
+      concluded,
+      stored,
+      confidence,
+      reason:
+        stored.length === 0
+          ? "no stored answer key to compare (separate data issue)"
+          : "stored answer is among the solution's concluded options (extra letters treated as noise)",
+    };
   }
 
   return {
