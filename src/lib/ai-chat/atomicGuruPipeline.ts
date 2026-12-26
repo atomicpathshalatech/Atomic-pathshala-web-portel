@@ -423,7 +423,13 @@ export async function recordQuizAnswer({
   // index, score against the solution. This closes the gap where a row saved
   // before the generation-time reconcile, or a client-supplied fallback index,
   // marks a student wrong for the very answer the displayed solution proves.
-  const reconciledIndex = deriveConcludedIndex(finalSolution, finalOptions);
+  //
+  // We require an EXPLICIT answer marker ("Final Answer: Option X") before
+  // overriding the stored key — a bare trailing "(1)" in an explanation is
+  // often a step/figure/citation number, not the answer, and must NEVER flip a
+  // student's score. deriveConcludedIndex also range-checks the index against
+  // the actual option count, so a non-existent option can never be chosen.
+  const reconciledIndex = deriveConcludedIndex(finalSolution, finalOptions, "explicit");
   if (reconciledIndex !== null && reconciledIndex !== correctIndex) {
     if (process.env.NODE_ENV !== "production" || Math.random() < 0.2) {
       console.warn(

@@ -96,16 +96,42 @@ export function deriveConcludedOption(
   solution: string | null | undefined,
   options?: unknown
 ): ConcludedOption {
+  const raw = readConcluded(solution, options);
+  if (raw.keys.length === 0) return raw;
+
+  // Clamp to options that ACTUALLY exist. A stray standalone "(E)" in a
+  // 4-option question is not a real conclusion — dropping it stops a
+  // non-existent option being reported as the answer. Only clamps when the
+  // option set is known; if everything is dropped, the reading is "none".
+  const validLetters = Object.keys(optionsToMap(options));
+  if (validLetters.length === 0) return raw;
+  const kept = raw.keys.filter((k) => validLetters.includes(k));
+  if (kept.length === raw.keys.length) return raw;
+  return { keys: kept, confidence: kept.length ? raw.confidence : "none" };
+}
+
+function readConcluded(
+  solution: string | null | undefined,
+  options?: unknown
+): ConcludedOption {
   const text = typeof solution === "string" ? solution.trim() : "";
   if (!text) return { keys: [], confidence: "none" };
 
   // 1. Explicit marker(s). Collect all, keep the last; if several distinct
   //    letters are explicitly named together at the tail ("B and D"), treat as a set.
-  const explicitLetters: string[] = [];
+  //    Prefer alphabetic option letters over a bare number: "the value is 3, so
+  //    the answer is B" should read as B, not C — a loose number is the weaker
+  //    signal and is only used when NO option letter was explicitly marked.
+  const alphaLetters: string[] = [];
+  const numberLetters: string[] = [];
   for (const m of text.matchAll(EXPLICIT)) {
-    const letter = tokenToLetter(m[1]!);
-    if (letter) explicitLetters.push(letter);
+    const raw = m[1]!;
+    const letter = tokenToLetter(raw);
+    if (!letter) continue;
+    if (/^[A-Ha-h]$/.test(raw)) alphaLetters.push(letter);
+    else numberLetters.push(letter);
   }
+  const explicitLetters = alphaLetters.length > 0 ? alphaLetters : numberLetters;
   if (explicitLetters.length > 0) {
     // "B and D" style: if the last explicit marker is immediately followed by
     // "and/," + another parenthesised/plain letter, capture the pair.

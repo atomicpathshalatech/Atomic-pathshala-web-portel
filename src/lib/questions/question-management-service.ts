@@ -197,6 +197,14 @@ export async function createQuestion(
     }
   }
 
+  // On a confident mismatch in "warn" mode, don't block — but never let the row
+  // pass as reviewed: flag it NEEDS_REVIEW so the import / auto-draft / pool
+  // paths surface it in the review queue (manual create/edit use "block" and
+  // never reach here on a mismatch).
+  if (answerConsistencyWarning) {
+    data = { ...data, aiAuditStatus: "NEEDS_REVIEW" };
+  }
+
   // 1. Canonical, metadata-independent fingerprint (statement + options).
   const primary = primaryTranslation(validTranslations);
   const fingerprint =

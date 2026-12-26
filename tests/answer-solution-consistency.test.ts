@@ -153,15 +153,29 @@ test("a single confident reading cannot invalidate a multi-correct stored key", 
   assert.equal(r.confident, false);
 });
 
-test("overlap is not a mismatch: stored [B] vs read [B,E] noise → ok, not confident", () => {
+test("non-existent extra letter is dropped, leaving a clean confident match", () => {
   const r = assertAnswerConsistency({
     type: "SINGLE_CORRECT",
     correctOptionIds: ["B"],
     solution: "Option B is correct. Final Answer : Option (B) and E would need ionisation.",
     options: OPTS,
   });
+  // E is not a real option here, so it is clamped away → solution reads [B],
+  // which matches the stored key: a confident, correct match (no false mismatch).
   assert.equal(r.ok, true);
-  assert.equal(r.confident, false);
+  assert.equal(r.confident, true);
+  assert.deepEqual(r.concluded, ["B"]);
+});
+
+test("overlap with a REAL extra option is not a mismatch (stored [B] vs read [B,C])", () => {
+  const r = assertAnswerConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["B"],
+    solution: "After analysis the answer is B and C are both plausible.",
+    options: OPTS,
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.confident, false); // overlap (B shared) → not a confident conflict
 });
 
 test("disjoint multi is still caught: stored [D] vs read [A,B]", () => {
@@ -231,4 +245,33 @@ test("index adapter: unreadable solution → null (keep stored index)", () => {
 
 test("index adapter: out-of-range letter for a 4-option quiz → null", () => {
   assert.equal(deriveConcludedIndex("Final Answer : Option (F)", OPTS_ARR), null);
+});
+
+// ── #1 student-eval safety: explicit marker required ──────────────────────────
+test("index adapter: bare trailing (1) is NOT treated as the answer at explicit", () => {
+  // A trailing "(1)" is usually a step/figure/citation number, not the answer.
+  assert.equal(deriveConcludedIndex("See step (1) above; the forces balance.", OPTS_ARR, "explicit"), null);
+});
+
+test("index adapter: explicit marker still reconciles at explicit", () => {
+  assert.equal(deriveConcludedIndex("Working... Final Answer : Option (B)", OPTS_ARR, "explicit"), 1);
+});
+
+// ── #2 clamp to real options ──────────────────────────────────────────────────
+test("concluded letter that is not a real option is dropped (E in a 4-option set)", () => {
+  const r = deriveConcludedOption("Clearly, Final Answer : Option (E)", OPTS);
+  assert.deepEqual(r.keys, []);
+  assert.equal(r.confidence, "none");
+});
+
+test("clamp keeps valid letters and drops only the invalid one", () => {
+  const r = deriveConcludedOption("Hence the answer is B and E too were considered.", OPTS);
+  // "B and E": E is not a real option here → only B survives.
+  assert.deepEqual(r.keys, ["B"]);
+});
+
+// ── #3 prefer an explicit option letter over a bare number ────────────────────
+test("letter wins over a bare number: 'ans is 3 ... Final Answer: Option B' → B", () => {
+  const r = deriveConcludedOption("The ans is 3 somewhere. Final Answer : Option B", OPTS);
+  assert.deepEqual(r.keys, ["B"]);
 });
