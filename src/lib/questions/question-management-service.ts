@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { questionFingerprint } from "@/lib/pyq/fingerprint";
 import { withNewQuestionCode } from "@/lib/questions/create-with-code";
 import { sanitizeTranslationsForCreate, validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
+import { assertAnswerConsistency, type ConsistencyResult } from "@/lib/questions/answer-consistency";
 
 /**
  * ATOMIC QUESTION BANK — centralized question creation service.
@@ -81,6 +82,21 @@ export interface CreateQuestionOptions {
   auditUserId?: string | null;
   /** Extra context recorded on the audit log / duplicate note. */
   sourceLabel?: string;
+  /**
+   * Module 5 — answer ↔ solution consistency gate. For every translation that
+   * has a written solution, check that the option the solution CONFIDENTLY
+   * concludes matches the stored correct key (the "displayed A but solution
+   * proves B" bug). Only a confident, explicit contradiction ever triggers it;
+   * a prose solution that names no option is never treated as a mismatch.
+   *   - "block" : throw (400) on a confident mismatch — used by manual
+   *               create/edit so a teacher fixes it before it is saved.
+   *   - "warn"  : don't throw; still create, but return the result and record
+   *               a best-effort audit — the default, so bulk/import/AI paths
+   *               (which demote to NEEDS_REVIEW themselves) are never broken.
+   *   - "off"   : skip the check entirely.
+   * Default: "warn".
+   */
+  answerConsistency?: "block" | "warn" | "off";
 }
 
 export interface CreateQuestionResult {
@@ -91,6 +107,12 @@ export interface CreateQuestionResult {
   fingerprint: string;
   /** id of the existing exact match, when deduped (block-exact) or warned. */
   duplicateOfId?: string;
+  /**
+   * Set when the answer-consistency gate ran in "warn" mode and found a
+   * confident mismatch (the question was still created). Callers can surface
+   * this to flag the row for review. Absent when there was no mismatch.
+   */
+  answerConsistencyWarning?: ConsistencyResult;
 }
 
 /**
@@ -124,7 +146,7 @@ export async function createQuestion(
   translations: TranslationInput[],
   options: CreateQuestionOptions = {}
 ): Promise<CreateQuestionResult> {
-  const { dedup = "block-exact", sourceLabel } = options;
+  const { dedup = "block-exact", sourceLabel, answerConsistency = "warn" } = options;
 
   const validTranslations = sanitizeTranslationsForCreate(translations);
   if (validTranslations.length === 0) {
@@ -143,6 +165,36 @@ export async function createQuestion(
       new Error(`Question creation rejected: ${answerKeyCheck.error}`),
       { statusCode: 400 }
     );
+  }
+
+  // Module 5 — answer ↔ solution consistency gate. Check every translation that
+  // carries a written solution against its own stored correct key. Stops the
+  // "displayed answer A, solution proves B" bug at the single canonical create
+  // path shared by manual, AI-draft, import and PYQ callers.
+  let answerConsistencyWarning: ConsistencyResult | undefined;
+  if (answerConsistency !== "off") {
+    for (const t of validTranslations) {
+      if (!t.solution || !String(t.solution).trim()) continue;
+      const check = assertAnswerConsistency({
+        type: data.type as string | null | undefined,
+        correctOptionIds: t.correctOptionIds,
+        solution: t.solution,
+        options: t.options,
+      });
+      if (!check.ok) {
+        if (answerConsistency === "block") {
+          throw Object.assign(
+            new Error(
+              `Question creation rejected: the ${t.language} solution concludes a different option than the stored answer. ${check.reason}`
+            ),
+            { statusCode: 400 }
+          );
+        }
+        // "warn": remember the first confident mismatch and keep going.
+        answerConsistencyWarning = check;
+        break;
+      }
+    }
   }
 
   // 1. Canonical, metadata-independent fingerprint (statement + options).
@@ -170,11 +222,12 @@ export async function createQuestion(
       // "warn": create below, but remember to link the pair afterwards.
       const result = await insert(data, validTranslations, fingerprint, options);
       await recordDuplicateCandidate(existing.id, result.question.id, primary?.language ?? "ENGLISH", sourceLabel);
-      return { ...result, duplicateOfId: existing.id };
+      return { ...result, duplicateOfId: existing.id, answerConsistencyWarning };
     }
   }
 
-  return insert(data, validTranslations, fingerprint, options);
+  const result = await insert(data, validTranslations, fingerprint, options);
+  return { ...result, answerConsistencyWarning };
 }
 
 /** The actual create, with a concurrency-safe questionCode claim. */

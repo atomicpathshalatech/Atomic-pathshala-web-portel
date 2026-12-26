@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
         version: 1,
       },
       [legacyToTranslationCreate(data)] as unknown as TranslationInput[],
-      { sourceLabel: "MANUAL" }
+      { sourceLabel: "MANUAL", answerConsistency: "block" }
     );
     // Full record (with translations) for the response + verification trigger.
     const question = await prisma.question.findUnique({
