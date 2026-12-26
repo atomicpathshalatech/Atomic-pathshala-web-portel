@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateDailyTargetsForAllActiveStudents } from "@/lib/notifications/dailyTargetEngine";
+import { sendMorningScheduleForAllActiveStudents } from "@/lib/notifications/morningSchedule";
 import { processDailyMotivationRotation } from "@/lib/notifications/scheduler";
 
 export const runtime = "nodejs";
@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 /**
  * Daily morning notification (08:00 IST / 02:30 UTC — see vercel.json crons).
  *
- * Sends each active, enrolled student their personalized "today" push:
- *  - today's targets built from their real batch classes / tests / DPPs
- *    (dailyTargetEngine, scoped to ACTIVE enrollments only), and
+ * Sends each active, enrolled student their personalized morning push:
+ *  - Part D "today's class schedule" built from their real batch schedule
+ *    (morningSchedule, scoped to ACTIVE enrollments only), and
  *  - the rotating daily-motivation message.
  *
  * This is the reliable, cron-driven replacement for the old behavior where the
@@ -18,9 +18,6 @@ export const dynamic = "force-dynamic";
  * with ?dailyTargets=true (it never was). Delivery still flows through the
  * central engine, so per-student targeting, preferences, quiet hours and
  * idempotency all apply.
- *
- * NOTE: The richer Part D morning class schedule and the Part E/F daily &
- * weekly performance reports are Phase 2 and are intentionally not here yet.
  */
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -36,7 +33,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const dailyTargetsSent = await generateDailyTargetsForAllActiveStudents();
+    const schedule = await sendMorningScheduleForAllActiveStudents();
 
     let dailyMotivation: { sent: boolean; message?: string } | null = null;
     try {
@@ -48,7 +45,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      dailyTargetsSent,
+      morningSchedule: schedule,
       dailyMotivation,
       timestamp: new Date().toISOString(),
     });
