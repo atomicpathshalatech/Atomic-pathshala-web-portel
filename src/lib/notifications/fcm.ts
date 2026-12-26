@@ -118,8 +118,19 @@ export async function sendPushToTokens(
   const app = getFirebaseAdmin();
 
   if (!app || !isFirebaseConfigured) {
+    // In production, an unconfigured Firebase Admin means pushes are NOT being
+    // delivered. Never count that as success — doing so hides a dead push
+    // pipeline behind green metrics. Fail loudly so delivery logs and
+    // monitoring reflect reality. Development keeps simulating for local work.
+    if (process.env.NODE_ENV === "production") {
+      console.error(
+        `[FCM_NOT_CONFIGURED] Firebase Admin credentials missing in production — ${tokens.length} push(es) NOT sent. Channel: ${channelId} | Title: "${payload.title}"`
+      );
+      result.failureCount = tokens.length;
+      return result;
+    }
     console.info(
-      `[FCM Push Simulated] To ${tokens.length} tokens | Channel: ${channelId} | Title: "${payload.title}" | Body: "${payload.body}" | Link: "${payload.deepLink || ""}"`
+      `[FCM Push Simulated - dev] To ${tokens.length} tokens | Channel: ${channelId} | Title: "${payload.title}" | Body: "${payload.body}" | Link: "${payload.deepLink || ""}"`
     );
     result.successCount = tokens.length;
     return result;

@@ -309,6 +309,35 @@ export async function PATCH(
           });
         }
 
+        // Fresh 5-minute reminder for the new time. The old 15m/5m reminders
+        // (both CLASS_REMINDER_15_MIN) were already cancelled above.
+        const reminderTime5 = new Date(schedule.startsAt.getTime() - 5 * 60 * 1000);
+        if (reminderTime5.getTime() > now.getTime()) {
+          await enqueueScheduledNotification({
+            eventType: NotificationType.CLASS_REMINDER_15_MIN,
+            entityId: schedule.id,
+            targetType: NotificationTargetType.BATCH,
+            targetId: params.id,
+            payload: {
+              title: `Class starting in 5 minutes!`,
+              body: `${schedule.title} starts in 5 minutes. Get ready!`,
+              deepLink: `/live-class/${schedule.id}`,
+              actionType: "JOIN_CLASS",
+              actionUrl: `/live-class/${schedule.id}`,
+              category: NotificationCategory.CLASSES,
+              priority: NotificationPriority.HIGH,
+              batchId: params.id,
+              metadata: {
+                classId: schedule.id,
+                className: schedule.title,
+                startsAt: schedule.startsAt.toISOString(),
+              },
+            },
+            executeAt: reminderTime5,
+            idempotencyKey: `class-reminder-5m:${schedule.id}`,
+          });
+        }
+
         if (schedule.startsAt.getTime() > now.getTime()) {
           await enqueueScheduledNotification({
             eventType: NotificationType.CLASS_STARTED,
