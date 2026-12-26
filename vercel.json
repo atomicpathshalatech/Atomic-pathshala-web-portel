@@ -14,7 +14,11 @@
     },
     {
       "path": "/api/cron/notifications/process",
-      "schedule": "0 5 * * *"
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/notifications/daily-morning",
+      "schedule": "30 2 * * *"
     },
     {
       "path": "/api/cron/whiteboard/finalize-stale-sessions",
