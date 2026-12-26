@@ -9,6 +9,16 @@ import { triggerNotificationEvent } from "./engine";
 import { toISTDateKey, previousISTDateKey, getISTDayBounds } from "@/lib/attendance/streak-engine";
 import { formatDurationSeconds } from "@/lib/analytics/ist-dates";
 import { NOT_RECORDED_SLOT } from "@/lib/recorded-lectures/visibility";
+import {
+  attendanceScore,
+  computeEfficiency,
+  foldEvents,
+  accuracyOf,
+  DAILY_PRACTICE_TARGET,
+  DAILY_FOCUS_TARGET_MIN,
+  WEEKLY_PRACTICE_TARGET,
+  WEEKLY_FOCUS_TARGET_MIN,
+} from "./performance-math";
 
 /**
  * Daily & weekly student performance reports (Parts E & F).
@@ -32,134 +42,11 @@ import { NOT_RECORDED_SLOT } from "@/lib/recorded-lectures/visibility";
  * ahead of local migration history, so enum changes are done deliberately).
  */
 
-// --- Transparent efficiency model -------------------------------------------
-// Efficiency is a weighted blend of four 0-100 sub-scores from real signals.
-// Weights sum to 1; a student with zero activity scores 0. Documented and
-// deterministic — never random (Part E, "Overall Daily Efficiency").
-const DAILY_PRACTICE_TARGET = 50; // questions/day that counts as full practice score
-const DAILY_FOCUS_TARGET_MIN = 60; // minutes/day that counts as full focus score
-const WEEKLY_PRACTICE_TARGET = 300;
-const WEEKLY_FOCUS_TARGET_MIN = 300;
-
-const W_ATTENDANCE = 0.3;
-const W_ACCURACY = 0.3;
-const W_PRACTICE = 0.2;
-const W_FOCUS = 0.2;
-
-function attendanceScore(status: string | null | undefined): number {
-  if (status === "PRESENT") return 100;
-  if (status === "EXCUSED") return 60;
-  return 0;
-}
-
-function computeEfficiency(opts: {
-  attendanceScore: number;
-  accuracyPercent: number | null;
-  questionsAttempted: number;
-  studyMinutes: number;
-  practiceTarget: number;
-  focusTarget: number;
-}): number {
-  const accuracy = opts.questionsAttempted > 0 && opts.accuracyPercent !== null ? opts.accuracyPercent : 0;
-  const practice = Math.min(100, (opts.questionsAttempted / opts.practiceTarget) * 100);
-  const focus = Math.min(100, (opts.studyMinutes / opts.focusTarget) * 100);
-  return Math.round(
-    W_ATTENDANCE * opts.attendanceScore +
-      W_ACCURACY * accuracy +
-      W_PRACTICE * practice +
-      W_FOCUS * focus
-  );
-}
-
 // --- Shared types ------------------------------------------------------------
 interface ActiveStudent {
   studentId: string;
   userId: string;
   batchIds: string[];
-}
-
-interface EventTotals {
-  classesAttended: number;
-  testsAttempted: number;
-  testsSubmitted: number;
-  dppsCompleted: number;
-  quizzesAttempted: number;
-  questionsAttempted: number;
-  correct: number;
-  incorrect: number;
-  studySeconds: number;
-}
-
-const CLASS_CATEGORIES = new Set(["LIVE_CLASS", "RECORDED_CLASS"]);
-const QUIZ_CATEGORIES = new Set(["QUESTION_PRACTICE", "PYQ"]);
-
-function emptyTotals(): EventTotals {
-  return {
-    classesAttended: 0,
-    testsAttempted: 0,
-    testsSubmitted: 0,
-    dppsCompleted: 0,
-    quizzesAttempted: 0,
-    questionsAttempted: 0,
-    correct: 0,
-    incorrect: 0,
-    studySeconds: 0,
-  };
-}
-
-/** Roll up a student's raw learning events into de-duplicated activity totals. */
-function foldEvents(
-  events: Array<{
-    category: string;
-    action: string;
-    isCompleted: boolean;
-    sourceEntityId: string | null;
-    id: string;
-    questionsAttempted: number;
-    correctAnswers: number;
-    incorrectAnswers: number;
-    durationSeconds: number;
-  }>
-): EventTotals {
-  const t = emptyTotals();
-  const classIds = new Set<string>();
-  const testIds = new Set<string>();
-  const testSubmittedIds = new Set<string>();
-  const dppDoneIds = new Set<string>();
-
-  for (const ev of events) {
-    const key = ev.sourceEntityId || ev.id;
-    t.questionsAttempted += ev.questionsAttempted;
-    t.correct += ev.correctAnswers;
-    t.incorrect += ev.incorrectAnswers;
-    t.studySeconds += ev.durationSeconds;
-
-    if (CLASS_CATEGORIES.has(ev.category)) {
-      classIds.add(key);
-    } else if (ev.category === "TEST") {
-      testIds.add(key);
-      if (ev.action === "SUBMITTED" || ev.action === "AUTO_SUBMITTED" || ev.isCompleted) {
-        testSubmittedIds.add(key);
-      }
-    } else if (ev.category === "DPP") {
-      if (ev.isCompleted || ev.action === "SUBMITTED" || ev.action === "AUTO_SUBMITTED") {
-        dppDoneIds.add(key);
-      }
-    } else if (QUIZ_CATEGORIES.has(ev.category)) {
-      t.quizzesAttempted += 1;
-    }
-  }
-
-  t.classesAttended = classIds.size;
-  t.testsAttempted = testIds.size;
-  t.testsSubmitted = testSubmittedIds.size;
-  t.dppsCompleted = dppDoneIds.size;
-  return t;
-}
-
-function accuracyOf(correct: number, incorrect: number): number | null {
-  const attempted = correct + incorrect;
-  return attempted > 0 ? Math.round((correct / attempted) * 100) : null;
 }
 
 /** Active, enrolled students with their active batch ids. Shared by all jobs. */
