@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { generateQuestionId } from "@/lib/questions/id-generator";
 import { createQuestion } from "@/lib/questions/question-management-service";
 import { formatStructuredSolution, formatFullQuestionStatement, type QuizQuestion } from "@/lib/ai-chat/quiz";
+import { deriveConcludedIndex } from "@/lib/questions/answer-consistency";
 import { QuestionType, Difficulty } from "@prisma/client";
 import { awardXp, registerDailyActivity } from "@/lib/ai-chat/gamification";
 
@@ -404,9 +405,6 @@ export async function recordQuizAnswer({
   }
 
   if (!questionRecord && typeof fallbackCorrectIndex === "number") correctIndex = fallbackCorrectIndex;
-  const isCorrect = selectedIndex === correctIndex;
-  const correctLetter = String.fromCharCode(65 + correctIndex);
-  const selectedLetter = String.fromCharCode(65 + selectedIndex);
 
   const finalQuestionText = questionRecord?.text || questionText || null;
   const finalOptions = questionRecord?.options || options || null;
@@ -418,6 +416,32 @@ export async function recordQuizAnswer({
     structured?.solution ||
     questionRecord?.explanation ||
     (typeof solution === "string" ? solution : null);
+
+  // Module 5 — answer/solution consistency enforced at evaluation time. The
+  // solution the student actually sees is the source of truth: if it
+  // confidently concludes a different option than the stored (or client-sent)
+  // index, score against the solution. This closes the gap where a row saved
+  // before the generation-time reconcile, or a client-supplied fallback index,
+  // marks a student wrong for the very answer the displayed solution proves.
+  //
+  // We require an EXPLICIT answer marker ("Final Answer: Option X") before
+  // overriding the stored key — a bare trailing "(1)" in an explanation is
+  // often a step/figure/citation number, not the answer, and must NEVER flip a
+  // student's score. deriveConcludedIndex also range-checks the index against
+  // the actual option count, so a non-existent option can never be chosen.
+  const reconciledIndex = deriveConcludedIndex(finalSolution, finalOptions, "explicit");
+  if (reconciledIndex !== null && reconciledIndex !== correctIndex) {
+    if (process.env.NODE_ENV !== "production" || Math.random() < 0.2) {
+      console.warn(
+        `[quiz_eval_reconciled] correctIndex ${correctIndex} → ${reconciledIndex} from solution (q=${questionId})`
+      );
+    }
+    correctIndex = reconciledIndex;
+  }
+
+  const isCorrect = selectedIndex === correctIndex;
+  const correctLetter = String.fromCharCode(65 + correctIndex);
+  const selectedLetter = String.fromCharCode(65 + selectedIndex);
 
   // De-duplication: check how many times this student previously attempted this question
   let previousAttemptsCount = 0;

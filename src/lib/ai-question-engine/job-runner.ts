@@ -5,6 +5,7 @@ import { defaultAiProvider, matchSelectedTopic } from "./gemini-provider";
 import { runQuestionValidationPipeline } from "./validator-pipeline";
 import { withNewQuestionCode, toDifficulty } from "@/lib/questions/create-with-code";
 import { createQuestion } from "@/lib/questions/question-management-service";
+import { assertAnswerConsistency } from "@/lib/questions/answer-consistency";
 import { bankTypeOf } from "./type-formats";
 import { resolveDraftEligibility, DRAFTABLE_STATUSES } from "./draft-eligibility";
 import { estimateDifficulty, reconcileDifficulty } from "./difficulty-estimator";
@@ -500,6 +501,33 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
           }
         } catch (diffErr) {
           console.error(`[JobRunner] Difficulty estimate failed for Q#${i + 1}:`, diffErr);
+        }
+      }
+
+      // Module 5 — answer ↔ solution consistency gate at persist time. If the
+      // written solution (EN or HI) confidently concludes a different option
+      // than the stored correct answer, never auto-draft/auto-publish it:
+      // demote to NEEDS_REVIEW so a human reconciles the answer and solution.
+      // Confidence-gated — a prose solution that names no option never trips it.
+      for (const [lang, sol, opts] of [
+        ["English", q.solutionEn, q.optionsEn] as const,
+        ["Hindi", q.solutionHi, q.optionsHi] as const,
+      ]) {
+        if (!sol || !String(sol).trim()) continue;
+        const consistency = assertAnswerConsistency({
+          type: q.questionType,
+          correctOptionIds: q.correctAnswer,
+          solution: sol,
+          options: opts,
+        });
+        if (!consistency.ok) {
+          report.isValid = false;
+          report.validationStatus = "NEEDS_REVIEW";
+          report.solutionConsistentWithAnswer = false;
+          report.issues.push(
+            `Answer/solution mismatch (${lang}): ${consistency.reason} — sent for manual review instead of auto-draft.`
+          );
+          break;
         }
       }
 

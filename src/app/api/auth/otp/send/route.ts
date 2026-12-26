@@ -33,21 +33,22 @@ export async function POST(request: NextRequest) {
       null;
     const ipHash = hashIp(ip);
 
-    const existingUser = await prisma.user.findUnique({
-      where: { phone },
-      select: { id: true, status: true },
-    });
-
-    // Duplicate-account handling — never create a second user for a phone.
-    if (purpose === "STUDENT_SIGNUP" && existingUser) {
-      return apiSuccess({
-        existingAccount: true,
-        message: "An account already exists for this number. Please sign in instead.",
+    // STUDENT_SIGNUP is the unified phone-verification gate for BOTH sign-up
+    // and OTP login: it always sends a code. Whether an account already
+    // exists is revealed only AFTER the code is verified (see
+    // /api/auth/otp/verify) — so a caller must own the number to learn that,
+    // which keeps account enumeration behind the OTP.
+    //
+    // PASSWORD_RESET must never reveal whether a number is registered: with
+    // no account, return the same generic answer without sending anything.
+    if (purpose === "PASSWORD_RESET") {
+      const existingUser = await prisma.user.findUnique({
+        where: { phone },
+        select: { id: true },
       });
-    }
-    if (purpose === "PASSWORD_RESET" && !existingUser) {
-      // Don't reveal whether the number is registered.
-      return apiSuccess({ sent: true, message: "If that number has an account, a code has been sent." });
+      if (!existingUser) {
+        return apiSuccess({ sent: true, message: "If that number has an account, a code has been sent." });
+      }
     }
 
     const rl = await checkSendRateLimit(phone, ipHash);

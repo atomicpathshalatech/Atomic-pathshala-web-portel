@@ -501,19 +501,41 @@ function partitionQuestionsIntoPages(questions: QuizQuestion[], showHindi: boole
 
 function estimateSolutionHeight(q: QuizQuestion, showHindi: boolean): number {
   const rq = q as RichBilingualQuestion;
-  let h = 28;
+  const charsPerLine = showHindi ? 42 : 36;
+  const optEn = rq.optionsEn?.[q.correctIndex] ?? q.options[q.correctIndex] ?? "";
+  const headerLen = 18 + optEn.length;
+  let h = 10 + Math.ceil(headerLen / charsPerLine) * 16;
+
+  if (rq.conceptEn) {
+    h += Math.ceil((rq.conceptEn.length + 10) / charsPerLine) * 15 + 6;
+  }
+
   if (q.explanationSteps?.length) {
     h += q.explanationSteps.reduce(
-      (sum, step) => sum + Math.max(20, Math.ceil((step?.length || 40) / 45) * 16 + 4),
+      (sum, step) => sum + Math.max(18, Math.ceil((step?.length || 36) / charsPerLine) * 16 + 4),
       0
     );
   } else {
-    h += Math.max(26, Math.ceil(((rq.solutionEn || q.explanation || "").length || 50) / 45) * 16);
+    const solLen = (rq.solutionEn || q.explanation || "").length || 50;
+    h += Math.max(24, Math.ceil(solLen / charsPerLine) * 16 + 4);
   }
+
+  const distractors = rq.distractorAnalysis ?? [];
+  for (const d of distractors) {
+    if (d.reasonEn) {
+      h += Math.ceil((d.reasonEn.length + 14) / charsPerLine) * 15 + 3;
+    }
+  }
+
+  if (rq.ncertReference || rq.pyqConceptRef) {
+    const refLen = [rq.ncertReference, rq.pyqConceptRef].filter(Boolean).join(" · ").length;
+    h += Math.ceil(refLen / charsPerLine) * 14 + 6;
+  }
+
   if (showHindi && rq.solutionHi?.trim()) {
     h += Math.max(24, Math.ceil(rq.solutionHi.length / 42) * 15 + 8);
   }
-  return h + 14;
+  return h + 18;
 }
 
 interface SolutionPage {
@@ -525,12 +547,11 @@ interface SolutionPage {
 
 function partitionSolutionsIntoPages(questions: QuizQuestion[], showHindi: boolean): SolutionPage[] {
   const pages: SolutionPage[] = [];
-  const MAX_COL_HEIGHT = 860;
-  const ANSWER_KEY_HEIGHT = Math.max(120, Math.ceil(questions.length / 5) * 22 + 56);
+  const MAX_COL_HEIGHT = 820;
+  const ANSWER_KEY_HEIGHT = Math.max(100, Math.ceil(questions.length / 8) * 20 + 68);
 
   const indexedQuestions = questions.map((q, idx) => ({ ...q, globalIndex: idx + 1 }));
 
-  let isFirstPage = true;
   let currentPage: SolutionPage = {
     pageIndex: 1,
     hasAnswerKey: true,
@@ -542,19 +563,13 @@ function partitionSolutionsIntoPages(questions: QuizQuestion[], showHindi: boole
   let currentRightHeight = ANSWER_KEY_HEIGHT;
 
   indexedQuestions.forEach((q) => {
-    const rq = q as RichBilingualQuestion;
-    const extraMetaHeight = (rq.conceptEn ? 22 : 0) + (rq.distractorAnalysis?.length ? rq.distractorAnalysis.length * 16 + 16 : 0);
     if (showHindi) {
-      const rowHeight =
-        Math.max(estimateSolutionHeight(q, false), Math.round(estimateSolutionHeight(q, true) * 0.7)) +
-        extraMetaHeight +
-        14;
+      const rowHeight = Math.max(estimateSolutionHeight(q, false), estimateSolutionHeight(q, true)) + 12;
       if (currentLeftHeight + rowHeight <= MAX_COL_HEIGHT || currentPage.left.length === 0) {
         currentPage.left.push(q);
         currentLeftHeight += rowHeight;
       } else {
         pages.push(currentPage);
-        isFirstPage = false;
         currentPage = {
           pageIndex: pages.length + 1,
           hasAnswerKey: false,
@@ -583,7 +598,6 @@ function partitionSolutionsIntoPages(questions: QuizQuestion[], showHindi: boole
         currentRightHeight += sHeight;
       } else {
         pages.push(currentPage);
-        isFirstPage = false;
         currentPage = {
           pageIndex: pages.length + 1,
           hasAnswerKey: false,
@@ -756,7 +770,8 @@ function PdfQuestionBlock({
           marginBottom: "14px",
           fontSize: "12.5px",
           lineHeight: 1.48,
-          wordBreak: "break-word",
+          overflowWrap: "break-word",
+          wordBreak: "normal",
         }}
       >
         {/* LEFT COLUMN: ENGLISH */}
@@ -951,9 +966,9 @@ function PdfQuestionBlock({
             }}
           >
             {(optsHi ?? optsEn).map((opt, i) => (
-              <div key={i} style={{ display: "flex", gap: "4px" }}>
-                <span style={{ fontWeight: 600, color: "#334155" }}>({String.fromCharCode(65 + i)})</span>
-                <span><MathText text={opt} /></span>
+              <div key={i} style={{ display: "flex", gap: "4px", alignItems: "flex-start" }}>
+                <span style={{ fontWeight: 600, color: "#334155", flexShrink: 0, whiteSpace: "nowrap" }}>({String.fromCharCode(65 + i)})</span>
+                <span style={{ minWidth: 0, flex: 1 }}><MathText text={opt} /></span>
               </div>
             ))}
           </div>
@@ -963,7 +978,7 @@ function PdfQuestionBlock({
   }
 
   return (
-    <div style={{ marginBottom: "18px", fontSize: "13.5px", lineHeight: 1.5, wordBreak: "break-word" }}>
+    <div style={{ marginBottom: "18px", fontSize: "13.5px", lineHeight: 1.5, overflowWrap: "break-word", wordBreak: "normal" }}>
       <div style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
         <strong style={{ minWidth: "22px", color: "#0f172a" }}>{globalIndex}.</strong>
         <div style={{ flex: 1 }}>
@@ -1041,9 +1056,9 @@ function PdfQuestionBlock({
         {optsEn.map((opt, i) => {
           const hiOpt = optsHi?.[i]?.trim();
           return (
-            <div key={i} style={{ display: "flex", gap: "4px" }}>
-              <span style={{ fontWeight: 600, color: "#334155" }}>({String.fromCharCode(65 + i)})</span>
-              <span>
+            <div key={i} style={{ display: "flex", gap: "4px", alignItems: "flex-start" }}>
+              <span style={{ fontWeight: 600, color: "#334155", flexShrink: 0, whiteSpace: "nowrap" }}>({String.fromCharCode(65 + i)})</span>
+              <span style={{ minWidth: 0, flex: 1 }}>
                 <MathText text={opt} />
                 {hiOpt && hiOpt !== opt.trim() && (
                   <span style={{ display: "block", fontSize: "12px", color: "#475569" }}>
@@ -1089,7 +1104,8 @@ function PdfSolutionBlock({
           marginBottom: "12px",
           fontSize: "12px",
           lineHeight: 1.48,
-          wordBreak: "break-word",
+          overflowWrap: "break-word",
+          wordBreak: "normal",
         }}
       >
         <div style={{ borderRight: "1px solid #cbd5e1", paddingRight: "10px" }}>

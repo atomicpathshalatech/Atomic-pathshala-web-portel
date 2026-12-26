@@ -8,6 +8,7 @@ import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { bilingualQuestionSchema } from "@/lib/validation/question-v2";
 import { resolveSubjectChapterNames, legacyTagsToString } from "@/lib/questions/legacy";
 import { validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
+import { assertAnswerConsistency } from "@/lib/questions/answer-consistency";
 import { generateQuestionId } from "@/lib/questions/id-generator";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
@@ -80,6 +81,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     );
     if (!answerKeyCheck.ok) {
       return apiError(answerKeyCheck.error || "Inconsistent bilingual answer key.", 400);
+    }
+
+    // Module 5 — reject an edit where any language's written solution
+    // confidently concludes a different option than that language's answer key.
+    for (const t of data.translations) {
+      if (!t.solution || !String(t.solution).trim()) continue;
+      const consistency = assertAnswerConsistency({
+        type: data.type,
+        correctOptionIds: t.correctOptionIds,
+        solution: t.solution,
+        options: toOptionsJson(t),
+      });
+      if (!consistency.ok) {
+        return apiError(
+          `The ${t.language} solution concludes a different option than the correct answer. ${consistency.reason}`,
+          400
+        );
+      }
     }
 
     const now = new Date();

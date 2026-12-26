@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { computeQuestionContentHash } from "@/lib/questions/content-hash";
 import { hasNonEmptyStatement, normalizeTranslationLanguage, validateBilingualAnswerKey } from "@/lib/questions/question-integrity";
+import { assertAnswerConsistency } from "@/lib/questions/answer-consistency";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
@@ -138,6 +139,21 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       const answerKeyCheck = validateBilingualAnswerKey(projected);
       if (!answerKeyCheck.ok) {
         return apiError(answerKeyCheck.error || "Inconsistent bilingual answer key.", 400);
+      }
+
+      // Module 5 — block an edit whose solution confidently concludes a
+      // different option than the (edited) answer key for this language.
+      const consistency = assertAnswerConsistency({
+        type: (body.type ?? existing.type) as string | null | undefined,
+        correctOptionIds: translationPayload.correctOptionIds,
+        solution: translationPayload.solution,
+        options: translationPayload.options,
+      });
+      if (!consistency.ok) {
+        return apiError(
+          `The solution concludes a different option than the correct answer. ${consistency.reason}`,
+          400
+        );
       }
 
       questionUpdateData.translations = {

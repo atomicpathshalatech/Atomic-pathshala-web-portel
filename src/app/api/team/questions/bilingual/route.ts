@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
         correctOptionIds: t.correctOptionIds,
         solution: t.solution || null,
       })),
-      { sourceLabel: "MANUAL_BILINGUAL" }
+      { sourceLabel: "MANUAL_BILINGUAL", answerConsistency: "block" }
     );
     const question = await prisma.question.findUnique({
       where: { id: result.question.id },

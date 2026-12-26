@@ -12,9 +12,10 @@ import { generateOtp, hashOtp, OTP_TTL_MINUTES } from "@/lib/otp";
  *     which looks challenges up by phone — can't consume it). Stored with
  *     purpose PASSWORD_RESET only because the purpose is a database enum;
  *     the key is what keeps the two apart.
- *   - SMS: MSG91's OTP widget sends and checks the code (as at
- *     registration); the access token it returns is confirmed with MSG91
- *     here and must belong to the account's own mobile number.
+ *   - SMS: handled outside this module. The code is generated, texted and
+ *     checked entirely server-side (see @/lib/otp + /api/auth/otp/*); a
+ *     successful verify mints a verifyToken, which the NextAuth `otp`
+ *     provider validates for the account's own mobile number. No captcha.
  */
 
 const LOGIN_PURPOSE = "PASSWORD_RESET" as const;
@@ -76,28 +77,4 @@ export async function checkLoginEmailCode(userId: string, code: string): Promise
 /** The code did its job: it can't be used again. */
 export async function consumeLoginEmailCode(challengeId: string) {
   await prisma.otpChallenge.update({ where: { id: challengeId }, data: { consumedAt: new Date() } }).catch(() => undefined);
-}
-
-/**
- * Confirms an MSG91 widget access token and that it was issued for this
- * mobile number (MSG91 returns the verified identifier, e.g. 919812345670,
- * in `message`). Anything else — wrong number, no number, MSG91 down — fails.
- */
-export async function msg91TokenIsForPhone(accessToken: string, phone10: string): Promise<boolean> {
-  const authkey = process.env.MSG91_WIDGET_AUTHKEY?.trim();
-  if (!authkey || !accessToken) return false;
-  try {
-    const res = await fetch("https://control.msg91.com/api/v5/widget/verifyAccessToken", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ authkey, "access-token": accessToken }),
-      cache: "no-store",
-    });
-    const body = (await res.json().catch(() => ({}))) as { type?: string; message?: string };
-    if (!res.ok || (body.type ?? "").toLowerCase() !== "success") return false;
-    const digits = String(body.message ?? "").replace(/\D/g, "");
-    return digits.length >= 10 && digits.endsWith(phone10);
-  } catch {
-    return false;
-  }
 }
