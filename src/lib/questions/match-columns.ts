@@ -91,8 +91,11 @@ function mergeHindiByIndex(cells: MatchCell[], hiCells: MatchCell[]): MatchCell[
  * given, the Hindi stem for the Hindi cell text).
  */
 export function getMatchColumns(q: MatchColumnsSource): MatchColumns | null {
-  // 1. Bilingual structured columns.
-  if (q.columnIBilingual?.length && q.columnIIBilingual?.length) {
+  // 1. Bilingual structured columns (only if at least one cell has non-empty content).
+  const hasNonEmptyBilingual =
+    Boolean(q.columnIBilingual?.some((c) => (c.en || c.text || c.hi || "").trim())) ||
+    Boolean(q.columnIIBilingual?.some((c) => (c.en || c.text || c.hi || "").trim()));
+  if (hasNonEmptyBilingual && q.columnIBilingual?.length && q.columnIIBilingual?.length) {
     const colIII = q.columnIIIBilingual?.length ? toBilingualCells(q.columnIIIBilingual) : undefined;
     return {
       titleI: "Column-I",
@@ -104,8 +107,11 @@ export function getMatchColumns(q: MatchColumnsSource): MatchColumns | null {
     };
   }
 
-  // 2. Plain structured columns.
-  if (q.columnI?.length && q.columnII?.length) {
+  // 2. Plain structured columns (only if at least one cell has non-empty content).
+  const hasNonEmptyPlain =
+    Boolean(q.columnI?.some((c) => (c.text || "").trim())) ||
+    Boolean(q.columnII?.some((c) => (c.text || "").trim()));
+  if (hasNonEmptyPlain && q.columnI?.length && q.columnII?.length) {
     const colIII = q.columnIII?.length ? toCells(q.columnIII) : undefined;
     return {
       titleI: "Column-I",

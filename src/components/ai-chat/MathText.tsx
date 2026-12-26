@@ -29,6 +29,8 @@ function autoBraceExponents(mathSegment: string): string {
 function subSupToKatex(chunk: string): string {
   const formatted = formatChemicalAndScientificText(chunk);
   return formatted
+    .replace(/([A-Za-z0-9\)\]])\^(-?\d+)/g, "$1$^{$2}$")
+    .replace(/ -> /g, " $\\rightarrow$ ")
     .replace(/<sub>([\s\S]*?)<\/sub>/gi, (_m, inner: string) => {
       const clean = inner.trim();
       return /^[0-9+\-]+$/.test(clean) ? `$_{${clean}}$` : `$_{\\text{${clean}}}$`;
