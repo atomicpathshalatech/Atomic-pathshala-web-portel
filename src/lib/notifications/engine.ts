@@ -533,6 +533,38 @@ export async function triggerNotificationEvent(
       });
     }
 
+    // 5-minute reminder. Reuses the CLASS_REMINDER_15_MIN event type on purpose:
+    // adding a dedicated enum value needs a production DB migration, and the
+    // scheduler's "is the class still valid?" guard and the go-live cancellation
+    // both key on this event type + entityId, so they already cover this job.
+    // The distinct idempotencyKey keeps it a separate queue row / in-app record.
+    const reminderTime5 = new Date(startsAt.getTime() - 5 * 60 * 1000);
+    if (reminderTime5.getTime() > now.getTime()) {
+      await enqueueScheduledNotification({
+        eventType: NotificationType.CLASS_REMINDER_15_MIN,
+        entityId: input.entityId,
+        targetType: input.batchId ? NotificationTargetType.BATCH : NotificationTargetType.USER,
+        targetId: input.batchId,
+        payload: {
+          title: `Class starting in 5 minutes!`,
+          body: `${input.metadata.className || input.title} starts in 5 minutes. Get ready!`,
+          deepLink: input.deepLink || `/live-class/${input.entityId}`,
+          actionType: "JOIN_CLASS",
+          actionUrl: input.deepLink || `/live-class/${input.entityId}`,
+          category: NotificationCategory.CLASSES,
+          priority: NotificationPriority.HIGH,
+          batchId: input.batchId,
+          metadata: {
+            classId: input.entityId,
+            className: input.metadata.className || input.title,
+            startsAt: startsAt.toISOString(),
+          },
+        },
+        executeAt: reminderTime5,
+        idempotencyKey: `class-reminder-5m:${input.entityId}`,
+      });
+    }
+
     if (startsAt.getTime() > now.getTime()) {
       await enqueueScheduledNotification({
         eventType: NotificationType.CLASS_STARTED,
@@ -587,6 +619,35 @@ export async function triggerNotificationEvent(
         },
         executeAt: reminderTime,
         idempotencyKey: `test-reminder-15m:${input.entityId}`,
+      });
+    }
+
+    // 5-minute test reminder (reuses TEST_REMINDER_15_MIN type — see the
+    // class 5-min reminder above for why; the scheduler's "test still
+    // PUBLISHED?" guard keys on this type, so it is already covered).
+    const testReminderTime5 = new Date(openTime.getTime() - 5 * 60 * 1000);
+    if (testReminderTime5.getTime() > now.getTime()) {
+      await enqueueScheduledNotification({
+        eventType: NotificationType.TEST_REMINDER_15_MIN,
+        entityId: input.entityId,
+        targetType: input.batchId ? NotificationTargetType.BATCH : NotificationTargetType.USER,
+        targetId: input.batchId,
+        payload: {
+          title: `Test starts in 5 minutes!`,
+          body: `${input.metadata.testName || input.title} starts in 5 minutes. Get ready!`,
+          deepLink: input.deepLink || `/test/${input.entityId}`,
+          actionType: "VIEW_TEST",
+          actionUrl: input.deepLink || `/test/${input.entityId}`,
+          category: NotificationCategory.TESTS,
+          priority: NotificationPriority.HIGH,
+          metadata: {
+            testId: input.entityId,
+            testName: input.metadata.testName || input.title,
+            openTime: openTime.toISOString(),
+          },
+        },
+        executeAt: testReminderTime5,
+        idempotencyKey: `test-reminder-5m:${input.entityId}`,
       });
     }
 
