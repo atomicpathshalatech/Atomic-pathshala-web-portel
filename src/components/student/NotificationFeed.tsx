@@ -29,8 +29,33 @@ const CATEGORY_ITEMS = [
   { key: "STUDY_MATERIAL", label: "Study Material", icon: "folder_open" },
   { key: "OFFERS", label: "Offers", icon: "local_offer" },
   { key: "MOTIVATION", label: "Motivation", icon: "lightbulb" },
+  { key: "PERFORMANCE_DAILY", label: "Daily Performance", icon: "monitoring" },
+  { key: "PERFORMANCE_WEEKLY", label: "Weekly Performance", icon: "insights" },
   { key: "SYSTEM", label: "System", icon: "info" },
 ];
+
+// Performance reports are delivered under the SYSTEM category (migration-free),
+// but carry metadata.reportType so the feed can give them dedicated tabs.
+const PERFORMANCE_REPORT_TYPES = new Set(["DAILY_PERFORMANCE", "WEEKLY_PERFORMANCE"]);
+
+function matchesFilter(n: Notification, key: string): boolean {
+  switch (key) {
+    case "all":
+      return true;
+    case "unread":
+      return !n.isRead;
+    case "PERFORMANCE_DAILY":
+      return n.metadata?.reportType === "DAILY_PERFORMANCE";
+    case "PERFORMANCE_WEEKLY":
+      return n.metadata?.reportType === "WEEKLY_PERFORMANCE";
+    case "SYSTEM":
+      // Keep performance reports out of the generic System tab — they have
+      // their own Daily/Weekly tabs above.
+      return n.category === "SYSTEM" && !PERFORMANCE_REPORT_TYPES.has(n.metadata?.reportType);
+    default:
+      return n.category === key;
+  }
+}
 
 const ACTION_LABELS: Record<string, string> = {
   JOIN_CLASS: "Join Class",
@@ -42,6 +67,7 @@ const ACTION_LABELS: Record<string, string> = {
   VIEW_DETAILS: "View Details",
   VIEW_CLASS: "View Class",
   VIEW_SCHEDULE: "View Schedule",
+  VIEW_PERFORMANCE: "View Performance",
 };
 
 export function NotificationFeed({
@@ -88,11 +114,10 @@ export function NotificationFeed({
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-  const visible = useMemo(() => {
-    if (filter === "all") return notifications;
-    if (filter === "unread") return notifications.filter((n) => !n.isRead);
-    return notifications.filter((n) => n.category === filter);
-  }, [notifications, filter]);
+  const visible = useMemo(
+    () => notifications.filter((n) => matchesFilter(n, filter)),
+    [notifications, filter]
+  );
 
   const activeCategoryItem =
     CATEGORY_ITEMS.find((c) => c.key === filter) ?? {
@@ -265,12 +290,7 @@ export function NotificationFeed({
               <nav className="space-y-1">
                 {CATEGORY_ITEMS.map((c) => {
                   const active = filter === c.key;
-                  const count =
-                    c.key === "all"
-                      ? notifications.length
-                      : c.key === "unread"
-                      ? unreadCount
-                      : notifications.filter((n) => n.category === c.key).length;
+                  const count = notifications.filter((n) => matchesFilter(n, c.key)).length;
 
                   return (
                     <button
