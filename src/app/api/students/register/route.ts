@@ -21,6 +21,9 @@ const otpRegisterSchema = z.object({
   verifyToken: z.string().trim().min(20),
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().toLowerCase(),
+  // Academic category — "Class 11" | "Class 12" | "Dropper". Stored on the
+  // student profile so the dashboard and batches can use it immediately.
+  class: z.string().trim().min(1).max(40).optional(),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters"),
@@ -243,7 +246,7 @@ async function registerViaOtp(input: z.infer<typeof otpRegisterSchema>) {
         motherName: "—",
         dob: new Date(2007, 0, 1),
         gender: "OTHER",
-        class: "",
+        class: input.class ?? "",
         targetExam: "",
         school: "",
         city: "",

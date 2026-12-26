@@ -79,7 +79,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    return apiSuccess({ verified: true, verifyToken, expiresInMinutes: VERIFY_TOKEN_TTL_MINUTES });
+    // Only now — after the code is proven — do we reveal whether this number
+    // already has an account, so the client can log the student in or show
+    // the registration form. Gating this behind a verified OTP is what keeps
+    // account enumeration from the send step.
+    const existingAccount = Boolean(
+      await prisma.user.findUnique({ where: { phone }, select: { id: true } })
+    );
+
+    return apiSuccess({ verified: true, verifyToken, existingAccount, expiresInMinutes: VERIFY_TOKEN_TTL_MINUTES });
   } catch (error) {
     return handleApiError(error);
   }

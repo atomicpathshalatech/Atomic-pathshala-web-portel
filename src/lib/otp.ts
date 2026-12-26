@@ -73,15 +73,17 @@ export async function checkSendRateLimit(
 }
 
 /**
- * Consume a verify token: it must belong to a verified (consumedAt set),
- * un-expired challenge for this phone + purpose, and not already spent.
- * On success the token is nulled so it can't be replayed.
+ * Validate a verify token WITHOUT spending it: it must belong to a verified
+ * (consumedAt set), un-expired challenge for this phone + purpose, and still
+ * carry a live token. Returns the challenge id so the caller can consume it
+ * once the action it guards has actually succeeded — the login provider, for
+ * example, must not burn the token before a device-limit prompt is resolved.
  */
-export async function consumeVerifyToken(
+export async function checkVerifyToken(
   phone: string,
   purpose: OtpPurpose,
   verifyToken: string
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   if (!verifyToken || verifyToken.length < 20) return { ok: false, reason: "Invalid verification." };
   const row = await prisma.otpChallenge.findUnique({ where: { verifyToken } });
   if (!row || row.phone !== phone || row.purpose !== purpose || !row.consumedAt) {
@@ -90,9 +92,29 @@ export async function consumeVerifyToken(
   if (!row.verifyTokenExpiresAt || row.verifyTokenExpiresAt.getTime() < Date.now()) {
     return { ok: false, reason: "Verification expired — request a new code." };
   }
-  await prisma.otpChallenge.update({
-    where: { id: row.id },
-    data: { verifyToken: null, verifyTokenExpiresAt: null },
-  });
+  return { ok: true, id: row.id };
+}
+
+/** Spend a verify token by id so it can never be replayed. */
+export async function consumeVerifyTokenById(id: string): Promise<void> {
+  await prisma.otpChallenge
+    .update({ where: { id }, data: { verifyToken: null, verifyTokenExpiresAt: null } })
+    .catch(() => undefined);
+}
+
+/**
+ * Validate and spend a verify token in one step. Used where the guarded
+ * action is atomic (registration): on success the token is nulled so it
+ * can't be replayed. For a multi-step action, use checkVerifyToken() +
+ * consumeVerifyTokenById() instead.
+ */
+export async function consumeVerifyToken(
+  phone: string,
+  purpose: OtpPurpose,
+  verifyToken: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const check = await checkVerifyToken(phone, purpose, verifyToken);
+  if (!check.ok) return check;
+  await consumeVerifyTokenById(check.id);
   return { ok: true };
 }

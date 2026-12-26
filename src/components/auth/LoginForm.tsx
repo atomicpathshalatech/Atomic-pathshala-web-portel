@@ -7,9 +7,10 @@ import { signIn, getSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { loginSchema, normaliseLoginIdentifier, type LoginInput } from "@/lib/validation/auth";
-import { verifyWithMsg91Widget } from "@/lib/msg91-widget";
+import { loginSchema, type LoginInput } from "@/lib/validation/auth";
 import { detectDeviceMeta } from "@/lib/security/device-client";
+import { useMobileOtp } from "@/components/auth/useMobileOtp";
+import { OtpDigits } from "@/components/auth/OtpDigits";
 
 interface ConflictingSession {
   id: string;
@@ -27,7 +28,6 @@ export function LoginForm() {
 
   // Log in by OTP (default) or by password.
   const [method, setMethod] = useState<"otp" | "password">("otp");
-  const [otpIdentifier, setOtpIdentifier] = useState("");
 
   // Device replacement prompt modal state
   const [replacementModal, setReplacementModal] = useState<{
@@ -122,34 +122,6 @@ export function LoginForm() {
     return true;
   }
 
-  // ---- Log in by OTP ---------------------------------------------------------
-  // Exactly the sign-up OTP: MSG91's own OTP window texts the code to the
-  // student's MOBILE NUMBER, handles its captcha, the code entry and "resend",
-  // and returns a token; our server confirms the token belongs to this number.
-  // Same on the website, iPhone, the Windows app and the Android app.
-  // (A custom code box needed MSG91's captcha set up separately — it failed
-  // with "invalid captcha" in the app.)
-  async function loginWithOtp() {
-    const id = normaliseLoginIdentifier(otpIdentifier.trim());
-    if (id.kind !== "phone") {
-      toast.error("Enter your 10-digit mobile number.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const smsToken = await verifyWithMsg91Widget(`91${id.value}`).catch((err: Error) => {
-        toast.error(err.message || "OTP verification was cancelled or failed.");
-        return "";
-      });
-      if (!smsToken) return;
-      await executeSignIn("otp", { identifier: id.value, smsToken });
-    } catch {
-      toast.error("Something went wrong. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   async function onSubmit(values: LoginInput) {
     setSubmitting(true);
     try {
@@ -173,6 +145,20 @@ export function LoginForm() {
       setReplacingDevice(false);
     }
   }
+
+  // Direct, captcha-free mobile OTP login. The code is texted and checked
+  // server-side; a verified number either logs in (existing account) or is
+  // sent to sign-up (new number).
+  const otp = useMobileOtp({
+    onVerified: async ({ phone, verifyToken, existingAccount }) => {
+      if (!existingAccount) {
+        toast.error("We couldn't find an account for this number. Let's get you registered.");
+        router.push(`/register?phone=${phone}`);
+        return;
+      }
+      await executeSignIn("otp", { identifier: phone, verifyToken });
+    },
+  });
 
   return (
     <>
@@ -209,40 +195,100 @@ export function LoginForm() {
         </div>
 
         {method === "otp" ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void loginWithOtp();
-            }}
-            className="space-y-5"
-            noValidate
-          >
-            <div className="space-y-1.5">
-              <label htmlFor="otp-identifier" className="font-label-md text-label-md text-on-surface">
-                Mobile number
-              </label>
-              <input
-                id="otp-identifier"
-                type="text"
-                autoComplete="username"
-                value={otpIdentifier}
-                onChange={(e) => setOtpIdentifier(e.target.value)}
-                className="w-full rounded-xl border border-outline-variant/40 bg-surface px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-                inputMode="numeric"
-                placeholder="98XXXXXXXX"
-              />
-            </div>
-
-            <p className="text-label-sm font-label-sm text-on-surface-variant">The OTP comes to this number by SMS.</p>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full bg-primary text-on-primary font-label-md text-label-md px-8 py-3.5 rounded-xl hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          otp.phase === "phone" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void otp.sendOtp();
+              }}
+              className="space-y-5"
+              noValidate
             >
-              {submitting ? "Please wait…" : "Get OTP & Log In"}
-            </button>
-          </form>
+              <div className="space-y-1.5">
+                <label htmlFor="otp-identifier" className="font-label-md text-label-md text-on-surface">
+                  Mobile number
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-xl bg-surface-container-low px-3 py-3 font-body-md text-body-md text-on-surface-variant">
+                    +91
+                  </span>
+                  <input
+                    id="otp-identifier"
+                    type="text"
+                    autoComplete="tel-national"
+                    value={otp.phone}
+                    onChange={(e) => otp.setPhone(e.target.value)}
+                    className="w-full rounded-xl border border-outline-variant/40 bg-surface px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                    inputMode="numeric"
+                    placeholder="98XXXXXXXX"
+                  />
+                </div>
+              </div>
+
+              <p className="text-label-sm font-label-sm text-on-surface-variant">The OTP comes to this number by SMS.</p>
+              {otp.error && <p className="text-label-sm font-label-sm text-error">{otp.error}</p>}
+
+              <button
+                type="submit"
+                disabled={otp.sending}
+                className="w-full bg-primary text-on-primary font-label-md text-label-md px-8 py-3.5 rounded-xl hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {otp.sending ? "Sending…" : "Send OTP"}
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void otp.verify();
+              }}
+              className="space-y-5"
+              noValidate
+            >
+              <div className="rounded-xl bg-surface-container-low px-4 py-3 text-center text-label-md font-label-md text-on-surface-variant">
+                Code sent to <span className="font-bold text-on-surface">+91 {otp.normalised}</span>
+                {" · "}
+                <button type="button" onClick={() => otp.editPhone()} className="text-primary font-bold hover:underline">
+                  Change
+                </button>
+              </div>
+
+              <OtpDigits
+                value={otp.code}
+                onChange={otp.setCode}
+                onComplete={(c) => void otp.verify(c)}
+                length={otp.codeLength}
+                disabled={otp.verifying}
+                invalid={Boolean(otp.error)}
+              />
+
+              {otp.debugCode && (
+                <p className="text-center text-label-sm font-label-sm text-on-surface-variant">
+                  Dev code: <span className="font-mono font-bold">{otp.debugCode}</span>
+                </p>
+              )}
+              {otp.error && <p className="text-center text-label-sm font-label-sm text-error">{otp.error}</p>}
+
+              <button
+                type="submit"
+                disabled={otp.verifying || otp.code.length !== otp.codeLength}
+                className="w-full bg-primary text-on-primary font-label-md text-label-md px-8 py-3.5 rounded-xl hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {otp.verifying ? "Verifying…" : "Verify & Login"}
+              </button>
+
+              <p className="text-center text-label-sm font-label-sm text-on-surface-variant">
+                Didn&apos;t get it?{" "}
+                {otp.resendIn > 0 ? (
+                  <span>Resend in {otp.resendIn}s</span>
+                ) : (
+                  <button type="button" onClick={() => void otp.resend()} className="text-primary font-bold hover:underline">
+                    Resend OTP
+                  </button>
+                )}
+              </p>
+            </form>
+          )
         ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
           <div className="space-y-1.5">
