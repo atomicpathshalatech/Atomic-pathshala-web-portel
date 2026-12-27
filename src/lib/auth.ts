@@ -12,8 +12,7 @@ import {
   type DeviceCategory,
 } from "@/lib/security/device-session";
 import { normaliseLoginIdentifier } from "@/lib/validation/auth";
-import { checkLoginEmailCode, consumeLoginEmailCode } from "@/lib/auth/login-otp";
-import { checkVerifyToken, consumeVerifyTokenById } from "@/lib/otp";
+import { checkLoginEmailCode, msg91TokenIsForPhone, consumeLoginEmailCode } from "@/lib/auth/login-otp";
 
 const CAN_SIGN_IN: string[] = ["ACTIVE", "PENDING_VERIFICATION", "APPROVAL_PENDING", "INVITED", "NO_ROLE"];
 
@@ -189,18 +188,15 @@ export const authOptions: NextAuthOptions = {
         return completeSignIn(user, credentials, req);
       },
     }),
-    // Log in by OTP: a `verifyToken` proving the account's own mobile number
-    // was just OTP-verified by us (POST /api/auth/otp/verify), or an email
-    // login code (lib/auth/login-otp). The SMS code is generated, texted and
-    // checked entirely server-side — there is no captcha / human-verification
-    // step anywhere in this path.
+    // Log in by OTP: the email code (lib/auth/login-otp) or an MSG91 SMS
+    // token that must belong to the account's own mobile number.
     CredentialsProvider({
       id: "otp",
       name: "OTP",
       credentials: {
         identifier: { label: "Mobile number or email", type: "text" },
         code: { label: "Code", type: "text" },
-        verifyToken: { label: "Verify token", type: "text" },
+        smsToken: { label: "SMS token", type: "text" },
         ...DEVICE_FIELDS,
       },
       async authorize(credentials, req) {
@@ -210,18 +206,10 @@ export const authOptions: NextAuthOptions = {
         if (!CAN_SIGN_IN.includes(user.status)) {
           throw new Error("ACCOUNT_SUSPENDED:Your account is currently suspended or inactive. Please contact support.");
         }
-        // Validate the SMS verify token without spending it yet: a device-limit
-        // prompt may retry this same sign-in, and the token must survive until
-        // the login truly completes. It is consumed only on success, below.
-        const smsVerify =
-          credentials.verifyToken && user.phone
-            ? await checkVerifyToken(user.phone, "STUDENT_SIGNUP", credentials.verifyToken)
-            : null;
-        const bySms = Boolean(smsVerify?.ok);
+        const bySms = Boolean(credentials.smsToken && user.phone && (await msg91TokenIsForPhone(credentials.smsToken, user.phone)));
         const emailChallenge = !bySms && credentials.code ? await checkLoginEmailCode(user.id, credentials.code) : null;
         if (!bySms && !emailChallenge) return null;
         const signedIn = await completeSignIn(user, credentials, req);
-        if (smsVerify?.ok) await consumeVerifyTokenById(smsVerify.id);
         if (emailChallenge) await consumeLoginEmailCode(emailChallenge);
         return signedIn;
       },
