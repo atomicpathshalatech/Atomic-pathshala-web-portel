@@ -9,7 +9,7 @@ import { withNewQuestionCode, toQuestionType, toDifficulty } from "@/lib/questio
 import { buildOccurrenceKey, formatOccurrenceLabel } from "@/lib/pyq/keys";
 import { questionFingerprint } from "@/lib/pyq/fingerprint";
 import { buildQuestionSlug } from "@/lib/pyq/slug-generator";
-import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
+import { auditWriteConsistency, describeMismatch } from "@/lib/questions/answer-consistency";
 
 const manualSchema = z.object({
   questionId: z.string().trim().nullable().optional(),
@@ -146,6 +146,11 @@ export async function POST(request: NextRequest) {
         },
       ],
     });
+    // Interactive PYQ editor: HARD BLOCK a confident answer↔solution contradiction.
+    if (pyqAudit.flagged) {
+      const msg = describeMismatch(pyqAudit);
+      if (msg) return apiError(msg, 422);
+    }
 
     const now = new Date();
     const label = formatOccurrenceLabel({
