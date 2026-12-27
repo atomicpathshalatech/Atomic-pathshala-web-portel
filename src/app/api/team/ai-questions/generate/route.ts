@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
       totalQuestions = 10,
       generationPlan,
       sourcePdfId,
+      sources,
     } = body;
 
     if (!subject?.trim()) return apiError("Subject is required.", 400);
@@ -75,8 +76,18 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(selectedTopics) || selectedTopics.length === 0) {
       return apiError("At least one topic must be selected.", 400);
     }
-    if (method === "PDF" && !sourcePdfId) {
-      return apiError("sourcePdfId is mandatory for BY PDF generation mode.", 400);
+    // Phase 1 (multi-PDF): accept either a single sourcePdfId (back-compat) or a
+    // `sources` array of { sourcePdfId | id, role }. Normalize to one shape.
+    const normalizedSources: Array<{ sourcePdfId: string; role?: string }> = Array.isArray(sources)
+      ? sources
+          .map((s: any) => ({
+            sourcePdfId: String(s?.sourcePdfId || s?.id || "").trim(),
+            role: typeof s?.role === "string" ? s.role : undefined,
+          }))
+          .filter((s: { sourcePdfId: string }) => s.sourcePdfId)
+      : [];
+    if (method === "PDF" && normalizedSources.length === 0 && !sourcePdfId) {
+      return apiError("At least one source PDF is required for BY PDF generation mode.", 400);
     }
 
     // F-08: optional teacher custom instructions. Bounded server-side; the
@@ -134,6 +145,7 @@ export async function POST(request: NextRequest) {
       totalQuestions: qty,
       generationPlan: plan,
       sourcePdfId,
+      sources: normalizedSources.length > 0 ? normalizedSources : undefined,
       userId: session.user.id,
     });
 

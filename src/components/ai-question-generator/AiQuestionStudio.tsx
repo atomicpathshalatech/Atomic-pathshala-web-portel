@@ -29,7 +29,7 @@ import {
   GenerationPlan,
   NeetDifficulty,
 } from "@/lib/ai-question-engine/types";
-import { PdfUploadStep } from "./PdfUploadStep";
+import { PdfUploadStep, AiSourceItem } from "./PdfUploadStep";
 import { TaxonomyConfigStep } from "./TaxonomyConfigStep";
 import { GenerationProgressModal } from "./GenerationProgressModal";
 import { ProviderHealthBadge } from "./ProviderHealthBadge";
@@ -76,14 +76,8 @@ export function AiQuestionStudio() {
     language: "BOTH",
   });
 
-  // PDF Mode State
-  const [pdfResult, setPdfResult] = useState<{
-    sourcePdfId: string;
-    fileName: string;
-    pageCount: number;
-    detectedTopics: string[];
-    imagesCount: number;
-  } | null>(null);
+  // PDF Mode State — Phase 1: multiple source PDFs per session.
+  const [pdfSources, setPdfSources] = useState<AiSourceItem[]>([]);
 
   // Job Execution & Polling State
   const [isGenerating, setIsGenerating] = useState(false);
@@ -241,8 +235,8 @@ export function AiQuestionStudio() {
       toast.error("Please select at least one topic.");
       return;
     }
-    if (activeTab === "PDF" && !pdfResult?.sourcePdfId) {
-      toast.error("Please upload and process a PDF document first.");
+    if (activeTab === "PDF" && pdfSources.length === 0) {
+      toast.error("Please upload and process at least one PDF document first.");
       return;
     }
 
@@ -268,7 +262,11 @@ export function AiQuestionStudio() {
         language,
         totalQuestions,
         generationPlan,
-        sourcePdfId: activeTab === "PDF" ? pdfResult?.sourcePdfId : undefined,
+        sourcePdfId: activeTab === "PDF" ? pdfSources[0]?.sourcePdfId : undefined,
+        sources:
+          activeTab === "PDF"
+            ? pdfSources.map((s) => ({ sourcePdfId: s.sourcePdfId, role: s.role }))
+            : undefined,
       };
 
       const res = await fetch("/api/team/ai-questions/generate", {
@@ -641,12 +639,8 @@ export function AiQuestionStudio() {
                 onChapterChange={setChapter}
                 subjectsList={subjectsList}
                 chaptersList={chaptersList}
-                onPdfProcessed={(result) => {
-                  setPdfResult(result);
-                  if (result.detectedTopics.length > 0) {
-                    setSelectedTopics(result.detectedTopics);
-                  }
-                }}
+                sources={pdfSources}
+                onSourcesChange={setPdfSources}
                 selectedTopics={selectedTopics}
                 onSelectedTopicsChange={setSelectedTopics}
               />
@@ -709,7 +703,7 @@ export function AiQuestionStudio() {
 
             <button
               onClick={handleStartGeneration}
-              disabled={isGenerating || selectedTopics.length === 0 || (activeTab === "PDF" && !pdfResult)}
+              disabled={isGenerating || selectedTopics.length === 0 || (activeTab === "PDF" && pdfSources.length === 0)}
               className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-black shadow-lg shadow-blue-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {isGenerating ? (
@@ -907,7 +901,7 @@ export function AiQuestionStudio() {
                         <div className={`transition-all ${isSelected ? "ring-2 ring-blue-600 rounded-3xl" : ""}`}>
                           <GeneratedQuestionCard
                             question={q}
-                            pdfFileName={pdfResult?.fileName || activeBatchInfo?.sourcePdf?.fileName}
+                            pdfFileName={pdfSources[0]?.fileName || activeBatchInfo?.sourcePdf?.fileName}
                             onSaveToDraft={handleSaveToDraft}
                             onRegenerate={handleRegenerate}
                             onUpdateQuestion={handleUpdateQuestion}
