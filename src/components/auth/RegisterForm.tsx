@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Eye, EyeOff } from "lucide-react";
-import { verifyWithMsg91Widget, loadMsg91Widget } from "@/lib/msg91-widget";
+import { InAppOtp } from "./InAppOtp";
 
-type Step = "phone" | "details" | "done";
+type Step = "phone" | "code" | "details" | "done";
 
 /**
  * Student sign-up. Phone verification is handled by the MSG91 OTP Widget
@@ -30,25 +30,22 @@ export function RegisterForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Preload MSG91 widget script eagerly so it is ready immediately when student taps verify
-    loadMsg91Widget().catch(() => {
-      // Background preload error can be retried on click
-    });
-  }, []);
-
   const normalisedPhone = phone.replace(/\D/g, "").replace(/^0+/, "").replace(/^91(?=\d{10}$)/, "");
   const phoneValid = /^[6-9]\d{9}$/.test(normalisedPhone);
 
-  async function verifyPhone() {
+  function startVerify() {
     setError(null);
     if (!phoneValid) return setError("Enter a valid 10-digit Indian mobile number.");
+    setStep("code");
+  }
+
+  // The in-app OTP step hands us a verified MSG91 access token; confirm it
+  // server-side (binds it to this number) and exchange it for our register
+  // token. The OTP is never re-entered after this.
+  async function handleOtpVerified(accessToken: string) {
+    setError(null);
     setBusy(true);
     try {
-      // 1. Widget popup — MSG91 sends + verifies the OTP, returns a token.
-      const accessToken = await verifyWithMsg91Widget(`91${normalisedPhone}`);
-
-      // 2. Confirm that token server-side, get our register token.
       const res = await fetch("/api/auth/otp/verify-widget", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -57,6 +54,7 @@ export function RegisterForm() {
       const json = await res.json();
       if (json?.data?.existingAccount) {
         setError("An account already exists for this number. Please sign in instead.");
+        setStep("phone");
         return;
       }
       if (!res.ok || !json.success) throw new Error(json.error ?? "Verification failed. Please retry.");
@@ -64,6 +62,7 @@ export function RegisterForm() {
       setStep("details");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Verification failed. Please retry.");
+      setStep("phone");
     } finally {
       setBusy(false);
     }
@@ -104,6 +103,7 @@ export function RegisterForm() {
         <h1 className="text-xl font-black text-slate-900">Create your student account</h1>
         <p className="mt-1 text-xs text-slate-500">
           {step === "phone" && "Verify your mobile number to begin."}
+          {step === "code" && "Enter the code we just sent you."}
           {step === "details" && "Just a few details and you're in."}
           {step === "done" && "All set!"}
         </p>
@@ -126,16 +126,29 @@ export function RegisterForm() {
           </label>
           <button
             type="button"
-            onClick={verifyPhone}
-            disabled={busy || !phoneValid}
+            onClick={startVerify}
+            disabled={!phoneValid}
             className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            {busy ? "Verifying…" : "Verify with OTP"}
+            Get OTP
           </button>
           <p className="text-center text-[11px] text-slate-400">
             You&apos;ll get a one-time code on this number.
           </p>
         </div>
+      )}
+
+      {step === "code" && (
+        <InAppOtp
+          phone10={normalisedPhone}
+          mode="register"
+          onVerified={handleOtpVerified}
+          onReject={(r) => {
+            setError(r.message);
+            setStep("phone");
+          }}
+          onBack={() => setStep("phone")}
+        />
       )}
 
       {step === "details" && (
