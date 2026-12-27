@@ -79,7 +79,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FloatingPollPlugin.class);
         registerPlugin(LiveStreamingPlugin.class);
         registerPlugin(ScreenProtectionPlugin.class);
-        registerPlugin(SmsOtpPlugin.class);
         AtomicNotificationChannels.createAllChannels(this);
 
         final long start = SystemClock.uptimeMillis();
