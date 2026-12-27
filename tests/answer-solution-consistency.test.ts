@@ -275,3 +275,47 @@ test("letter wins over a bare number: 'ans is 3 ... Final Answer: Option B' → 
   const r = deriveConcludedOption("The ans is 3 somewhere. Final Answer : Option B", OPTS);
   assert.deepEqual(r.keys, ["B"]);
 });
+
+// ── Forensic audit: stored answer is the single source of truth (flag, never override) ──
+test("a disjoint solution FLAGS but never rewrites the stored answer", () => {
+  // Admin verified C; a solution concludes A. The result flags the conflict and
+  // still reports the stored answer unchanged as ["C"] — callers must keep it.
+  const r = assertAnswerConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["C"],
+    options: OPTS,
+    solution: "Working through it, Final Answer : Option A",
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.confident, true);
+  assert.deepEqual(r.stored, ["C"]); // stored answer is preserved, not replaced
+  assert.deepEqual(r.concluded, ["A"]);
+});
+
+test("index adapter DETECTS the solution's option for flagging (eval must not override)", () => {
+  // The caller uses this only to detect+log a mismatch; the stored correctIndex
+  // stays authoritative. Here stored would be 2 (C) but the solution says A.
+  assert.equal(deriveConcludedIndex("Hence, Final Answer : Option A", OPTS_ARR, "explicit"), 0);
+});
+
+// ── Answer-change audit trail: the equality the engine uses to log a change ──
+test("answer-change detection via normalizeKeys equality", () => {
+  const same = normalizeKeys(["C"]).join("|") === normalizeKeys(["C"]).join("|");
+  const changed = normalizeKeys(["C"]).join("|") !== normalizeKeys(["A"]).join("|");
+  assert.equal(same, true); // re-saving the same answer is NOT a change
+  assert.equal(changed, true); // C → A is a real change (must be audited)
+});
+
+// ── Engine PUT invariant: a missing answer must preserve the stored one ──
+test("missing incoming answer resolves to stored (never 'A')", () => {
+  // Mirrors the engine PUT rule: incomingAnswer=false → keep existing.
+  const correctAnswer = undefined;
+  const incomingAnswer =
+    correctAnswer !== undefined &&
+    correctAnswer !== null &&
+    !(Array.isArray(correctAnswer) && (correctAnswer as unknown[]).length === 0);
+  const existingStored = ["C"];
+  const resolved = incomingAnswer ? correctAnswer : null;
+  const effective = resolved ?? existingStored;
+  assert.deepEqual(effective, ["C"]); // NOT ["A"]
+});

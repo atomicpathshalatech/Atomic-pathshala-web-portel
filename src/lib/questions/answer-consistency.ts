@@ -17,8 +17,9 @@
  *
  * Callers decide what to do with a confident mismatch:
  *   - generation persist  → mark NEEDS_REVIEW (never auto-publish)
- *   - manual create/edit  → block the write with a clear reason
- *   - student evaluation  → the worked-out solution wins over a stale key
+ *   - manual create/edit  → flag the write NEEDS_REVIEW with a clear reason
+ *   - student evaluation  → FLAG only; the stored (admin-verified) answer is
+ *     the single source of truth and is NEVER overridden by the solution.
  */
 
 export type ConclusionConfidence = "explicit" | "parenthetical" | "quoted" | "none";
@@ -262,8 +263,9 @@ export function assertAnswerConsistency(input: {
  * Index-space adapter for the `ai_chat` quiz bank, whose answer is a single
  * 0-based `correctIndex` and whose options are a string[]. Returns the index
  * the solution concludes when it can be read confidently, else null. The
- * caller (student evaluation) uses this so scoring matches the displayed
- * solution instead of a possibly-stale stored index.
+ * caller (student evaluation) uses this only to DETECT and flag a mismatch
+ * against the stored index — never to override it. The stored index remains
+ * the source of truth for scoring.
  */
 export function deriveConcludedIndex(
   solution: string | null | undefined,
