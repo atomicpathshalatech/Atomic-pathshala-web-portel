@@ -9,6 +9,7 @@ import { withNewQuestionCode, toQuestionType, toDifficulty } from "@/lib/questio
 import { buildOccurrenceKey, formatOccurrenceLabel } from "@/lib/pyq/keys";
 import { questionFingerprint } from "@/lib/pyq/fingerprint";
 import { buildQuestionSlug } from "@/lib/pyq/slug-generator";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 
 const manualSchema = z.object({
   questionId: z.string().trim().nullable().optional(),
@@ -132,6 +133,20 @@ export async function POST(request: NextRequest) {
       Object.keys(resolvedOptionsEn).length ? resolvedOptionsEn : null
     );
 
+    // Shared answer↔solution gate — flag NEEDS_REVIEW on a confident mismatch.
+    const pyqAudit = auditWriteConsistency({
+      type: resolvedType,
+      correctOptionIds: answers,
+      translations: [
+        { language: "ENGLISH", solution: resolvedSolutionEn, options: resolvedOptionsEn },
+        {
+          language: "HINDI",
+          solution: resolvedSolutionHi || resolvedSolutionEn,
+          options: Object.keys(resolvedOptionsHi).length ? resolvedOptionsHi : resolvedOptionsEn,
+        },
+      ],
+    });
+
     const now = new Date();
     const label = formatOccurrenceLabel({
       examName: exam.name,
@@ -162,6 +177,7 @@ export async function POST(request: NextRequest) {
           camDrawData: body.camDrawData || undefined,
           isPublished: body.publish,
           status: body.publish ? "PUBLISHED" : "DRAFT",
+          ...pyqAudit.auditFields,
           translations: {
             deleteMany: {},
             create: [
@@ -250,6 +266,7 @@ export async function POST(request: NextRequest) {
               isPublished: body.publish,
               publishedAt: body.publish ? now : null,
               publishedById: body.publish ? userId : null,
+              ...pyqAudit.auditFields,
               createdById: userId,
               translations: {
                 create: [

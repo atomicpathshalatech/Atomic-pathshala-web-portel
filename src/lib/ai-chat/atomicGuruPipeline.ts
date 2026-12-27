@@ -424,19 +424,20 @@ export async function recordQuizAnswer({
   // before the generation-time reconcile, or a client-supplied fallback index,
   // marks a student wrong for the very answer the displayed solution proves.
   //
-  // We require an EXPLICIT answer marker ("Final Answer: Option X") before
-  // overriding the stored key — a bare trailing "(1)" in an explanation is
-  // often a step/figure/citation number, not the answer, and must NEVER flip a
-  // student's score. deriveConcludedIndex also range-checks the index against
-  // the actual option count, so a non-existent option can never be chosen.
-  const reconciledIndex = deriveConcludedIndex(finalSolution, finalOptions, "explicit");
-  if (reconciledIndex !== null && reconciledIndex !== correctIndex) {
+  // ANSWER INTEGRITY (forensic audit): the STORED correct answer is the single
+  // source of truth for scoring. A written solution that concludes a different
+  // option is a data problem to FLAG for an administrator — it must NEVER
+  // silently override the verified answer and change a student's score. (An
+  // earlier version let the solution win here; that is the exact integrity bug
+  // the audit removes: AI/solution flags, the administrator decides.) We only
+  // detect and log the mismatch; `correctIndex` is used exactly as stored.
+  const concludedIndex = deriveConcludedIndex(finalSolution, finalOptions, "explicit");
+  if (concludedIndex !== null && concludedIndex !== correctIndex) {
     if (process.env.NODE_ENV !== "production" || Math.random() < 0.2) {
       console.warn(
-        `[quiz_eval_reconciled] correctIndex ${correctIndex} → ${reconciledIndex} from solution (q=${questionId})`
+        `[quiz_answer_solution_mismatch] stored correctIndex ${correctIndex} but solution concludes ${concludedIndex} (q=${questionId}) — flagged for review, NOT overriding`
       );
     }
-    correctIndex = reconciledIndex;
   }
 
   const isCorrect = selectedIndex === correctIndex;

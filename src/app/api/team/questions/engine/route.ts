@@ -13,6 +13,7 @@ import { testStartedReason } from "@/lib/tests/scheduled-publish";
 import { contentFingerprint, duplicateMessage, findInTest, testIdOfSection, withTestLock } from "@/lib/tests/test-question-guard";
 import { importQuestionsToExercise } from "@/lib/exercises/exercise-service";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
+import { auditWriteConsistency, normalizeKeys } from "@/lib/questions/answer-consistency";
 
 /**
  * "Add New Question" from an exercise (and its part): the saved question is
@@ -264,14 +265,16 @@ export async function POST(request: NextRequest) {
 
     const tagsString = Array.isArray(tags) ? tags.join(", ") : (tags || "");
 
-    // 3. Build translations array
+    // 3. Build translations array. Use the RESOLVED answer (from correctAnswer
+    // OR correctOptionIds) so a caller that sends only one of the two never
+    // loses the correct answer to an undefined field.
     const translationsData: any[] = [];
     if (statementEn?.trim()) {
       translationsData.push({
         language: "ENGLISH",
         statement: statementEn.trim(),
         options: optionsEn,
-        correctOptionIds,
+        correctOptionIds: resolvedCorrectOptionIds,
         solution: solutionEn?.trim() || null,
       });
     }
@@ -280,10 +283,17 @@ export async function POST(request: NextRequest) {
         language: "HINDI",
         statement: statementHi.trim(),
         options: optionsHi,
-        correctOptionIds,
+        correctOptionIds: resolvedCorrectOptionIds,
         solution: solutionHi?.trim() || null,
       });
     }
+
+    // Answer ↔ solution consistency: a confident contradiction is FLAGGED for
+    // review (never blocks, never rewrites the answer). New questions already
+    // go in as REVIEW_1/unpublished; this also marks aiAuditStatus so the
+    // mismatch is visible in the review queue.
+    const createAudit = auditWriteConsistency({ type, correctOptionIds: resolvedCorrectOptionIds, translations: translationsData });
+    const createFlagged = createAudit.flagged;
 
     // 4. Create Master Question Record (Always created as UNDER REVIEW / DRAFT)
     const question = await withNewQuestionCode(subject, (questionCode) => prisma.question.create({
@@ -309,6 +319,7 @@ export async function POST(request: NextRequest) {
         tags: tagsString,
         status: "REVIEW_1", // Enforce Centralized Question Review pipeline
         isPublished: false, // Never automatically published on creation
+        ...createAudit.auditFields,
         createdById: session.user.id,
         publishedById: null,
         publishedAt: null,
@@ -631,7 +642,19 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const resolvedCorrectOptionIds = Array.isArray(correctAnswer) ? correctAnswer : [correctAnswer || "A"];
+    // ANSWER INTEGRITY: preserve the stored answer when an edit does not resend
+    // it — NEVER reset to "A". Only an edit that actually carries a new answer
+    // changes the correct option. (The old `[correctAnswer || "A"]` silently
+    // flipped the verified answer to A whenever the field was absent.)
+    const incomingAnswer =
+      correctAnswer !== undefined &&
+      correctAnswer !== null &&
+      !(Array.isArray(correctAnswer) && correctAnswer.length === 0);
+    const resolvedCorrectOptionIds: unknown = incomingAnswer
+      ? Array.isArray(correctAnswer)
+        ? correctAnswer
+        : [correctAnswer]
+      : null;
     const tagsString = Array.isArray(tags) ? tags.join(", ") : (tags || "");
 
     const existingEn = existing.translations.find(
@@ -640,6 +663,15 @@ export async function PUT(request: NextRequest) {
     const existingHi = existing.translations.find(
       (t) => t.language.toUpperCase() === "HINDI" || t.language.toUpperCase() === "HI"
     );
+
+    // When a brand-new translation must be created and this edit carries no
+    // answer, fall back to the question's existing answer (other language),
+    // not a hardcoded "A".
+    const answerForNewTranslation: unknown =
+      resolvedCorrectOptionIds ??
+      (existingEn?.correctOptionIds as unknown) ??
+      (existingHi?.correctOptionIds as unknown) ??
+      [];
 
     // 1. Upsert English translation if present (never overwrite existing statement with empty string)
     if (statementEn?.trim()) {
@@ -652,22 +684,22 @@ export async function PUT(request: NextRequest) {
           language: "ENGLISH",
           statement: statementEn.trim(),
           options: optionsEn || {},
-          correctOptionIds: resolvedCorrectOptionIds,
+          correctOptionIds: answerForNewTranslation as any,
           solution: solutionEn?.trim() || null,
         },
         update: {
           statement: statementEn.trim(),
           options: optionsEn || existingEn?.options || {},
-          correctOptionIds: resolvedCorrectOptionIds,
+          ...(incomingAnswer ? { correctOptionIds: resolvedCorrectOptionIds as any } : {}),
           solution: solutionEn !== undefined ? solutionEn?.trim() || null : existingEn?.solution ?? null,
         },
       });
-    } else if (existingEn && (optionsEn !== undefined || solutionEn !== undefined || correctAnswer !== undefined)) {
+    } else if (existingEn && (optionsEn !== undefined || solutionEn !== undefined || incomingAnswer)) {
       await prisma.questionTranslation.update({
         where: { id: existingEn.id },
         data: {
           ...(optionsEn !== undefined ? { options: optionsEn } : {}),
-          ...(correctAnswer !== undefined ? { correctOptionIds: resolvedCorrectOptionIds } : {}),
+          ...(incomingAnswer ? { correctOptionIds: resolvedCorrectOptionIds as any } : {}),
           ...(solutionEn !== undefined ? { solution: solutionEn?.trim() || null } : {}),
         },
       });
@@ -684,26 +716,52 @@ export async function PUT(request: NextRequest) {
           language: "HINDI",
           statement: statementHi.trim(),
           options: optionsHi || {},
-          correctOptionIds: resolvedCorrectOptionIds,
+          correctOptionIds: answerForNewTranslation as any,
           solution: solutionHi?.trim() || null,
         },
         update: {
           statement: statementHi.trim(),
           options: optionsHi || existingHi?.options || {},
-          correctOptionIds: resolvedCorrectOptionIds,
+          ...(incomingAnswer ? { correctOptionIds: resolvedCorrectOptionIds as any } : {}),
           solution: solutionHi !== undefined ? solutionHi?.trim() || null : existingHi?.solution ?? null,
         },
       });
-    } else if (existingHi && (optionsHi !== undefined || solutionHi !== undefined || correctAnswer !== undefined)) {
+    } else if (existingHi && (optionsHi !== undefined || solutionHi !== undefined || incomingAnswer)) {
       await prisma.questionTranslation.update({
         where: { id: existingHi.id },
         data: {
           ...(optionsHi !== undefined ? { options: optionsHi } : {}),
-          ...(correctAnswer !== undefined ? { correctOptionIds: resolvedCorrectOptionIds } : {}),
+          ...(incomingAnswer ? { correctOptionIds: resolvedCorrectOptionIds as any } : {}),
           ...(solutionHi !== undefined ? { solution: solutionHi?.trim() || null } : {}),
         },
       });
     }
+
+    // Effective final answer + per-language solution/options AFTER this edit,
+    // for the integrity check and the answer-change audit trail.
+    const effAnswer: unknown = resolvedCorrectOptionIds ?? (existingEn?.correctOptionIds as unknown) ?? (existingHi?.correctOptionIds as unknown) ?? [];
+    const effSolutionEn = solutionEn !== undefined ? (solutionEn?.trim() || null) : (existingEn?.solution ?? null);
+    const effSolutionHi = solutionHi !== undefined ? (solutionHi?.trim() || null) : (existingHi?.solution ?? null);
+    const effOptionsEn = optionsEn !== undefined ? optionsEn : (existingEn?.options as unknown);
+    const effOptionsHi = optionsHi !== undefined ? optionsHi : (existingHi?.options as unknown);
+
+    // Answer ↔ solution consistency — FLAG only (admin stays final authority).
+    const putAudit = auditWriteConsistency({
+      type,
+      correctOptionIds: effAnswer,
+      translations: [
+        { language: "ENGLISH", solution: effSolutionEn, options: effOptionsEn },
+        { language: "HINDI", solution: effSolutionHi, options: effOptionsHi },
+      ],
+    });
+    const putFlagged = putAudit.flagged;
+
+    // Answer-change audit trail: did THIS edit change the verified answer?
+    const prevAnswerKeys = normalizeKeys(
+      (existingEn?.correctOptionIds as unknown) ?? (existingHi?.correctOptionIds as unknown)
+    );
+    const newAnswerKeys = normalizeKeys(effAnswer);
+    const answerChanged = incomingAnswer && prevAnswerKeys.join("|") !== newAnswerKeys.join("|");
 
     // 3. Update master question
     const updated = await prisma.question.update({
@@ -731,6 +789,7 @@ export async function PUT(request: NextRequest) {
         editedAt: new Date(),
         qcStatus: "UNREVIEWED",
         needsReaudit: true,
+        ...putAudit.auditFields,
         versions: {
           create: {
             versionNumber: existing.version + 1,
@@ -741,7 +800,7 @@ export async function PUT(request: NextRequest) {
               statementHi,
               optionsEn,
               optionsHi,
-              correctOptionIds: resolvedCorrectOptionIds,
+              correctOptionIds: effAnswer as any,
               solutionEn,
               solutionHi,
               subject,
@@ -969,7 +1028,7 @@ export async function PUT(request: NextRequest) {
     await prisma.auditLog.create({
       data: {
         userId: session.user.id,
-        action: "QUESTION_ENGINE_UPDATE",
+        action: answerChanged ? "QUESTION_ANSWER_CHANGED" : "QUESTION_ENGINE_UPDATE",
         entityType: "Question",
         entityId: questionId,
         metadata: {
@@ -979,6 +1038,10 @@ export async function PUT(request: NextRequest) {
           version: updated.version,
           testSectionId: testSectionId || null,
           dppId: dppId || null,
+          // Answer-integrity audit trail (who/when come from userId + createdAt).
+          answerChanged,
+          ...(answerChanged ? { previousAnswer: prevAnswerKeys, newAnswer: newAnswerKeys } : {}),
+          answerSolutionFlagged: putFlagged,
         },
       },
     });

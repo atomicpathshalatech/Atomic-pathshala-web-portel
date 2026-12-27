@@ -6,6 +6,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { applyQuestionCorrection, sameCorrectAnswer } from "@/lib/test-engine/question-corrections";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,21 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         where: { questionId: params.id },
         data: { correctOptionIds: input.newCorrectOptionIds },
       });
+
+      // If the NEW key now disagrees with a written solution, flag for review
+      // (the admin may also need to update the solution). Never blocks the fix.
+      const corrAudit = auditWriteConsistency({
+        type: question.type,
+        correctOptionIds: input.newCorrectOptionIds,
+        translations: question.translations.map((t) => ({
+          language: t.language,
+          solution: t.solution,
+          options: t.options,
+        })),
+      });
+      if (corrAudit.flagged) {
+        await prisma.question.update({ where: { id: params.id }, data: corrAudit.auditFields });
+      }
 
       const result = await applyQuestionCorrection({
         questionId: params.id,
