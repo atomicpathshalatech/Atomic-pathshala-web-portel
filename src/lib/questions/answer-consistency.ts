@@ -331,6 +331,27 @@ export function auditWriteConsistency(input: {
 }
 
 /**
+ * A short, admin-facing message describing a flagged answer↔solution mismatch,
+ * for interactive editors that BLOCK the save (hard stop) rather than flag it.
+ * Returns null when nothing is flagged. The message names the stored answer and
+ * the option the solution actually concludes, so the admin can fix it at once.
+ */
+export function describeMismatch(audit: WriteConsistencyAudit): string | null {
+  if (!audit.flagged || audit.issues.length === 0) return null;
+  const parts = audit.issues.map((i) => {
+    const stored = i.stored.length ? i.stored.join("/") : "—";
+    const concluded = i.concluded.length ? i.concluded.join("/") : "—";
+    const lang = i.language && i.language !== "UNKNOWN" ? ` (${i.language})` : "";
+    return `${lang.trim()} chuna answer "${stored}", par solution option "${concluded}" par pahunchta hai`;
+  });
+  return (
+    "⚠️ Answer aur Solution match nahi kar rahe — save roka gaya. " +
+    parts.join("; ") +
+    ". Pehle answer ya solution theek karein, phir save karein."
+  );
+}
+
+/**
  * Index-space adapter for the `ai_chat` quiz bank, whose answer is a single
  * 0-based `correctIndex` and whose options are a string[]. Returns the index
  * the solution concludes when it can be read confidently, else null. The

@@ -13,7 +13,7 @@ import { testStartedReason } from "@/lib/tests/scheduled-publish";
 import { contentFingerprint, duplicateMessage, findInTest, testIdOfSection, withTestLock } from "@/lib/tests/test-question-guard";
 import { importQuestionsToExercise } from "@/lib/exercises/exercise-service";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
-import { auditWriteConsistency, normalizeKeys } from "@/lib/questions/answer-consistency";
+import { auditWriteConsistency, describeMismatch, normalizeKeys } from "@/lib/questions/answer-consistency";
 
 /**
  * "Add New Question" from an exercise (and its part): the saved question is
@@ -294,6 +294,12 @@ export async function POST(request: NextRequest) {
     // mismatch is visible in the review queue.
     const createAudit = auditWriteConsistency({ type, correctOptionIds: resolvedCorrectOptionIds, translations: translationsData });
     const createFlagged = createAudit.flagged;
+    // Interactive editor: HARD BLOCK a confident answer↔solution contradiction so
+    // the admin sees it immediately and fixes it before the question is stored.
+    if (createFlagged) {
+      const msg = describeMismatch(createAudit);
+      if (msg) return apiError(msg, 422);
+    }
 
     // 4. Create Master Question Record (Always created as UNDER REVIEW / DRAFT)
     const question = await withNewQuestionCode(subject, (questionCode) => prisma.question.create({
@@ -745,7 +751,8 @@ export async function PUT(request: NextRequest) {
     const effOptionsEn = optionsEn !== undefined ? optionsEn : (existingEn?.options as unknown);
     const effOptionsHi = optionsHi !== undefined ? optionsHi : (existingHi?.options as unknown);
 
-    // Answer ↔ solution consistency — FLAG only (admin stays final authority).
+    // Answer ↔ solution consistency on the interactive editor: HARD BLOCK a
+    // confident contradiction so the admin fixes it before the edit is saved.
     const putAudit = auditWriteConsistency({
       type,
       correctOptionIds: effAnswer,
@@ -755,6 +762,10 @@ export async function PUT(request: NextRequest) {
       ],
     });
     const putFlagged = putAudit.flagged;
+    if (putFlagged) {
+      const msg = describeMismatch(putAudit);
+      if (msg) return apiError(msg, 422);
+    }
 
     // Answer-change audit trail: did THIS edit change the verified answer?
     const prevAnswerKeys = normalizeKeys(
