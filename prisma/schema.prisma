@@ -6474,6 +6474,10 @@ model AiGenerationBatch {
   method          String                @default("AI") // "AI" | "PDF"
   sourcePdfId     String?
   sourcePdf       AiSourcePdf?          @relation(fields: [sourcePdfId], references: [id], onDelete: SetNull)
+  // Phase 1 (multi-PDF): every source PDF this batch was generated from.
+  // Additive & back-compat — sourcePdfId above still holds the primary source.
+  // Shape: [{ sourcePdfId: string, role: string, fileName: string }]
+  sourceRefs      Json?
   subject         String
   chapter         String
   topics          Json                  // String[] of selected topics
@@ -11155,12 +11159,15 @@ model PostLiveOptimization {
   @@map("post_live_optimizations")
 }
 
-// §5 — saved Playlist Library, synced from a connected channel via YouTube Data API.
+// §5 — saved Playlist Library, synced from a connected channel or saved manually by URL.
 model YoutubePlaylistRef {
   id           String   @id @default(cuid())
   channelKey   String   // APP | MAIN
   playlistId   String
   title        String
+  url          String?
+  subject      String?
+  keywords     String?
   itemCount    Int      @default(0)
   lastSyncedAt DateTime @default(now())
   createdById  String
@@ -11169,6 +11176,27 @@ model YoutubePlaylistRef {
   @@unique([channelKey, playlistId])
   @@index([channelKey])
   @@map("youtube_playlist_refs")
+}
+
+// Saved Channel & Brand Links for YouTube Package generation (auto-injected with variation).
+model StudioYoutubeSettings {
+  id               String   @id @default(cuid())
+  channelKey       String   @unique @default("MAIN")
+  channelName      String   @default("Atomic Pathshala")
+  educatorName     String   @default("Firoz Sir")
+  websiteUrl       String?
+  appUrl           String?
+  telegramUrl      String?
+  youtubeUrl       String?
+  instagramUrl     String?
+  whatsappUrl      String?
+  extraLinksJson   Json?    // Array<{ label: string; url: string }>
+  descriptionCount Int      @default(0)
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("studio_youtube_settings")
 }
 
 // Prompt 07 §4 — Animation Studio. Self-contained storyboard of animation

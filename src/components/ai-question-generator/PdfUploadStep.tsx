@@ -1,20 +1,41 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import {
   Upload,
   FileText,
-  CheckCircle2,
   AlertCircle,
   X,
-  RefreshCw,
   Image as ImageIcon,
   CheckSquare,
   Square,
   Sparkles,
   BookOpen,
+  Plus,
 } from "lucide-react";
 import { toast } from "sonner";
+
+/** One processed source PDF in a multi-PDF generation session. */
+export interface AiSourceItem {
+  sourcePdfId: string;
+  fileName: string;
+  pageCount: number;
+  detectedTopics: string[];
+  imagesCount: number;
+  /** NCERT | NCERT_EXEMPLAR | NEET_PYQ | JEE_PYQ | MODULE | REFERENCE */
+  role: string;
+  isDuplicate?: boolean;
+}
+
+/** Source roles, ordered by the NCERT → Exemplar → PYQ → module content hierarchy. */
+export const SOURCE_ROLES: Array<{ value: string; label: string }> = [
+  { value: "NCERT", label: "NCERT Textbook" },
+  { value: "NCERT_EXEMPLAR", label: "NCERT Exemplar" },
+  { value: "NEET_PYQ", label: "NEET PYQ" },
+  { value: "JEE_PYQ", label: "JEE Main PYQ" },
+  { value: "MODULE", label: "Institute Module" },
+  { value: "REFERENCE", label: "Reference / Other" },
+];
 
 interface Props {
   subject: string;
@@ -23,13 +44,9 @@ interface Props {
   onChapterChange: (c: string) => void;
   subjectsList: Array<{ id: string; name: string }>;
   chaptersList: Array<{ id: string; title: string }>;
-  onPdfProcessed: (result: {
-    sourcePdfId: string;
-    fileName: string;
-    pageCount: number;
-    detectedTopics: string[];
-    imagesCount: number;
-  }) => void;
+  /** The processed source PDFs for this session (controlled by the parent). */
+  sources: AiSourceItem[];
+  onSourcesChange: (sources: AiSourceItem[]) => void;
   selectedTopics: string[];
   onSelectedTopicsChange: (topics: string[]) => void;
 }
@@ -41,7 +58,8 @@ export function PdfUploadStep({
   onChapterChange,
   subjectsList,
   chaptersList,
-  onPdfProcessed,
+  sources,
+  onSourcesChange,
   selectedTopics,
   onSelectedTopicsChange,
 }: Props) {
@@ -49,9 +67,14 @@ export function PdfUploadStep({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [processedResult, setProcessedResult] = useState<any | null>(null);
-  const [detectedTopicsList, setDetectedTopicsList] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Union of every detected topic across all added sources.
+  const allDetectedTopics = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of sources) for (const t of s.detectedTopics) set.add(t);
+    return Array.from(set);
+  }, [sources]);
 
   const handleFileSelect = (selectedFile: File) => {
     if (!selectedFile.name.toLowerCase().endsWith(".pdf")) {
@@ -64,7 +87,6 @@ export function PdfUploadStep({
     }
     setFile(selectedFile);
     setUploadError(null);
-    setProcessedResult(null);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -84,6 +106,8 @@ export function PdfUploadStep({
       toast.error("Please select a Chapter first.");
       return;
     }
+    // Default role: the first PDF is assumed NCERT, the rest "Reference" until changed.
+    const defaultRole = sources.length === 0 ? "NCERT" : "REFERENCE";
 
     setUploading(true);
     setUploadError(null);
@@ -110,25 +134,37 @@ export function PdfUploadStep({
       }
 
       setUploadProgress(100);
-      setProcessedResult(json.data);
 
-      const topics = json.data.detectedTopics?.map((t: any) => t.topic) || [];
-      setDetectedTopicsList(topics);
-      onSelectedTopicsChange(topics); // default select all detected
+      const topics: string[] = json.data.detectedTopics?.map((t: any) => (typeof t === "string" ? t : t.topic)) || [];
 
-      onPdfProcessed({
-        sourcePdfId: json.data.sourcePdfId,
-        fileName: json.data.fileName,
-        pageCount: json.data.pageCount,
-        detectedTopics: topics,
-        imagesCount: json.data.images?.length || 0,
-      });
+      // Avoid adding the same source PDF twice in one session.
+      if (sources.some((s) => s.sourcePdfId === json.data.sourcePdfId)) {
+        toast.info("This PDF is already added to the session.");
+      } else {
+        const item: AiSourceItem = {
+          sourcePdfId: json.data.sourcePdfId,
+          fileName: json.data.fileName,
+          pageCount: json.data.pageCount,
+          detectedTopics: topics,
+          imagesCount: json.data.images?.length || 0,
+          role: defaultRole,
+          isDuplicate: Boolean(json.data.isDuplicate),
+        };
+        onSourcesChange([...sources, item]);
+        // Default-select any newly detected topics.
+        const merged = Array.from(new Set([...selectedTopics, ...topics]));
+        onSelectedTopicsChange(merged);
+      }
 
       if (json.data.isDuplicate) {
         toast.info("This PDF was previously processed. Reusing existing source chunks & images!");
       } else {
-        toast.success(`PDF processed! ${json.data.pageCount} pages, ${topics.length} topics detected.`);
+        toast.success(`PDF added! ${json.data.pageCount} pages, ${topics.length} topics detected.`);
       }
+
+      // Ready for the next file.
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err: any) {
       setUploadError("Network error during PDF processing.");
       toast.error("Failed to upload PDF.");
@@ -137,12 +173,17 @@ export function PdfUploadStep({
     }
   };
 
-  const handleReset = () => {
-    setFile(null);
-    setProcessedResult(null);
-    setUploadError(null);
-    setDetectedTopicsList([]);
-    onSelectedTopicsChange([]);
+  const removeSource = (sourcePdfId: string) => {
+    const next = sources.filter((s) => s.sourcePdfId !== sourcePdfId);
+    onSourcesChange(next);
+    // Drop topics that only came from the removed source.
+    const stillAvailable = new Set<string>();
+    for (const s of next) for (const t of s.detectedTopics) stillAvailable.add(t);
+    onSelectedTopicsChange(selectedTopics.filter((t) => stillAvailable.has(t)));
+  };
+
+  const changeRole = (sourcePdfId: string, role: string) => {
+    onSourcesChange(sources.map((s) => (s.sourcePdfId === sourcePdfId ? { ...s, role } : s)));
   };
 
   const toggleTopic = (t: string) => {
@@ -153,7 +194,7 @@ export function PdfUploadStep({
     }
   };
 
-  const handleSelectAll = () => onSelectedTopicsChange([...detectedTopicsList]);
+  const handleSelectAll = () => onSelectedTopicsChange([...allDetectedTopics]);
   const handleClearAll = () => onSelectedTopicsChange([]);
 
   return (
@@ -211,12 +252,19 @@ export function PdfUploadStep({
         </div>
       </div>
 
-      {/* 2. Drag & Drop Upload Zone */}
+      {/* 2. Drag & Drop Upload Zone (add as many PDFs as needed) */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4">
-        <h3 className="text-sm font-black text-slate-800 flex items-center gap-2">
-          <Upload className="w-4 h-4 text-blue-600" />
-          <span>Step 2: Upload Source Document (PDF)</span>
-        </h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-slate-800 flex items-center gap-2">
+            <Upload className="w-4 h-4 text-blue-600" />
+            <span>Step 2: Add Source Documents (multiple PDFs)</span>
+          </h3>
+          {sources.length > 0 && (
+            <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1">
+              {sources.length} source{sources.length > 1 ? "s" : ""} added
+            </span>
+          )}
+        </div>
 
         {!file ? (
           <div
@@ -233,14 +281,15 @@ export function PdfUploadStep({
               className="hidden"
             />
             <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-              <Upload className="w-6 h-6" />
+              {sources.length > 0 ? <Plus className="w-6 h-6" /> : <Upload className="w-6 h-6" />}
             </div>
             <div>
               <p className="text-sm font-bold text-slate-800">
-                Drag &amp; Drop source PDF here, or <span className="text-blue-600 underline">browse</span>
+                {sources.length > 0 ? "Add another" : "Drag & Drop"} source PDF here, or{" "}
+                <span className="text-blue-600 underline">browse</span>
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Supports NCERT chapters, coaching modules, teacher notes, or reference documents (up to 30MB)
+                NCERT, Exemplar, NEET/JEE PYQs, coaching modules, reference docs — add them all (up to 30MB each)
               </p>
             </div>
           </div>
@@ -259,23 +308,24 @@ export function PdfUploadStep({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {!processedResult && (
-                <button
-                  type="button"
-                  onClick={handleProcessPdf}
-                  disabled={uploading}
-                  className="px-4 py-2 bg-blue-600 hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/20 active:scale-95 transition disabled:opacity-50"
-                >
-                  {uploading ? "Analyzing & Segmenting..." : "Process PDF"}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleProcessPdf}
+                disabled={uploading}
+                className="px-4 py-2 bg-blue-600 hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/20 active:scale-95 transition disabled:opacity-50"
+              >
+                {uploading ? "Analyzing & Segmenting..." : "Process & Add"}
+              </button>
 
               <button
                 type="button"
-                onClick={handleReset}
+                onClick={() => {
+                  setFile(null);
+                  setUploadError(null);
+                }}
                 disabled={uploading}
                 className="p-2 hover:bg-slate-200 text-slate-500 rounded-xl transition"
-                title="Remove and upload different file"
+                title="Remove this file"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -291,10 +341,7 @@ export function PdfUploadStep({
               <span>{uploadProgress}%</span>
             </div>
             <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-blue-600 h-full transition-all duration-300"
-                style={{ width: `${uploadProgress}%` }}
-              />
+              <div className="bg-blue-600 h-full transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
             </div>
           </div>
         )}
@@ -308,17 +355,71 @@ export function PdfUploadStep({
         )}
       </div>
 
-      {/* 3. Detected Topics Selection (After Processing) */}
-      {processedResult && (
+      {/* 3. Added Sources List — each with its role (drives the content hierarchy) */}
+      {sources.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+          <h3 className="text-sm font-black text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
+            <FileText className="w-4 h-4 text-blue-600" />
+            <span>Added Sources ({sources.length})</span>
+          </h3>
+          <div className="space-y-2.5">
+            {sources.map((s) => (
+              <div
+                key={s.sourcePdfId}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 line-clamp-1">{s.fileName}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {s.pageCount} pages · {s.detectedTopics.length} topics · {s.imagesCount} figure(s)
+                      {s.isDuplicate ? " · reused" : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={s.role}
+                    onChange={(e) => changeRole(s.sourcePdfId, e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-[11px] font-bold text-slate-800 outline-none focus:border-blue-500"
+                    title="Source type — drives the NCERT → Exemplar → PYQ → module priority"
+                  >
+                    {SOURCE_ROLES.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeSource(s.sourcePdfId)}
+                    className="p-1.5 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded-lg transition"
+                    title="Remove this source"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. Detected Topics Selection (aggregated across all sources) */}
+      {sources.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-sm animate-in fade-in">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-blue-600" />
-                <span>Detected Syllabus Topics in PDF</span>
+                <span>Detected Syllabus Topics (all sources)</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                {selectedTopics.length} of {detectedTopicsList.length} topics selected for question generation.
+                {selectedTopics.length} of {allDetectedTopics.length} topics selected for question generation.
               </p>
             </div>
 
@@ -340,13 +441,13 @@ export function PdfUploadStep({
             </div>
           </div>
 
-          {detectedTopicsList.length === 0 ? (
+          {allDetectedTopics.length === 0 ? (
             <p className="text-xs text-slate-500 italic p-4 text-center">
               No specific sub-topics identified automatically. Entire document text will be used as reference.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {detectedTopicsList.map((top) => {
+              {allDetectedTopics.map((top) => {
                 const isChecked = selectedTopics.includes(top);
                 return (
                   <button
@@ -368,19 +469,6 @@ export function PdfUploadStep({
                   </button>
                 );
               })}
-            </div>
-          )}
-
-          {/* Extracted Images Summary */}
-          {processedResult.images && processedResult.images.length > 0 && (
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-              <span className="flex items-center gap-1.5 font-bold">
-                <ImageIcon className="w-4 h-4 text-blue-600" />
-                <span>{processedResult.images.length} scientific diagram(s) detected in source PDF</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 font-semibold">
-                Available for Diagram-Based Questions
-              </span>
             </div>
           )}
         </div>

@@ -9,7 +9,7 @@ import { assertAnswerConsistency } from "@/lib/questions/answer-consistency";
 import { bankTypeOf } from "./type-formats";
 import { resolveDraftEligibility, DRAFTABLE_STATUSES } from "./draft-eligibility";
 import { estimateDifficulty, reconcileDifficulty } from "./difficulty-estimator";
-import { sanitizeCitation } from "./citation-verify";
+import { sanitizeCitation, verifyExcerpt } from "./citation-verify";
 import { attachFigure } from "./prepare-figure";
 import { runMultiModelAudit } from "@/lib/ai-provider/multi-model-hub";
 import { QuestionSnapshot } from "@/lib/ai-provider/types";
@@ -61,7 +61,34 @@ export interface StartJobParams {
   totalQuestions: number;
   generationPlan: GenerationPlan;
   sourcePdfId?: string;
+  /**
+   * Phase 1 (multi-PDF): every source PDF to generate from, each with its role
+   * so the engine can order context by the NCERT → Exemplar → PYQ → module
+   * hierarchy. When omitted, the single `sourcePdfId` above is used (back-compat).
+   */
+  sources?: Array<{ sourcePdfId: string; role?: string }>;
   userId: string;
+}
+
+/** Role → context priority (lower = earlier/more authoritative), per the source hierarchy. */
+const SOURCE_ROLE_PRIORITY: Record<string, number> = {
+  NCERT: 1,
+  NCERT_EXEMPLAR: 2,
+  NEET_PYQ: 3,
+  JEE_PYQ: 4,
+  MODULE: 5,
+  REFERENCE: 6,
+};
+function sourceRolePriority(role?: string | null): number {
+  return SOURCE_ROLE_PRIORITY[(role || "REFERENCE").toUpperCase()] ?? 6;
+}
+
+/** Normalizes the caller's source list, falling back to the single sourcePdfId. */
+function resolveSourceList(params: Pick<StartJobParams, "sources" | "sourcePdfId">): Array<{ sourcePdfId: string; role?: string }> {
+  if (params.sources && params.sources.length > 0) {
+    return params.sources.filter((s) => s && s.sourcePdfId);
+  }
+  return params.sourcePdfId ? [{ sourcePdfId: params.sourcePdfId }] : [];
 }
 
 /**
@@ -76,6 +103,26 @@ export async function startGenerationJob(params: StartJobParams): Promise<{
   batchCode: string;
 }> {
   const batchCode = generateBatchCode();
+
+  // Phase 1: resolve every source PDF (with its role + fileName) for this batch.
+  // The first source stays as the primary `sourcePdfId` for back-compat.
+  const sourceList = resolveSourceList(params);
+  let sourceRefs: Array<{ sourcePdfId: string; role: string; fileName: string }> = [];
+  if (sourceList.length > 0) {
+    const pdfs = await prisma.aiSourcePdf.findMany({
+      where: { id: { in: sourceList.map((s) => s.sourcePdfId) } },
+      select: { id: true, fileName: true },
+    });
+    const nameOf = new Map(pdfs.map((p) => [p.id, p.fileName]));
+    sourceRefs = sourceList
+      .filter((s) => nameOf.has(s.sourcePdfId))
+      .map((s) => ({
+        sourcePdfId: s.sourcePdfId,
+        role: (s.role || "REFERENCE").toUpperCase(),
+        fileName: nameOf.get(s.sourcePdfId) || "Unknown",
+      }));
+  }
+  const primarySourceId = sourceList[0]?.sourcePdfId || params.sourcePdfId || null;
 
   const batch = await prisma.aiGenerationBatch.create({
     data: {
@@ -93,7 +140,8 @@ export async function startGenerationJob(params: StartJobParams): Promise<{
       progress: 5,
       currentStep: "Initializing generation job...",
       generationPlan: params.generationPlan as any,
-      sourcePdfId: params.sourcePdfId || null,
+      sourcePdfId: primarySourceId,
+      sourceRefs: sourceRefs.length > 0 ? (sourceRefs as any) : undefined,
       modelProvider: "Gemini",
       modelName: GEMINI_TEXT_MODELS[0],
       promptVersion: PROMPT_VERSION,
@@ -156,6 +204,102 @@ async function loadSourceContext(sourcePdfId: string, topics: string[]) {
   return { sourceText, sourceImages, insufficient: relevant.length === 0 };
 }
 
+export interface MultiSourceContext {
+  /** Combined, source-labelled text (each block headed `=== SOURCE: ROLE — file ===`, chunks tagged `[Page N]`). */
+  sourceText: string;
+  sourceImages: Array<{ id: string; page: number; description: string }>;
+  /** Per-source blocks, used to attribute each generated question back to the PDF whose text supports it. */
+  perSource: Array<{ sourcePdfId: string; role: string; fileName: string; text: string }>;
+  /** True only when NONE of the sources had content for the selected topics. */
+  insufficient: boolean;
+}
+
+/**
+ * Phase 1 (multi-PDF): load relevant chunks from EVERY source PDF, ordered by
+ * the source hierarchy (NCERT → Exemplar → PYQ → module). Each block is headed
+ * with its source so the model — and later citation attribution — can tell the
+ * sources apart. The total character budget is shared across sources so a large
+ * batch of PDFs still fits the model context.
+ */
+async function loadMultiSourceContext(
+  sources: Array<{ sourcePdfId: string; role?: string }>,
+  topics: string[]
+): Promise<MultiSourceContext> {
+  const TOTAL_BUDGET = 15000;
+  const perSourceBudget = Math.max(2500, Math.floor(TOTAL_BUDGET / Math.max(1, sources.length)));
+
+  const ordered = [...sources].sort((a, b) => sourceRolePriority(a.role) - sourceRolePriority(b.role));
+  const words = topics.flatMap((t) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 3);
+
+  const perSource: MultiSourceContext["perSource"] = [];
+  const allImages: MultiSourceContext["sourceImages"] = [];
+  let anyContent = false;
+
+  for (const src of ordered) {
+    const pdf = await prisma.aiSourcePdf.findUnique({
+      where: { id: src.sourcePdfId },
+      include: {
+        chunks: { orderBy: [{ pageNumber: "asc" }, { chunkIndex: "asc" }] },
+        images: { orderBy: { pageNumber: "asc" } },
+      },
+    });
+    if (!pdf) continue;
+
+    const role = (src.role || "REFERENCE").toUpperCase();
+    const scoreOf = (c: { detectedTopic: string | null; heading: string | null; content: string }) => {
+      if (!topics.length) return 1;
+      if (c.detectedTopic && matchSelectedTopic(c.detectedTopic, topics)) return 100;
+      const hay = `${c.heading ?? ""} ${c.content}`.toLowerCase();
+      return words.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+    };
+
+    const ranked = pdf.chunks.map((c) => ({ c, score: scoreOf(c) }));
+    const relevant = ranked.filter((r) => r.score > 0);
+    if (relevant.length === 0) {
+      // This source has nothing for the selected topics — skip it (never dump the whole file).
+      continue;
+    }
+    anyContent = true;
+
+    const picked = relevant
+      .sort((a, b) => b.score - a.score)
+      .reduce<{ list: typeof ranked; chars: number }>(
+        (acc, r) => (acc.chars + r.c.content.length > perSourceBudget ? acc : { list: [...acc.list, r], chars: acc.chars + r.c.content.length }),
+        { list: [], chars: 0 }
+      )
+      .list.sort((a, b) => a.c.pageNumber - b.c.pageNumber || a.c.chunkIndex - b.c.chunkIndex);
+
+    const pages = new Set(picked.map((r) => r.c.pageNumber));
+    const header = `=== SOURCE: ${role} — ${pdf.fileName} ===`;
+    const body = picked.map((r) => `[Page ${r.c.pageNumber}] ${r.c.content}`).join("\n\n");
+    perSource.push({ sourcePdfId: pdf.id, role, fileName: pdf.fileName, text: `${header}\n${body}` });
+
+    for (const img of pdf.images) {
+      if (allImages.length >= 10) break;
+      if (pages.has(img.pageNumber) || (img.topic && matchSelectedTopic(img.topic, topics))) {
+        allImages.push({ id: img.id, page: img.pageNumber, description: img.associatedText || `Figure on page ${img.pageNumber}` });
+      }
+    }
+  }
+
+  return {
+    sourceText: perSource.map((s) => s.text).join("\n\n"),
+    sourceImages: allImages.slice(0, 10),
+    perSource,
+    insufficient: !anyContent,
+  };
+}
+
+/** Finds the source PDF whose text actually supports a generated question's verified excerpt. */
+function attributeSource(
+  excerpt: string | null | undefined,
+  perSource: MultiSourceContext["perSource"]
+): string | null {
+  if (!excerpt || !excerpt.trim() || perSource.length === 0) return null;
+  const hit = perSource.find((s) => verifyExcerpt(excerpt, s.text));
+  return hit?.sourcePdfId ?? null;
+}
+
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -187,26 +331,50 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
     // NCERT grounding for that topic and tell the teacher — we never pretend
     // the question came from the PDF.
     let pdfSourceNote = "";
+    // Phase 1 (multi-PDF): per-source blocks, used to attribute each question
+    // back to the PDF whose text supports it. Empty for single-source batches.
+    let perSource: MultiSourceContext["perSource"] = [];
+    const workerSources = resolveSourceList(params);
+    const primarySourceId = workerSources[0]?.sourcePdfId || params.sourcePdfId || null;
 
-    if (params.method === "PDF" && params.sourcePdfId) {
+    if (params.method === "PDF" && workerSources.length > 0) {
       await prisma.aiGenerationBatch.update({
         where: { id: batchId },
         data: { progress: 15, currentStep: "Reading the PDF sections for the selected topics..." },
       });
-      const ctx = await loadSourceContext(params.sourcePdfId, params.selectedTopics);
-      sourceImages = ctx.sourceImages;
-      if (ctx.insufficient || !ctx.sourceText.trim()) {
-        // No matching chunks → do NOT use the whole file. Leave sourceText empty
-        // so the prompt uses NCERT grounding for the SELECTED topic only.
-        sourceText = "";
-        pdfSourceNote =
-          "The selected PDF had no content for the chosen topic — questions were generated from the NCERT syllabus for that topic instead (not from the PDF).";
-        await prisma.aiGenerationBatch.update({
-          where: { id: batchId },
-          data: { progress: 20, currentStep: "PDF had no matching sections for the selected topic — using NCERT grounding instead..." },
-        });
+      if (workerSources.length === 1) {
+        const ctx = await loadSourceContext(workerSources[0]!.sourcePdfId, params.selectedTopics);
+        sourceImages = ctx.sourceImages;
+        if (ctx.insufficient || !ctx.sourceText.trim()) {
+          // No matching chunks → do NOT use the whole file. Leave sourceText empty
+          // so the prompt uses NCERT grounding for the SELECTED topic only.
+          sourceText = "";
+          pdfSourceNote =
+            "The selected PDF had no content for the chosen topic — questions were generated from the NCERT syllabus for that topic instead (not from the PDF).";
+          await prisma.aiGenerationBatch.update({
+            where: { id: batchId },
+            data: { progress: 20, currentStep: "PDF had no matching sections for the selected topic — using NCERT grounding instead..." },
+          });
+        } else {
+          sourceText = ctx.sourceText;
+        }
       } else {
-        sourceText = ctx.sourceText;
+        // Multi-PDF: merge relevant content from every uploaded source, ordered
+        // by the NCERT → Exemplar → PYQ → module hierarchy.
+        const ctx = await loadMultiSourceContext(workerSources, params.selectedTopics);
+        sourceImages = ctx.sourceImages;
+        perSource = ctx.perSource;
+        if (ctx.insufficient || !ctx.sourceText.trim()) {
+          sourceText = "";
+          pdfSourceNote =
+            "None of the uploaded PDFs had content for the chosen topic — questions were generated from the NCERT syllabus for that topic instead.";
+          await prisma.aiGenerationBatch.update({
+            where: { id: batchId },
+            data: { progress: 20, currentStep: "Uploaded PDFs had no matching sections for the selected topic — using NCERT grounding instead..." },
+          });
+        } else {
+          sourceText = ctx.sourceText;
+        }
       }
     } else if (
       params.imageMode === "NCERT_FIGURE_ONLY" ||
@@ -359,7 +527,10 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
             pyqStyle: q.pyqStyle,
             language: q.language,
             imageUrl: q.imageUrl || null,
-            sourcePdfId: params.sourcePdfId || null,
+            // Multi-PDF: attribute to the source whose text supports the verified
+            // excerpt; otherwise the primary (or single) source. Never mis-cites.
+            sourcePdfId:
+              (perSource.length > 0 ? attributeSource(q.sourceExcerpt, perSource) : null) ?? primarySourceId,
             sourcePageNumbers: q.sourcePageNumbers || [],
             sourceExcerpt: q.sourceExcerpt || null,
             sourceImageId: q.sourceImageId || null,
