@@ -6,6 +6,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { computeQuestionContentHash } from "@/lib/questions/content-hash";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 
 export const dynamic = "force-dynamic";
 
@@ -227,6 +228,24 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         where: { id: primaryT.id },
         data: translationUpdate,
       });
+
+      // Shared answer↔solution gate on the accepted change (flag only). Uses the
+      // post-accept effective values for this translation.
+      const acceptAudit = auditWriteConsistency({
+        type: question.type,
+        translations: [
+          {
+            language: primaryT.language,
+            solution: translationUpdate.solution !== undefined ? translationUpdate.solution : primaryT.solution,
+            options: translationUpdate.options !== undefined ? translationUpdate.options : primaryT.options,
+            correctOptionIds:
+              translationUpdate.correctOptionIds !== undefined
+                ? translationUpdate.correctOptionIds
+                : primaryT.correctOptionIds,
+          },
+        ],
+      });
+      Object.assign(updateData, acceptAudit.auditFields);
     }
 
     const updatedQuestion = await prisma.question.update({

@@ -13,32 +13,7 @@ import { testStartedReason } from "@/lib/tests/scheduled-publish";
 import { contentFingerprint, duplicateMessage, findInTest, testIdOfSection, withTestLock } from "@/lib/tests/test-question-guard";
 import { importQuestionsToExercise } from "@/lib/exercises/exercise-service";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
-import { assertAnswerConsistency, normalizeKeys } from "@/lib/questions/answer-consistency";
-
-/**
- * Answer ↔ solution integrity for a write: returns the confident mismatches
- * (one per language) so the caller can FLAG the question NEEDS_REVIEW. This
- * never changes the stored answer — the administrator stays the final
- * authority; it only surfaces a contradiction for review.
- */
-function answerSolutionIssues(
-  type: unknown,
-  correctOptionIds: unknown,
-  langs: Array<{ language: string; solution: unknown; options: unknown }>
-): Array<{ language: string; reason?: string; concluded: string[]; stored: string[] }> {
-  const issues: Array<{ language: string; reason?: string; concluded: string[]; stored: string[] }> = [];
-  for (const l of langs) {
-    if (!l.solution || !String(l.solution).trim()) continue;
-    const r = assertAnswerConsistency({
-      type: typeof type === "string" ? type : undefined,
-      correctOptionIds,
-      solution: String(l.solution),
-      options: l.options,
-    });
-    if (!r.ok) issues.push({ language: l.language, reason: r.reason, concluded: r.concluded, stored: r.stored });
-  }
-  return issues;
-}
+import { auditWriteConsistency, normalizeKeys } from "@/lib/questions/answer-consistency";
 
 /**
  * "Add New Question" from an exercise (and its part): the saved question is
@@ -317,8 +292,8 @@ export async function POST(request: NextRequest) {
     // review (never blocks, never rewrites the answer). New questions already
     // go in as REVIEW_1/unpublished; this also marks aiAuditStatus so the
     // mismatch is visible in the review queue.
-    const createIssues = answerSolutionIssues(type, resolvedCorrectOptionIds, translationsData);
-    const createFlagged = createIssues.length > 0;
+    const createAudit = auditWriteConsistency({ type, correctOptionIds: resolvedCorrectOptionIds, translations: translationsData });
+    const createFlagged = createAudit.flagged;
 
     // 4. Create Master Question Record (Always created as UNDER REVIEW / DRAFT)
     const question = await withNewQuestionCode(subject, (questionCode) => prisma.question.create({
@@ -344,13 +319,7 @@ export async function POST(request: NextRequest) {
         tags: tagsString,
         status: "REVIEW_1", // Enforce Centralized Question Review pipeline
         isPublished: false, // Never automatically published on creation
-        ...(createFlagged
-          ? {
-              aiAuditStatus: "NEEDS_REVIEW",
-              aiAuditIssues: { answerSolutionMismatch: createIssues },
-              aiAuditedAt: new Date(),
-            }
-          : {}),
+        ...createAudit.auditFields,
         createdById: session.user.id,
         publishedById: null,
         publishedAt: null,
@@ -777,11 +746,15 @@ export async function PUT(request: NextRequest) {
     const effOptionsHi = optionsHi !== undefined ? optionsHi : (existingHi?.options as unknown);
 
     // Answer ↔ solution consistency — FLAG only (admin stays final authority).
-    const putIssues = answerSolutionIssues(type, effAnswer, [
-      { language: "ENGLISH", solution: effSolutionEn, options: effOptionsEn },
-      { language: "HINDI", solution: effSolutionHi, options: effOptionsHi },
-    ]);
-    const putFlagged = putIssues.length > 0;
+    const putAudit = auditWriteConsistency({
+      type,
+      correctOptionIds: effAnswer,
+      translations: [
+        { language: "ENGLISH", solution: effSolutionEn, options: effOptionsEn },
+        { language: "HINDI", solution: effSolutionHi, options: effOptionsHi },
+      ],
+    });
+    const putFlagged = putAudit.flagged;
 
     // Answer-change audit trail: did THIS edit change the verified answer?
     const prevAnswerKeys = normalizeKeys(
@@ -816,13 +789,7 @@ export async function PUT(request: NextRequest) {
         editedAt: new Date(),
         qcStatus: "UNREVIEWED",
         needsReaudit: true,
-        ...(putFlagged
-          ? {
-              aiAuditStatus: "NEEDS_REVIEW",
-              aiAuditIssues: { answerSolutionMismatch: putIssues },
-              aiAuditedAt: new Date(),
-            }
-          : {}),
+        ...putAudit.auditFields,
         versions: {
           create: {
             versionNumber: existing.version + 1,

@@ -5,6 +5,7 @@ import {
   assertAnswerConsistency,
   deriveConcludedIndex,
   normalizeKeys,
+  auditWriteConsistency,
 } from "@/lib/questions/answer-consistency";
 
 const OPTS = { A: "4 N", B: "8 N", C: "16 N", D: "2 N" };
@@ -304,6 +305,54 @@ test("answer-change detection via normalizeKeys equality", () => {
   const changed = normalizeKeys(["C"]).join("|") !== normalizeKeys(["A"]).join("|");
   assert.equal(same, true); // re-saving the same answer is NOT a change
   assert.equal(changed, true); // C → A is a real change (must be audited)
+});
+
+// ── Shared write gate auditWriteConsistency (used by every write path) ──
+test("auditWriteConsistency flags a confident mismatch and yields NEEDS_REVIEW fields", () => {
+  const r = auditWriteConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["C"],
+    translations: [
+      { language: "ENGLISH", solution: "Hence, Final Answer : Option A", options: OPTS },
+    ],
+  });
+  assert.equal(r.flagged, true);
+  assert.equal(r.issues.length, 1);
+  assert.equal(r.issues[0]!.language, "ENGLISH");
+  assert.equal((r.auditFields as any).aiAuditStatus, "NEEDS_REVIEW");
+});
+
+test("auditWriteConsistency returns empty auditFields when consistent", () => {
+  const r = auditWriteConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["B"],
+    translations: [
+      { language: "ENGLISH", solution: "Working it out, Final Answer : Option B", options: OPTS },
+      { language: "HINDI", solution: "अतः अंतिम उत्तर : विकल्प (B)", options: OPTS },
+    ],
+  });
+  assert.equal(r.flagged, false);
+  assert.deepEqual(r.auditFields, {}); // nothing to clobber on the question row
+});
+
+test("auditWriteConsistency honours a per-translation answer override", () => {
+  const r = auditWriteConsistency({
+    correctOptionIds: ["A"], // fallback
+    translations: [
+      // this row carries its own key B, matching its solution → consistent
+      { language: "ENGLISH", correctOptionIds: ["B"], solution: "Final Answer : Option B", options: OPTS },
+    ],
+  });
+  assert.equal(r.flagged, false);
+});
+
+test("auditWriteConsistency skips numeric types", () => {
+  const r = auditWriteConsistency({
+    type: "INTEGER",
+    correctOptionIds: ["12"],
+    translations: [{ language: "ENGLISH", solution: "The answer is 3 steps, so 12.", options: {} }],
+  });
+  assert.equal(r.flagged, false);
 });
 
 // ── Engine PUT invariant: a missing answer must preserve the stored one ──

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { parseAndCleanQuestionIds } from "@/lib/selection-bank/selection-bank-service";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 
 export async function POST(
   req: NextRequest,
@@ -163,6 +164,18 @@ export async function POST(
               solution: item.hiSolution || null,
             },
           });
+        }
+
+        // Shared answer↔solution gate on any edited content (flag only).
+        const sbAudit = auditWriteConsistency({
+          correctOptionIds: item.correctOptionIds,
+          translations: [
+            { language: "ENGLISH", solution: item.enSolution, options: item.enOptions },
+            { language: "HINDI", solution: item.hiSolution, options: item.hiOptions },
+          ],
+        });
+        if (sbAudit.flagged) {
+          await prisma.question.update({ where: { id: qId }, data: sbAudit.auditFields }).catch(() => {});
         }
 
         const existing = await prisma.selectionBankQuestion.findUnique({
