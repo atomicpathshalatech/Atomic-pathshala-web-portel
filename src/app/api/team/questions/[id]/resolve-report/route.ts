@@ -6,6 +6,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, handleApiError, apiError } from "@/lib/api/response";
 import { markTestAuditsOutdatedForQuestion } from "@/lib/test-audit/audit-engine";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 
 export async function POST(
   request: NextRequest,
@@ -112,9 +113,24 @@ export async function POST(
         });
       }
 
+      // Shared answer↔solution gate on the fixed translation (flag only).
+      const reportAudit = auditWriteConsistency({
+        type: question.type,
+        translations: [
+          {
+            language: targetLang,
+            solution: fixData.solution !== undefined ? fixData.solution : existingTranslation?.solution,
+            options: fixData.options !== undefined ? fixData.options : existingTranslation?.options,
+            correctOptionIds:
+              fixData.correctAnswer !== undefined ? [fixData.correctAnswer] : existingTranslation?.correctOptionIds,
+          },
+        ],
+      });
+
       await prisma.question.update({
         where: { id: question.id },
         data: {
+          ...reportAudit.auditFields,
           version: nextVersionNum,
           // question.solution mirrors one translation (usually English); only
           // follow the fix when it is that translation, so fixing the Hindi

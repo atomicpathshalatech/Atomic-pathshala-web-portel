@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { withNewQuestionCode } from "@/lib/questions/create-with-code";
 import { createQuestion } from "@/lib/questions/question-management-service";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
@@ -152,6 +153,14 @@ export async function POST(request: NextRequest) {
           });
         }
 
+        const draftAudit = auditWriteConsistency({
+          type: detectedType,
+          correctOptionIds: resolvedCorrect,
+          translations: [
+            { language: "ENGLISH", solution: solutionEn, options: resolvedOptEn },
+            { language: "HINDI", solution: solutionHi, options: resolvedOptHi },
+          ],
+        });
         const updated = await prisma.question.update({
           where: { id: existing.id },
           data: {
@@ -161,6 +170,7 @@ export async function POST(request: NextRequest) {
             subTopic: subTopic.trim() || existing.subTopic,
             type: mapQuestionType(detectedType),
             difficulty: mapDifficulty(difficulty),
+            ...draftAudit.auditFields,
             referenceImageUrl: refImg || existing.referenceImageUrl,
             imageUrl: figureUrl && figureUrl !== referenceImageUrl ? figureUrl : existing.imageUrl,
             solution: solutionEn.trim() || solutionHi.trim() || existing.solution,

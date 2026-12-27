@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { apiSuccess, apiError } from "@/lib/api/response";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 
 export async function POST(request: NextRequest) {
   try {
@@ -48,12 +49,26 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Shared answer↔solution gate on the corrected content (flag, never block).
+    const correctionAudit = auditWriteConsistency({
+      type: question.type,
+      correctOptionIds: correctOptionIds ?? defaultTrans?.correctOptionIds,
+      translations: [
+        {
+          language: defaultTrans?.language ?? "ENGLISH",
+          solution: solution ?? explanation ?? defaultTrans?.solution,
+          options: options ?? defaultTrans?.options,
+        },
+      ],
+    });
+
     // Advance question status to SUBMITTED / ADMIN_REVIEW
     const updated = await prisma.question.update({
       where: { id: questionId },
       data: {
         difficulty: difficulty || question.difficulty,
         solution: solution || explanation || question.solution,
+        ...correctionAudit.auditFields,
         correctionStatus: "SUBMITTED",
         correctionNotes: notes || question.correctionNotes,
         correctionSubmittedAt: new Date(),

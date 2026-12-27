@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toDifficulty } from "@/lib/questions/create-with-code";
 import { bankTypeOf } from "@/lib/ai-question-engine/type-formats";
+import { auditWriteConsistency } from "@/lib/questions/answer-consistency";
 import { attachFigure } from "@/lib/ai-question-engine/prepare-figure";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
@@ -104,6 +105,12 @@ export async function POST(request: NextRequest) {
         if (newQ.statementEn?.trim()) tr.push({ language: "ENGLISH", statement: newQ.statementEn.trim(), options: newQ.optionsEn, correctOptionIds: newQ.correctAnswer, solution: newQ.solutionEn || null });
         if (newQ.statementHi?.trim()) tr.push({ language: "HINDI", statement: newQ.statementHi.trim(), options: newQ.optionsHi || {}, correctOptionIds: newQ.correctAnswer, solution: newQ.solutionHi || null });
         if (tr.length > 0) {
+          // Shared answer↔solution gate on the regenerated content (flag only).
+          const regenAudit = auditWriteConsistency({
+            type: newQ.questionType,
+            correctOptionIds: newQ.correctAnswer,
+            translations: tr.map((t) => ({ language: t.language, solution: t.solution, options: t.options })),
+          });
           await prisma.$transaction([
             prisma.questionTranslation.deleteMany({ where: { questionId: draft.id } }),
             prisma.question.update({
@@ -115,6 +122,7 @@ export async function POST(request: NextRequest) {
                 imageUrl: newQ.imageUrl ?? null,
                 difficulty: toDifficulty(newQ.difficulty),
                 solution: newQ.solutionEn || newQ.solutionHi || null,
+                ...regenAudit.auditFields,
                 translations: { create: tr },
               },
             }),

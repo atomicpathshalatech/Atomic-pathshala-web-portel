@@ -259,6 +259,77 @@ export function assertAnswerConsistency(input: {
   };
 }
 
+export interface WriteConsistencyIssue {
+  language: string;
+  reason?: string;
+  concluded: string[];
+  stored: string[];
+}
+
+export interface WriteConsistencyAudit {
+  /** True when at least one language has a confident answer↔solution contradiction. */
+  flagged: boolean;
+  issues: WriteConsistencyIssue[];
+  /**
+   * Spread directly into a Prisma `Question` create/update `data`. It sets
+   * `aiAuditStatus = NEEDS_REVIEW` (plus the recorded issues) ONLY when flagged;
+   * when not flagged it is `{}` and changes nothing (never clobbers a prior
+   * VERIFIED status). This is the ONE shared gate every write path should use so
+   * the behaviour is identical everywhere a question can be created or edited.
+   */
+  auditFields: Record<string, unknown>;
+}
+
+/**
+ * The single, shared answer↔solution gate for ANY write path (manual editor,
+ * AI generation, PYQ, corrections, review, bulk import, …). Per the forensic
+ * audit it FLAGS a confident contradiction for administrator review — it never
+ * blocks a save and never rewrites the stored answer (the administrator is the
+ * final authority). Pure: no I/O; the caller persists `auditFields`.
+ */
+export function auditWriteConsistency(input: {
+  type?: string | null;
+  /** Fallback answer when a translation row carries none of its own. */
+  correctOptionIds?: unknown;
+  translations: Array<{
+    language?: string | null;
+    solution?: unknown;
+    options?: unknown;
+    correctOptionIds?: unknown;
+  }>;
+}): WriteConsistencyAudit {
+  const issues: WriteConsistencyIssue[] = [];
+  for (const t of input.translations) {
+    if (!t.solution || !String(t.solution).trim()) continue;
+    const r = assertAnswerConsistency({
+      type: input.type ?? undefined,
+      correctOptionIds: t.correctOptionIds ?? input.correctOptionIds,
+      solution: String(t.solution),
+      options: t.options,
+    });
+    if (!r.ok) {
+      issues.push({
+        language: t.language ?? "UNKNOWN",
+        reason: r.reason,
+        concluded: r.concluded,
+        stored: r.stored,
+      });
+    }
+  }
+  const flagged = issues.length > 0;
+  return {
+    flagged,
+    issues,
+    auditFields: flagged
+      ? {
+          aiAuditStatus: "NEEDS_REVIEW",
+          aiAuditIssues: { answerSolutionMismatch: issues },
+          aiAuditedAt: new Date(),
+        }
+      : {},
+  };
+}
+
 /**
  * Index-space adapter for the `ai_chat` quiz bank, whose answer is a single
  * 0-based `correctIndex` and whose options are a string[]. Returns the index
