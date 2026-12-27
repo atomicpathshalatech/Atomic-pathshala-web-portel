@@ -37,19 +37,10 @@ export async function POST(request: NextRequest) {
 
     // Update the question's English/Primary translation or default translation
     const defaultTrans = question.translations[0];
-    if (defaultTrans) {
-      await prisma.questionTranslation.update({
-        where: { id: defaultTrans.id },
-        data: {
-          statement: statement ?? defaultTrans.statement,
-          options: options ?? defaultTrans.options,
-          correctOptionIds: correctOptionIds ?? defaultTrans.correctOptionIds,
-          solution: solution ?? explanation ?? defaultTrans.solution,
-        },
-      });
-    }
 
-    // Shared answer↔solution gate on the corrected content (flag, never block).
+    // Shared answer↔solution gate on the corrected content. This is an authorized
+    // CORRECTION path, so per the forensic brief (§5) it FLAGS for review and never
+    // blocks — an admin must always be able to fix a wrong answer key or solution.
     const correctionAudit = auditWriteConsistency({
       type: question.type,
       correctOptionIds: correctOptionIds ?? defaultTrans?.correctOptionIds,
@@ -61,6 +52,18 @@ export async function POST(request: NextRequest) {
         },
       ],
     });
+
+    if (defaultTrans) {
+      await prisma.questionTranslation.update({
+        where: { id: defaultTrans.id },
+        data: {
+          statement: statement ?? defaultTrans.statement,
+          options: options ?? defaultTrans.options,
+          correctOptionIds: correctOptionIds ?? defaultTrans.correctOptionIds,
+          solution: solution ?? explanation ?? defaultTrans.solution,
+        },
+      });
+    }
 
     // Advance question status to SUBMITTED / ADMIN_REVIEW
     const updated = await prisma.question.update({

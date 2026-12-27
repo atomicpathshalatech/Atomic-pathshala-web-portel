@@ -6,6 +6,7 @@ import {
   deriveConcludedIndex,
   normalizeKeys,
   auditWriteConsistency,
+  describeMismatch,
 } from "@/lib/questions/answer-consistency";
 
 const OPTS = { A: "4 N", B: "8 N", C: "16 N", D: "2 N" };
@@ -353,6 +354,29 @@ test("auditWriteConsistency skips numeric types", () => {
     translations: [{ language: "ENGLISH", solution: "The answer is 3 steps, so 12.", options: {} }],
   });
   assert.equal(r.flagged, false);
+});
+
+// ── describeMismatch: the admin-facing hard-block message ──
+test("describeMismatch returns a clear block message naming stored vs concluded", () => {
+  const audit = auditWriteConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["C"],
+    translations: [{ language: "ENGLISH", solution: "Hence, Final Answer : Option A", options: OPTS }],
+  });
+  const msg = describeMismatch(audit);
+  assert.ok(msg, "expected a message for a flagged mismatch");
+  assert.match(msg!, /save roka gaya/i);
+  assert.match(msg!, /"C"/); // stored answer named
+  assert.match(msg!, /"A"/); // concluded option named
+});
+
+test("describeMismatch returns null when nothing is flagged", () => {
+  const audit = auditWriteConsistency({
+    type: "SINGLE_CORRECT",
+    correctOptionIds: ["B"],
+    translations: [{ language: "ENGLISH", solution: "Final Answer : Option B", options: OPTS }],
+  });
+  assert.equal(describeMismatch(audit), null);
 });
 
 // ── Engine PUT invariant: a missing answer must preserve the stored one ──
