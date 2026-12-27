@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoutButton } from "@/components/student/LogoutButton";
@@ -105,7 +105,7 @@ export function TeamShell({
 
       <div className="flex">
         {/* Tablet icon rail (md) -> full sidebar (lg+) */}
-        <aside className="hidden md:block w-[4.5rem] lg:w-[var(--sidebar-w)] shrink-0 border-r border-primary-dark/40 bg-primary text-white sticky top-[var(--header-h)] h-below-header overflow-y-auto overflow-x-hidden transition-[width] duration-200">
+        <aside className="hidden md:flex md:flex-col w-[4.5rem] lg:w-[var(--sidebar-w)] shrink-0 border-r border-primary-dark/40 bg-primary text-white sticky top-[var(--header-h)] h-below-header overflow-hidden transition-[width] duration-200">
           <SidebarNav sections={sections} onOpenDownloadApp={() => setDownloadAppOpen(true)} collapsible />
         </aside>
 
@@ -113,8 +113,8 @@ export function TeamShell({
         {drawerOpen && (
           <div className="md:hidden fixed inset-0 z-drawer">
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-primary text-white shadow-xl overflow-y-auto">
-              <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/15">
+            <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-primary text-white shadow-xl flex flex-col overflow-hidden">
+              <div className="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-white/15">
                 <span className="font-headline-md text-headline-md font-bold text-white">Menu</span>
                 <button
                   type="button"
@@ -172,29 +172,110 @@ function SidebarNav({
   collapsible?: boolean;
 }) {
   const pathname = usePathname();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
 
   const isActive = (href: string) => (href === "/team" ? pathname === "/team" : pathname === href || pathname.startsWith(`${href}/`));
 
+  // Reveal the active link inside the sidebar's own scroll area on load and on
+  // route change — scroll only the sidebar list, never the page.
+  useEffect(() => {
+    const container = scrollRef.current;
+    const active = activeRef.current;
+    if (!container || !active) return;
+    const cRect = container.getBoundingClientRect();
+    const aRect = active.getBoundingClientRect();
+    if (aRect.top < cRect.top || aRect.bottom > cRect.bottom) {
+      container.scrollTop += aRect.top - cRect.top - container.clientHeight / 2 + active.clientHeight / 2;
+    }
+  }, [pathname]);
+
+  // Collapsible section accordion. Default: only the section containing the
+  // active route is open; the rest start collapsed to cut the list length.
+  // User toggles are remembered in localStorage. The active section is always
+  // kept open so the current page's link is never hidden.
+  let activeSectionTitle: string | undefined;
+  for (const section of sections) {
+    if (section.title && section.items.some((it) => isActive(it.href))) {
+      activeSectionTitle = section.title;
+      break;
+    }
+  }
+  const [filter, setFilter] = useState("");
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("team-nav-expanded");
+      if (raw) setOverrides(JSON.parse(raw));
+    } catch {}
+  }, []);
+  const isOpen = (title?: string) => {
+    if (!title) return true; // untitled top section is always visible
+    if (title === activeSectionTitle) return true;
+    return overrides[title] ?? false;
+  };
+  const toggleSection = (title: string) => {
+    setOverrides((prev) => {
+      const next = { ...prev, [title]: !(prev[title] ?? false) };
+      try {
+        localStorage.setItem("team-nav-expanded", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const q = filter.trim().toLowerCase();
+
   return (
-    <nav className={`py-4 space-y-5 flex flex-col justify-between min-h-full ${collapsible ? "px-2 lg:px-3" : "px-3"}`}>
-      <div className="space-y-5">
-        {sections.map((section, i) => (
+    <nav className="flex flex-col flex-1 min-h-0">
+      <div className={`shrink-0 pt-3 ${collapsible ? "hidden lg:block px-3" : "px-3"}`}>
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter menu…"
+          aria-label="Filter navigation"
+          className="w-full rounded-lg bg-white/10 border border-white/15 px-3 py-1.5 text-xs text-white placeholder:text-white/50 focus:outline-none focus:ring-1 focus:ring-white/40"
+        />
+      </div>
+      <div ref={scrollRef} className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden py-4 space-y-5 ${collapsible ? "px-2 lg:px-3" : "px-3"}`}>
+        {sections.map((section, i) => {
+          const items = q ? section.items.filter((it) => it.label.toLowerCase().includes(q)) : section.items;
+          if (q && items.length === 0) return null;
+          const open = q ? true : isOpen(section.title);
+          return (
           <div key={section.title ?? i}>
             {section.title && (
-              <p
-                className={`px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-white/55 ${
-                  collapsible ? "hidden lg:block" : ""
+              <button
+                type="button"
+                onClick={() => toggleSection(section.title!)}
+                aria-expanded={open}
+                title={section.title}
+                className={`w-full items-center justify-between gap-2 px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-white/55 hover:text-white/80 transition-colors ${
+                  collapsible ? "hidden lg:flex" : "flex"
                 }`}
               >
-                {section.title}
-              </p>
+                <span className="truncate">{section.title}</span>
+                <span
+                  className={`material-symbols-outlined text-base shrink-0 transition-transform duration-200 ${
+                    open ? "rotate-180" : ""
+                  }`}
+                >
+                  expand_more
+                </span>
+              </button>
             )}
-            <div className="space-y-0.5">
-              {section.items.map((item) => {
+            <div
+              className={`space-y-0.5 ${
+                open ? "" : collapsible ? "lg:hidden" : "hidden"
+              }`}
+            >
+              {items.map((item) => {
                 const active = isActive(item.href);
                 return (
                   <Link
                     key={item.href}
+                    ref={active ? activeRef : undefined}
                     href={item.href}
                     onClick={onNavigate}
                     title={item.label}
@@ -213,11 +294,12 @@ function SidebarNav({
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Bottom Download App & Logout Section */}
-      <div className="space-y-2 pt-3 border-t border-white/15">
+      {/* Bottom Download App & Logout Section — pinned, outside the scroll area */}
+      <div className={`shrink-0 space-y-2 py-3 border-t border-white/15 ${collapsible ? "px-2 lg:px-3" : "px-3"}`}>
         {onOpenDownloadApp && (
           <button
             type="button"
