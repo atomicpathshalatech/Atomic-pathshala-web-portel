@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { loginSchema, normaliseLoginIdentifier, type LoginInput } from "@/lib/validation/auth";
-import { verifyWithMsg91Widget } from "@/lib/msg91-widget";
+import { InAppOtp } from "./InAppOtp";
 import { detectDeviceMeta } from "@/lib/security/device-client";
 
 interface ConflictingSession {
@@ -28,6 +28,8 @@ export function LoginForm() {
   // Log in by OTP (default) or by password.
   const [method, setMethod] = useState<"otp" | "password">("otp");
   const [otpIdentifier, setOtpIdentifier] = useState("");
+  const [otpStep, setOtpStep] = useState<"phone" | "code">("phone");
+  const [otpPhone, setOtpPhone] = useState("");
 
   // Device replacement prompt modal state
   const [replacementModal, setReplacementModal] = useState<{
@@ -129,25 +131,14 @@ export function LoginForm() {
   // Same on the website, iPhone, the Windows app and the Android app.
   // (A custom code box needed MSG91's captcha set up separately — it failed
   // with "invalid captcha" in the app.)
-  async function loginWithOtp() {
+  function loginWithOtp() {
     const id = normaliseLoginIdentifier(otpIdentifier.trim());
     if (id.kind !== "phone") {
       toast.error("Enter your 10-digit mobile number.");
       return;
     }
-    setSubmitting(true);
-    try {
-      const smsToken = await verifyWithMsg91Widget(`91${id.value}`).catch((err: Error) => {
-        toast.error(err.message || "OTP verification was cancelled or failed.");
-        return "";
-      });
-      if (!smsToken) return;
-      await executeSignIn("otp", { identifier: id.value, smsToken });
-    } catch {
-      toast.error("Something went wrong. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
+    setOtpPhone(id.value);
+    setOtpStep("code");
   }
 
   async function onSubmit(values: LoginInput) {
@@ -209,10 +200,11 @@ export function LoginForm() {
         </div>
 
         {method === "otp" ? (
+          otpStep === "phone" ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void loginWithOtp();
+              loginWithOtp();
             }}
             className="space-y-5"
             noValidate
@@ -237,12 +229,25 @@ export function LoginForm() {
 
             <button
               type="submit"
-              disabled={submitting}
               className="w-full bg-primary text-on-primary font-label-md text-label-md px-8 py-3.5 rounded-xl hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {submitting ? "Please wait…" : "Get OTP & Log In"}
+              {"Get OTP & Log In"}
             </button>
           </form>
+          ) : (
+            <InAppOtp
+              phone10={otpPhone}
+              mode="login"
+              onVerified={async (accessToken) => {
+                await executeSignIn("otp", { identifier: otpPhone, smsToken: accessToken });
+              }}
+              onReject={(r) => {
+                toast.error(r.message);
+                setOtpStep("phone");
+              }}
+              onBack={() => setOtpStep("phone")}
+            />
+          )
         ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
           <div className="space-y-1.5">
