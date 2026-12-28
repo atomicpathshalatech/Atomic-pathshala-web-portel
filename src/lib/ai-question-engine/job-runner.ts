@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/db";
-import { defaultAiProvider, matchSelectedTopic } from "./gemini-provider";
+import { defaultAiProvider, matchSelectedTopic, describeSourceImage } from "./gemini-provider";
 import { runQuestionValidationPipeline } from "./validator-pipeline";
 import { withNewQuestionCode, toDifficulty } from "@/lib/questions/create-with-code";
 import { createQuestion } from "@/lib/questions/question-management-service";
@@ -362,6 +362,68 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: nu
 
 const DRAFTABLE = DRAFTABLE_STATUSES;
 
+/** Phase B (multimodal): the most uploaded images we will run vision on per
+ * batch — bounds worker time and vision cost. */
+const MAX_VISION_IMAGES = 12;
+
+/**
+ * Phase B (multimodal): read the batch's teacher-uploaded images with AI vision,
+ * cache each description on its row, and return them as source-image descriptions
+ * the generator can ground diagram/table/graph questions in. A vision failure or
+ * an unreadable image is reported back in `note` and skipped — never silently
+ * turned into a generic (non-visual) question.
+ */
+async function loadUploadedImageDescriptions(
+  params: StartJobParams
+): Promise<{ images: Array<{ id: string; page: number; description: string }>; note: string }> {
+  const refs = (params.imageRefs ?? []).slice(0, MAX_VISION_IMAGES);
+  if (refs.length === 0) return { images: [], note: "" };
+
+  const ids = refs.map((r) => r.imageId);
+  const rows = await prisma.aiSourceImage.findMany({ where: { id: { in: ids } } });
+  const out: Array<{ id: string; page: number; description: string }> = [];
+  let unusable = 0;
+  let failed = 0;
+
+  for (const row of rows) {
+    let summary = row.visionSummary?.trim() || "";
+    if (!summary) {
+      try {
+        const resp = await fetch(row.fileUrl);
+        if (!resp.ok) throw new Error(`fetch ${resp.status}`);
+        const base64 = Buffer.from(await resp.arrayBuffer()).toString("base64");
+        summary = (
+          await describeSourceImage(
+            { id: row.resourceId, base64, mimeType: row.mimeType, fileName: row.fileName },
+            { subject: params.subject, chapter: params.chapter }
+          )
+        ).trim();
+        // Cache (best-effort) so a re-run / top-up never pays for vision twice.
+        await prisma.aiSourceImage
+          .update({ where: { id: row.id }, data: { visionSummary: summary } })
+          .catch(() => {});
+      } catch (err) {
+        failed++;
+        console.warn(
+          `[Vision] could not read uploaded image ${row.resourceId}:`,
+          err instanceof Error ? err.message : err
+        );
+        continue;
+      }
+    }
+    if (/^UNUSABLE/i.test(summary)) {
+      unusable++;
+      continue;
+    }
+    out.push({ id: row.resourceId, page: 0, description: summary });
+  }
+
+  const parts: string[] = [];
+  if (unusable > 0) parts.push(`${unusable} uploaded image(s) were unreadable or off-topic and skipped`);
+  if (failed > 0) parts.push(`${failed} uploaded image(s) could not be read by the vision model`);
+  return { images: out, note: parts.join("; ") };
+}
+
 /**
  * Background worker: generate → validate (real AI audit) → persist.
  * Each AI question is stored once in the batch and, unless it failed
@@ -373,6 +435,9 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
   try {
     let sourceText = "";
     let sourceImages: Array<{ id: string; page: number; description: string }> = [];
+    // Phase B (multimodal): flips to USER_UPLOADED once vision reads real uploaded
+    // images, so the generator is allowed to ask image-grounded questions from them.
+    let effectiveImageMode = params.imageMode;
     // F-02: when a PDF has no content for the selected topic, we fall back to
     // NCERT grounding for that topic and tell the teacher — we never pretend
     // the question came from the PDF.
@@ -455,6 +520,22 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       }
     }
 
+    // Phase B (multimodal): fold teacher-uploaded images, read by AI vision, into
+    // the source images the generator can ground questions in — regardless of PDF
+    // or AI mode. Vision runs once per image and its description is cached.
+    if (params.imageRefs && params.imageRefs.length > 0) {
+      await prisma.aiGenerationBatch.update({
+        where: { id: batchId },
+        data: { progress: 24, currentStep: "Reading uploaded images with AI vision..." },
+      });
+      const { images: uploadedImages, note: visionNote } = await loadUploadedImageDescriptions(params);
+      if (uploadedImages.length > 0) {
+        sourceImages = [...sourceImages, ...uploadedImages];
+        effectiveImageMode = "USER_UPLOADED";
+      }
+      if (visionNote) pdfSourceNote = pdfSourceNote ? `${pdfSourceNote} ${visionNote}.` : `${visionNote}.`;
+    }
+
     // Retrieve NCERT / source chunks in AI mode too when NCERT grounding is enabled
     if (params.method === "AI" && !sourceText && params.sourceMode !== "OPEN_ACADEMIC") {
       try {
@@ -525,7 +606,7 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       cognitiveLevel: params.cognitiveLevel,
       primaryNature: params.primaryNature,
       sourceImageDescriptions: sourceImages.length > 0 ? sourceImages : undefined,
-      imageMode: params.imageMode,
+      imageMode: effectiveImageMode,
       figurePreference: params.figurePreference,
     };
 
