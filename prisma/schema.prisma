@@ -6478,6 +6478,10 @@ model AiGenerationBatch {
   // Additive & back-compat — sourcePdfId above still holds the primary source.
   // Shape: [{ sourcePdfId: string, role: string, fileName: string }]
   sourceRefs      Json?
+  // Phase 2/3: SINGLE (one set) or TWO_SET (50 full-coverage + 50 most-expected).
+  generationMode  String                @default("SINGLE")
+  // Phase 2: chapter coverage audit — { topics:[{topic,covered}], uncovered:[], coverageSet:n, expectedSet:n }.
+  coverageReport  Json?
   subject         String
   chapter         String
   topics          Json                  // String[] of selected topics
@@ -6535,6 +6539,7 @@ model AiGeneratedQuestion {
   difficulty         String             @default("MEDIUM") // EASY | MEDIUM | HARD | ULTRA
   questionType       String             @default("SINGLE_CORRECT") // One of 20 NEET types
   pyqStyle           String             @default("STANDARD") // STANDARD | PYQ_STYLE | PYQ_INSPIRED
+  setType            String             @default("COVERAGE") // Phase 3: COVERAGE | MOST_EXPECTED
   language           String             @default("BOTH")
   imageUrl           String?
   sourcePdfId        String?
