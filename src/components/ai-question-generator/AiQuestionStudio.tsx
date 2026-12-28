@@ -79,6 +79,9 @@ export function AiQuestionStudio() {
   // PDF Mode State — Phase 1: multiple source PDFs per session.
   const [pdfSources, setPdfSources] = useState<AiSourceItem[]>([]);
 
+  // Phase 3: SINGLE (one set) or TWO_SET (half full-coverage + half most-expected).
+  const [generationMode, setGenerationMode] = useState<"SINGLE" | "TWO_SET">("SINGLE");
+
   // Job Execution & Polling State
   const [isGenerating, setIsGenerating] = useState(false);
   const [currentBatchId, setCurrentBatchId] = useState<string | null>(null);
@@ -99,6 +102,7 @@ export function AiQuestionStudio() {
 
   // Deck Filters & Selection
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
+  const [filterSet, setFilterSet] = useState<string>("ALL"); // ALL | COVERAGE | MOST_EXPECTED
   const [filterDifficulty, setFilterDifficulty] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
@@ -267,6 +271,10 @@ export function AiQuestionStudio() {
           activeTab === "PDF"
             ? pdfSources.map((s) => ({ sourcePdfId: s.sourcePdfId, role: s.role }))
             : undefined,
+        // Phase 3: two-set split — first half full-coverage, second half most-expected.
+        generationMode,
+        coverageCount: generationMode === "TWO_SET" ? Math.ceil(totalQuestions / 2) : undefined,
+        expectedCount: generationMode === "TWO_SET" ? Math.floor(totalQuestions / 2) : undefined,
       };
 
       const res = await fetch("/api/team/ai-questions/generate", {
@@ -508,6 +516,9 @@ export function AiQuestionStudio() {
       // Difficulty filter
       if (filterDifficulty !== "ALL" && q.difficulty !== filterDifficulty) return false;
 
+      // Set filter (two-set mode): coverage vs most-expected
+      if (filterSet !== "ALL" && (q.setType || "COVERAGE") !== filterSet) return false;
+
       // Search Query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
@@ -519,7 +530,34 @@ export function AiQuestionStudio() {
 
       return true;
     });
-  }, [generatedQuestions, filterStatus, filterDifficulty, searchQuery]);
+  }, [generatedQuestions, filterStatus, filterSet, filterDifficulty, searchQuery]);
+
+  // Phase 4: remove a generated question from the deck.
+  const handleDeleteQuestion = async (id: string) => {
+    try {
+      const res = await fetch(`/api/team/ai-questions/questions/${id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || "Failed to delete question.");
+      }
+      setGeneratedQuestions((prev) => prev.filter((q) => q.id !== id));
+      setSelectedQuestionIds((prev) => prev.filter((x) => x !== id));
+      toast.success("Question deck se hata diya.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete question.");
+    }
+  };
+
+  // Two-set counts for the deck tabs.
+  const coverageDeckCount = useMemo(
+    () => generatedQuestions.filter((q) => (q.setType || "COVERAGE") === "COVERAGE").length,
+    [generatedQuestions]
+  );
+  const expectedDeckCount = useMemo(
+    () => generatedQuestions.filter((q) => q.setType === "MOST_EXPECTED").length,
+    [generatedQuestions]
+  );
+  const hasTwoSets = expectedDeckCount > 0;
 
   // Batch Summary Stats
   const deckStats = useMemo(() => {
@@ -699,6 +737,37 @@ export function AiQuestionStudio() {
                 Targeting: <strong className="text-slate-800">{totalQuestions} questions</strong> across{" "}
                 <strong className="text-slate-800">{selectedTopics.length} topics</strong> ({difficulties.join(", ")})
               </p>
+
+              {/* Phase 3: generation mode — single set vs two-set (coverage + most-expected) */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenerationMode("SINGLE")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    generationMode === "SINGLE"
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  Single set
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenerationMode("TWO_SET")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    generationMode === "TWO_SET"
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  Two-set (coverage + most-expected)
+                </button>
+                {generationMode === "TWO_SET" && (
+                  <span className="text-[11px] text-slate-500">
+                    🎯 {Math.ceil(totalQuestions / 2)} full-coverage + 🔥 {Math.floor(totalQuestions / 2)} most-expected (NEET/JEE PYQ trend)
+                  </span>
+                )}
+              </div>
             </div>
 
             <button
@@ -773,8 +842,55 @@ export function AiQuestionStudio() {
                 </div>
               </div>
 
+              {/* Phase 2: chapter coverage audit banner */}
+              {activeBatchInfo?.coverageReport?.topics?.length > 0 && (
+                <div
+                  className={`rounded-2xl p-4 border text-xs ${
+                    activeBatchInfo.coverageReport.uncovered?.length > 0
+                      ? "bg-amber-50 border-amber-200 text-amber-800"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  }`}
+                >
+                  {activeBatchInfo.coverageReport.uncovered?.length > 0 ? (
+                    <>
+                      <strong>Coverage:</strong>{" "}
+                      {activeBatchInfo.coverageReport.topics.length - activeBatchInfo.coverageReport.uncovered.length}/
+                      {activeBatchInfo.coverageReport.topics.length} topics covered. Not yet tested:{" "}
+                      <strong>{activeBatchInfo.coverageReport.uncovered.join(", ")}</strong> — regenerate or add more for these.
+                    </>
+                  ) : (
+                    <>
+                      <strong>✓ Full coverage:</strong> all {activeBatchInfo.coverageReport.topics.length} selected topics are tested.
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Deck Toolbar (Filter, Search, Bulk Actions) */}
               <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+                {/* Set tabs (two-set mode) */}
+                {hasTwoSets && (
+                  <div className="flex items-center gap-2">
+                    {[
+                      { key: "ALL", label: `All Questions (${generatedQuestions.length})` },
+                      { key: "COVERAGE", label: `🎯 Coverage (${coverageDeckCount})` },
+                      { key: "MOST_EXPECTED", label: `🔥 Most-Expected (${expectedDeckCount})` },
+                    ].map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setFilterSet(t.key)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                          filterSet === t.key
+                            ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   {/* Left: Filters & Search */}
                   <div className="flex flex-wrap items-center gap-3">
@@ -905,6 +1021,7 @@ export function AiQuestionStudio() {
                             onSaveToDraft={handleSaveToDraft}
                             onRegenerate={handleRegenerate}
                             onUpdateQuestion={handleUpdateQuestion}
+                            onDelete={handleDeleteQuestion}
                           />
                         </div>
                       </div>

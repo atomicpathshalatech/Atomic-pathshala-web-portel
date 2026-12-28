@@ -17,6 +17,9 @@ import {
   Check,
   Send,
   Eye,
+  Trash2,
+  Target,
+  Flame,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FormulaText } from "@/components/test-portal/FormulaText";
@@ -40,6 +43,7 @@ export interface GeneratedQuestionItem {
   difficulty: "EASY" | "MEDIUM" | "HARD" | "ULTRA";
   questionType: string;
   pyqStyle: string;
+  setType?: string; // COVERAGE | MOST_EXPECTED
   language: string;
   imageUrl?: string | null;
   sourcePageNumbers?: number[] | null;
@@ -65,6 +69,7 @@ interface Props {
   onSaveToDraft: (id: string, submitToReview?: boolean) => Promise<void>;
   onRegenerate: (id: string, mode: string) => Promise<void>;
   onUpdateQuestion: (id: string, updated: Partial<GeneratedQuestionItem>) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
 }
 
 export function GeneratedQuestionCard({
@@ -73,7 +78,9 @@ export function GeneratedQuestionCard({
   onSaveToDraft,
   onRegenerate,
   onUpdateQuestion,
+  onDelete,
 }: Props) {
+  const [deleting, setDeleting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [showSolution, setShowSolution] = useState(true);
@@ -191,6 +198,19 @@ export function GeneratedQuestionCard({
             </span>
           )}
 
+          {/* Set Badge (two-set mode) */}
+          {question.setType === "MOST_EXPECTED" ? (
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-300 flex items-center gap-1">
+              <Flame className="w-3 h-3" />
+              <span>Most-Expected</span>
+            </span>
+          ) : question.setType === "COVERAGE" ? (
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-300 flex items-center gap-1">
+              <Target className="w-3 h-3" />
+              <span>Coverage</span>
+            </span>
+          ) : null}
+
           {/* Saved to Draft Badge */}
           {question.isSavedToDraft && (
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
@@ -231,6 +251,26 @@ export function GeneratedQuestionCard({
           >
             QA Score: {quality.overallScore}%
           </button>
+
+          {onDelete && (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                if (!confirm("Is question ko deck se hata dein? (Draft me saved hai to wo bana rahega.)")) return;
+                setDeleting(true);
+                try {
+                  await onDelete(question.id);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+              title="Remove from deck"
+              className="text-xs text-slate-400 hover:text-rose-600 font-semibold p-1.5 rounded border border-slate-200 bg-white hover:border-rose-300 disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

@@ -69,6 +69,9 @@ export async function POST(request: NextRequest) {
       generationPlan,
       sourcePdfId,
       sources,
+      generationMode,
+      coverageCount,
+      expectedCount,
     } = body;
 
     if (!subject?.trim()) return apiError("Subject is required.", 400);
@@ -146,6 +149,11 @@ export async function POST(request: NextRequest) {
       generationPlan: plan,
       sourcePdfId,
       sources: normalizedSources.length > 0 ? normalizedSources : undefined,
+      generationMode: generationMode === "TWO_SET" ? "TWO_SET" : "SINGLE",
+      coverageCount:
+        generationMode === "TWO_SET" && Number.isFinite(coverageCount) ? Math.max(0, Math.floor(coverageCount)) : undefined,
+      expectedCount:
+        generationMode === "TWO_SET" && Number.isFinite(expectedCount) ? Math.max(0, Math.floor(expectedCount)) : undefined,
       userId: session.user.id,
     });
 
