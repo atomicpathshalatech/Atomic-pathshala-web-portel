@@ -92,7 +92,7 @@ export function Navbar() {
                 Login / Sign Up
               </Link>
               <Link
-                href="/register"
+                href="/login"
                 className="bg-[#6b46c1] hover:bg-[#5b3da5] text-white font-bold text-xs px-5 py-2.5 rounded-full hover:opacity-95 active:scale-95 transition-all shadow-md shadow-blue-500/20"
               >
                 Start Learning
