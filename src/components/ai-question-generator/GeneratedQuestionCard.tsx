@@ -515,11 +515,11 @@ export function GeneratedQuestionCard({
               <div className="my-3 p-3 bg-slate-50 border border-slate-200 rounded-2xl max-w-md">
                 <p className="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5" />
-                  <span>Reference Diagram</span>
+                  <span>{question.sourceImageId?.startsWith("IMG-") ? "Source Image (uploaded)" : "Reference Diagram"}</span>
                 </p>
                 <img
                   src={question.imageUrl}
-                  alt="Reference Diagram"
+                  alt={question.sourceImageId?.startsWith("IMG-") ? "Source image" : "Reference Diagram"}
                   className="rounded-xl max-h-64 object-contain mx-auto"
                 />
               </div>
