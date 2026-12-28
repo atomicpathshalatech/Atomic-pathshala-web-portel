@@ -16,7 +16,9 @@ export const dynamic = "force-dynamic";
  */
 const schema = z.object({
   phone: z.string().trim().min(10),
-  mode: z.enum(["login", "register"]).default("register"),
+  // "auth" = unified flow: send the OTP regardless of whether the number is
+  // already registered; the caller decides login vs. sign-up after verify.
+  mode: z.enum(["login", "register", "auth"]).default("register"),
 });
 
 export async function POST(request: NextRequest) {

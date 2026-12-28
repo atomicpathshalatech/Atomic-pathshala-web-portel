@@ -197,6 +197,20 @@ const nextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        // Registration is now unified into the single mobile-OTP flow on
+        // /login (new numbers are detected after OTP and the sign-up form
+        // appears inline). The old "Create an account" page is retired; old
+        // links and bookmarks land on the unified login. Temporary (307) so a
+        // future change isn't fought by aggressively cached permanent redirects.
+        source: "/register",
+        destination: "/login",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
