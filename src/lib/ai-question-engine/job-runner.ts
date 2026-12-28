@@ -67,6 +67,14 @@ export interface StartJobParams {
    * hierarchy. When omitted, the single `sourcePdfId` above is used (back-compat).
    */
   sources?: Array<{ sourcePdfId: string; role?: string }>;
+  /**
+   * Phase 3: "SINGLE" (one set, default) or "TWO_SET" — split into a full-coverage
+   * set + a most-expected (high-yield / NTA-trend) set. coverageCount + expectedCount
+   * say how many in each (default: half each of totalQuestions).
+   */
+  generationMode?: "SINGLE" | "TWO_SET";
+  coverageCount?: number;
+  expectedCount?: number;
   userId: string;
 }
 
@@ -89,6 +97,37 @@ function resolveSourceList(params: Pick<StartJobParams, "sources" | "sourcePdfId
     return params.sources.filter((s) => s && s.sourcePdfId);
   }
   return params.sourcePdfId ? [{ sourcePdfId: params.sourcePdfId }] : [];
+}
+
+/** Appends the COVERAGE-set goal: spread questions across EVERY selected topic. */
+function withCoverageGoal(custom: string | undefined, topics: string[]): string {
+  const list = topics.length ? topics.join(", ") : "every topic in this chapter";
+  const goal =
+    `\n\nSET GOAL — COMPLETE CHAPTER COVERAGE: This is the coverage set. Spread the questions so that EVERY one of these topics is tested at least once before any topic is repeated: ${list}. ` +
+    `Prioritise breadth across the whole chapter over depth on any single topic. Do not leave a selected topic untested.`;
+  return (custom ? custom : "") + goal;
+}
+
+/** Appends the MOST-EXPECTED-set goal: high-yield, exam-frequent, NTA-trend questions. */
+function withExpectedGoal(custom: string | undefined): string {
+  const goal =
+    `\n\nSET GOAL — MOST-EXPECTED / HIGH-YIELD: This is the most-expected set. Generate the questions MOST LIKELY to appear in NEET UG 2027, based on the recurring patterns, frequently-tested concepts and question styles found in the previous-year (NEET & JEE Main) material in the sources and the NTA 2024–2026 trend. ` +
+    `Favour exam-frequent, high-yield concepts over rare ones. These should read like real exam questions, not textbook recall. Stay strictly within the NEET syllabus — never import JEE Advanced-level difficulty.`;
+  return (custom ? custom : "") + goal;
+}
+
+/** Scales a question-type count map to a target set size (proportional, rounded, ≥0). */
+function scaleTypeCounts(counts: Record<string, number>, total: number, target: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (target <= 0 || total <= 0) return out;
+  const factor = target / total;
+  for (const [k, v] of Object.entries(counts)) {
+    const c = Math.round(v * factor);
+    if (c > 0) out[k] = c;
+  }
+  // Never hand the provider an empty plan for a non-empty set.
+  if (Object.keys(out).length === 0) out["SINGLE_CORRECT"] = target;
+  return out;
 }
 
 /**
@@ -465,25 +504,81 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       data: { progress: 30, currentStep: "Generating questions with the AI engine..." },
     });
 
-    const rawQuestions = await defaultAiProvider.generateQuestions({
+    // Shared generation params; each pass overrides questionTypeCounts / sourceText /
+    // customInstruction / deadlineMs.
+    const baseGenParams = {
       method: params.method,
       subject: params.subject,
       chapter: params.chapter,
       selectedTopics: params.selectedTopics,
       selectedSubtopics: params.selectedSubtopics,
       difficultyMix: params.generationPlan.difficultyMix,
-      questionTypeCounts,
       language: params.language,
       sourceMode: params.sourceMode,
       cognitiveLevel: params.cognitiveLevel,
       primaryNature: params.primaryNature,
-      sourceText: sourceText || undefined,
       sourceImageDescriptions: sourceImages.length > 0 ? sourceImages : undefined,
       imageMode: params.imageMode,
       figurePreference: params.figurePreference,
-      customInstruction: params.customInstruction,
-      deadlineMs: startedAt + GENERATE_BUDGET_MS,
-    });
+    };
+
+    const twoSet = params.generationMode === "TWO_SET";
+    let rawQuestions: RawAiGeneratedQuestion[];
+
+    if (twoSet) {
+      // Phase 3: two passes — a full-coverage set, then a most-expected set.
+      const coverageN = Math.max(0, params.coverageCount ?? Math.ceil(params.totalQuestions / 2));
+      const expectedN = Math.max(0, params.expectedCount ?? params.totalQuestions - coverageN);
+      const halfBudget = Math.floor(GENERATE_BUDGET_MS / 2);
+      // Most-expected set leans on the PYQ sources when any were uploaded.
+      const pyqText = perSource
+        .filter((s) => s.role === "NEET_PYQ" || s.role === "JEE_PYQ")
+        .map((s) => s.text)
+        .join("\n\n");
+
+      await prisma.aiGenerationBatch.update({
+        where: { id: batchId },
+        data: { progress: 32, currentStep: `Generating coverage set (${coverageN})...` },
+      });
+      const coverageSet =
+        coverageN > 0
+          ? await defaultAiProvider.generateQuestions({
+              ...baseGenParams,
+              questionTypeCounts: scaleTypeCounts(questionTypeCounts, params.totalQuestions, coverageN),
+              sourceText: sourceText || undefined,
+              customInstruction: withCoverageGoal(params.customInstruction, params.selectedTopics),
+              deadlineMs: startedAt + halfBudget,
+            })
+          : [];
+      for (const q of coverageSet) (q as any).setType = "COVERAGE";
+
+      await prisma.aiGenerationBatch.update({
+        where: { id: batchId },
+        data: { progress: 42, currentStep: `Generating most-expected set (${expectedN})...` },
+      });
+      const expectedSet =
+        expectedN > 0
+          ? await defaultAiProvider.generateQuestions({
+              ...baseGenParams,
+              questionTypeCounts: scaleTypeCounts(questionTypeCounts, params.totalQuestions, expectedN),
+              sourceText: pyqText || sourceText || undefined,
+              customInstruction: withExpectedGoal(params.customInstruction),
+              deadlineMs: startedAt + GENERATE_BUDGET_MS,
+            })
+          : [];
+      for (const q of expectedSet) (q as any).setType = "MOST_EXPECTED";
+
+      rawQuestions = [...coverageSet, ...expectedSet];
+    } else {
+      rawQuestions = await defaultAiProvider.generateQuestions({
+        ...baseGenParams,
+        questionTypeCounts,
+        sourceText: sourceText || undefined,
+        customInstruction: params.customInstruction,
+        deadlineMs: startedAt + GENERATE_BUDGET_MS,
+      });
+      for (const q of rawQuestions) (q as any).setType = "COVERAGE";
+    }
 
     // Pictures first: the validator needs to know whether each visual question really has one.
     await prisma.aiGenerationBatch.update({ where: { id: batchId }, data: { progress: 50, currentStep: "Drawing figures for visual questions..." } });
@@ -524,7 +619,8 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
             subTopic: q.subTopic || null,
             difficulty: q.difficulty,
             questionType: q.questionType,
-            pyqStyle: q.pyqStyle,
+            pyqStyle: (q as any).setType === "MOST_EXPECTED" ? "PYQ_INSPIRED" : q.pyqStyle,
+            setType: (q as any).setType === "MOST_EXPECTED" ? "MOST_EXPECTED" : "COVERAGE",
             language: q.language,
             imageUrl: q.imageUrl || null,
             // Multi-PDF: attribute to the source whose text supports the verified
@@ -540,11 +636,29 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       )
     );
 
+    // Phase 2: chapter coverage audit — which selected topics the coverage set
+    // actually tested, and which were left untested.
+    const coveredTopics = Array.from(
+      new Set(persistedQuestions.filter((pq) => pq.setType === "COVERAGE" && pq.topic).map((pq) => pq.topic))
+    );
+    const topicCoverage = params.selectedTopics.map((t) => ({
+      topic: t,
+      covered: coveredTopics.some((ct) => matchSelectedTopic(ct, [t])),
+    }));
+    const coverageReport = {
+      topics: topicCoverage,
+      uncovered: topicCoverage.filter((x) => !x.covered).map((x) => x.topic),
+      coverageSet: persistedQuestions.filter((pq) => pq.setType === "COVERAGE").length,
+      expectedSet: persistedQuestions.filter((pq) => pq.setType === "MOST_EXPECTED").length,
+    };
+
     await prisma.aiGenerationBatch.update({
       where: { id: batchId },
       data: {
         progress: 55,
         generatedCount: rawQuestions.length,
+        generationMode: twoSet ? "TWO_SET" : "SINGLE",
+        coverageReport: coverageReport as any,
         currentStep: `Multi-AI Verification in progress (0 of ${rawQuestions.length}) — L1 Gemini, L2 OpenAI, L3 Groq, Math/Chem validation...`,
       },
     });
