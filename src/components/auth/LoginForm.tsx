@@ -9,6 +9,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { loginSchema, normaliseLoginIdentifier, type LoginInput } from "@/lib/validation/auth";
 import { InAppOtp } from "./InAppOtp";
+import { RegisterDetails } from "./RegisterDetails";
 import { detectDeviceMeta } from "@/lib/security/device-client";
 
 interface ConflictingSession {
@@ -25,11 +26,15 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Log in by OTP (default) or by password.
+  // Unified mobile-OTP flow (default) or log in by password.
+  // One OTP path serves both existing students (→ straight to dashboard) and
+  // new ones (→ inline sign-up on the same screen); there is no separate
+  // "Create an account" page.
   const [method, setMethod] = useState<"otp" | "password">("otp");
   const [otpIdentifier, setOtpIdentifier] = useState("");
-  const [otpStep, setOtpStep] = useState<"phone" | "code">("phone");
+  const [otpStep, setOtpStep] = useState<"phone" | "code" | "details">("phone");
   const [otpPhone, setOtpPhone] = useState("");
+  const [regVerifyToken, setRegVerifyToken] = useState("");
 
   // Device replacement prompt modal state
   const [replacementModal, setReplacementModal] = useState<{
@@ -137,8 +142,49 @@ export function LoginForm() {
       toast.error("Enter your 10-digit mobile number.");
       return;
     }
+    setRegVerifyToken("");
     setOtpPhone(id.value);
     setOtpStep("code");
+  }
+
+  // After the in-app OTP is verified, decide the path from existingAccount:
+  //  - existing student  → sign in with the OTP token, straight to dashboard.
+  //  - new number        → exchange the token for a sign-up token and show the
+  //                         inline details form on this same screen.
+  async function handleOtpVerified({
+    accessToken,
+    existingAccount,
+  }: {
+    accessToken: string;
+    existingAccount?: boolean;
+  }) {
+    if (existingAccount) {
+      await executeSignIn("otp", { identifier: otpPhone, smsToken: accessToken });
+      return;
+    }
+    try {
+      const res = await fetch("/api/auth/otp/verify-widget", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: otpPhone, accessToken, purpose: "STUDENT_SIGNUP" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      // Raced into existence between the two checks → just log them in.
+      if (json?.data?.existingAccount) {
+        await executeSignIn("otp", { identifier: otpPhone, smsToken: accessToken });
+        return;
+      }
+      if (!res.ok || !json.success || !json.data?.verifyToken) {
+        toast.error(json?.error ?? "Verification failed. Please try again.");
+        setOtpStep("phone");
+        return;
+      }
+      setRegVerifyToken(json.data.verifyToken);
+      setOtpStep("details");
+    } catch {
+      toast.error("Network error. Please try again.");
+      setOtpStep("phone");
+    }
   }
 
   async function onSubmit(values: LoginInput) {
@@ -177,9 +223,9 @@ export function LoginForm() {
             />
           </div>
           <div>
-            <h1 className="font-headline-lg text-headline-lg text-on-surface">Welcome back</h1>
+            <h1 className="font-headline-lg text-headline-lg text-on-surface">Welcome</h1>
             <p className="font-body-md text-body-md text-on-surface-variant">
-              Log in to continue your preparation
+              Enter your mobile number to log in or sign up
             </p>
           </div>
         </div>
@@ -225,26 +271,28 @@ export function LoginForm() {
               />
             </div>
 
-            <p className="text-label-sm font-label-sm text-on-surface-variant">The OTP comes to this number by SMS.</p>
+            <p className="text-label-sm font-label-sm text-on-surface-variant">
+              We&apos;ll text a one-time code to this number. New students continue to a short sign-up right here.
+            </p>
 
             <button
               type="submit"
               className="w-full bg-primary text-on-primary font-label-md text-label-md px-8 py-3.5 rounded-xl hover:opacity-90 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {"Get OTP & Log In"}
+              Continue
             </button>
           </form>
-          ) : (
+          ) : otpStep === "code" ? (
             <InAppOtp
               phone10={otpPhone}
-              mode="login"
-              onVerified={async (accessToken) => {
-                await executeSignIn("otp", { identifier: otpPhone, smsToken: accessToken });
-              }}
-              onReject={(r) => {
-                toast.error(r.message);
-                setOtpStep("phone");
-              }}
+              mode="auth"
+              onVerified={handleOtpVerified}
+              onBack={() => setOtpStep("phone")}
+            />
+          ) : (
+            <RegisterDetails
+              phone10={otpPhone}
+              verifyToken={regVerifyToken}
               onBack={() => setOtpStep("phone")}
             />
           )
@@ -312,13 +360,6 @@ export function LoginForm() {
           </button>
         </form>
         )}
-
-        <p className="text-center font-label-sm text-label-sm text-on-surface-variant">
-          New to Atomic Pathshala?{" "}
-          <Link href="/register" className="text-primary font-bold hover:underline">
-            Create an account
-          </Link>
-        </p>
       </div>
 
       {/* Device Limit & Replacement Modal */}

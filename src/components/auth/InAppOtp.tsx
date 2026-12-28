@@ -21,8 +21,8 @@ export function InAppOtp({
   onBack,
 }: {
   phone10: string;
-  mode: "login" | "register";
-  onVerified: (accessToken: string) => void | Promise<void>;
+  mode: "login" | "register" | "auth";
+  onVerified: (result: { accessToken: string; existingAccount?: boolean }) => void | Promise<void>;
   onReject?: (reason: RejectReason) => void;
   onBack?: () => void;
 }) {
@@ -83,7 +83,7 @@ export function InAppOtp({
         const res = await fetch("/api/auth/otp/widget-verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reqId, otp: value }),
+          body: JSON.stringify({ reqId, otp: value, phone: phone10 }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json.success || !json.data?.accessToken) {
@@ -91,14 +91,14 @@ export function InAppOtp({
           setCode("");
           return;
         }
-        await onVerified(json.data.accessToken);
+        await onVerified({ accessToken: json.data.accessToken, existingAccount: json.data.existingAccount });
       } catch {
         setError("Network error. Please try again.");
       } finally {
         setVerifying(false);
       }
     },
-    [reqId, verifying, onVerified]
+    [reqId, verifying, onVerified, phone10]
   );
 
   return (
