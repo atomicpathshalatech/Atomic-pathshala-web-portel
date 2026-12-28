@@ -30,6 +30,7 @@ import {
   NeetDifficulty,
 } from "@/lib/ai-question-engine/types";
 import { PdfUploadStep, AiSourceItem } from "./PdfUploadStep";
+import { ImageUploadStep, AiImageItem } from "./ImageUploadStep";
 import { TaxonomyConfigStep } from "./TaxonomyConfigStep";
 import { GenerationProgressModal } from "./GenerationProgressModal";
 import { ProviderHealthBadge } from "./ProviderHealthBadge";
@@ -78,6 +79,7 @@ export function AiQuestionStudio() {
 
   // PDF Mode State — Phase 1: multiple source PDFs per session.
   const [pdfSources, setPdfSources] = useState<AiSourceItem[]>([]);
+  const [imageSources, setImageSources] = useState<AiImageItem[]>([]);
 
   // Phase 3: SINGLE (one set) or TWO_SET (half full-coverage + half most-expected).
   const [generationMode, setGenerationMode] = useState<"SINGLE" | "TWO_SET">("SINGLE");
@@ -270,6 +272,11 @@ export function AiQuestionStudio() {
         sources:
           activeTab === "PDF"
             ? pdfSources.map((s) => ({ sourcePdfId: s.sourcePdfId, role: s.role }))
+            : undefined,
+        // Phase A (multimodal): user-uploaded source images fed to the vision pipeline.
+        imageRefs:
+          imageSources.length > 0
+            ? imageSources.map((i) => ({ imageId: i.imageId, fileName: i.fileName }))
             : undefined,
         // Phase 3: two-set split — first half full-coverage, second half most-expected.
         generationMode,
@@ -682,6 +689,9 @@ export function AiQuestionStudio() {
                 selectedTopics={selectedTopics}
                 onSelectedTopicsChange={setSelectedTopics}
               />
+              <div className="mt-4">
+                <ImageUploadStep images={imageSources} onImagesChange={setImageSources} />
+              </div>
             </div>
           )}
 

@@ -68,6 +68,11 @@ export interface StartJobParams {
    */
   sources?: Array<{ sourcePdfId: string; role?: string }>;
   /**
+   * Phase A (multimodal): user-uploaded source images fed to the AI vision
+   * pipeline. Persisted on the batch so the deck and the generator can use them.
+   */
+  imageRefs?: Array<{ imageId: string; fileName?: string }>;
+  /**
    * Phase 3: "SINGLE" (one set, default) or "TWO_SET" — split into a full-coverage
    * set + a most-expected (high-yield / NTA-trend) set. coverageCount + expectedCount
    * say how many in each (default: half each of totalQuestions).
@@ -181,6 +186,8 @@ export async function startGenerationJob(params: StartJobParams): Promise<{
       generationPlan: params.generationPlan as any,
       sourcePdfId: primarySourceId,
       sourceRefs: sourceRefs.length > 0 ? (sourceRefs as any) : undefined,
+      imageRefs:
+        params.imageRefs && params.imageRefs.length > 0 ? (params.imageRefs as any) : undefined,
       modelProvider: "Gemini",
       modelName: GEMINI_TEXT_MODELS[0],
       promptVersion: PROMPT_VERSION,
