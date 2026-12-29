@@ -59,6 +59,8 @@ console.log("1) foldEvents — de-duplication & summing");
   ];
   const t = foldEvents(events);
   eq("classesAttended (c1 once + r1)", t.classesAttended, 2);
+  eq("liveClassesAttended (c1 once)", t.liveClassesAttended, 1);
+  eq("recordedClassesWatched (r1)", t.recordedClassesWatched, 1);
   eq("testsAttempted", t.testsAttempted, 1);
   eq("testsSubmitted", t.testsSubmitted, 1);
   eq("dppsCompleted (d1 once)", t.dppsCompleted, 1);
@@ -73,7 +75,8 @@ console.log("2) foldEvents — empty => honest zeros");
 {
   const t = foldEvents([]);
   eq("all zero", t, {
-    classesAttended: 0, testsAttempted: 0, testsSubmitted: 0, dppsCompleted: 0,
+    classesAttended: 0, liveClassesAttended: 0, recordedClassesWatched: 0,
+    testsAttempted: 0, testsSubmitted: 0, dppsCompleted: 0,
     quizzesAttempted: 0, questionsAttempted: 0, correct: 0, incorrect: 0, studySeconds: 0,
   });
 }
