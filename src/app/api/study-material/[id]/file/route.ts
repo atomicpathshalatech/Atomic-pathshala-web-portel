@@ -22,7 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 
     const material = await prisma.studyMaterial.findUnique({
       where: { id: params.id },
-      select: { fileUrl: true, fileName: true, isPublished: true, allowDownload: true },
+      select: { title: true, fileUrl: true, fileName: true, isPublished: true, allowDownload: true },
     });
     if (!material || !material.isPublished) return apiError("Study material not found.", 404);
 
@@ -43,6 +43,25 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         where: { studentId: student.id, status: "ACTIVE" },
       });
       if (enrolled === 0) return apiError("Enrol in a batch to access study material.", 403);
+
+      // Record opening study material as a STUDY_MATERIAL activity so it counts
+      // toward attendance / the activity history. Deduped per student+material+
+      // IST day so repeated opens don't inflate counts. Non-blocking.
+      try {
+        const { recordLearningActivity, toISTDateKey } = await import("@/lib/attendance/streak-engine");
+        await recordLearningActivity({
+          studentId: student.id,
+          category: "STUDY_MATERIAL",
+          action: wantsDownload ? "DOWNLOADED" : "VIEWED",
+          title: material.title ?? material.fileName ?? "Study material",
+          sourceEntityType: "StudyMaterial",
+          sourceEntityId: params.id,
+          idempotencyKey: `STUDY_MATERIAL:${params.id}:${student.id}:${toISTDateKey(new Date())}`,
+          isCompleted: false,
+        }).catch(() => {});
+      } catch (actErr) {
+        console.error("[study_material_activity_error]", actErr);
+      }
     }
 
     // `fileUrl` holds the FileAsset id from the upload step.

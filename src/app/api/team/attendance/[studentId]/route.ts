@@ -32,7 +32,7 @@ export async function GET(
         totalActiveDays: true,
         lastAttendanceDate: true,
         streakStartDate: true,
-        user: { select: { name: true, email: true } },
+        user: { select: { name: true, email: true, lastLoginAt: true, lastActiveAt: true } },
       },
     });
     if (!student) return apiError("Student not found", 404);
@@ -71,6 +71,8 @@ export async function GET(
         totalActiveDays: student.totalActiveDays,
         lastAttendanceDate: student.lastAttendanceDate,
         streakStartDate: student.streakStartDate,
+        lastLoginAt: student.user.lastLoginAt?.toISOString() ?? null,
+        lastActiveAt: student.user.lastActiveAt?.toISOString() ?? null,
       },
       month,
       selectedDate: date,
