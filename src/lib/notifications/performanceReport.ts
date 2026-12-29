@@ -130,7 +130,7 @@ export async function sendDailyPerformanceReports(refDate: Date = new Date()): P
     }),
     prisma.studentAttendance.findMany({
       where: { studentId: { in: studentIds }, attendanceDate: dateKey },
-      select: { studentId: true, status: true },
+      select: { studentId: true, status: true, totalActiveSeconds: true },
     }),
     scheduledClassCountByBatch(allBatchIds, start, end),
   ]);
@@ -142,11 +142,15 @@ export async function sendDailyPerformanceReports(refDate: Date = new Date()): P
     eventsByStudent.set(ev.studentId, arr);
   }
   const statusByStudent = new Map(attendance.map((a) => [a.studentId, a.status as string]));
+  // Real total time on the app that day (heartbeat-credited), distinct from the
+  // focused study-seconds summed off the activity events.
+  const appSecondsByStudent = new Map(attendance.map((a) => [a.studentId, a.totalActiveSeconds]));
 
   let sent = 0;
   for (const s of students) {
     const totals = foldEvents(eventsByStudent.get(s.studentId) || []);
     const status = statusByStudent.get(s.studentId) ?? "ABSENT";
+    const appSeconds = appSecondsByStudent.get(s.studentId) ?? 0;
     const scheduled = studentScheduledCount(s, scheduledByBatch);
     const accuracy = accuracyOf(totals.correct, totals.incorrect);
     const studyMinutes = Math.round(totals.studySeconds / 60);
@@ -173,12 +177,14 @@ export async function sendDailyPerformanceReports(refDate: Date = new Date()): P
         "No learning activity was recorded today. A short practice session tomorrow is all it takes to keep your streak alive. 💪";
     } else {
       const lines = [
-        `• Classes attended: ${totals.classesAttended}${scheduled > 0 ? `/${scheduled}` : ""}`,
+        `• Live classes attended: ${totals.liveClassesAttended}${scheduled > 0 ? `/${scheduled}` : ""}`,
+        `• Recorded classes watched: ${totals.recordedClassesWatched}`,
         `• Tests attempted: ${totals.testsAttempted}`,
         `• DPPs completed: ${totals.dppsCompleted}`,
         `• Quizzes attempted: ${totals.quizzesAttempted}`,
         `• Questions practiced: ${totals.questionsAttempted}${accuracy !== null ? ` (Accuracy ${accuracy}%)` : ""}`,
-        `• Study time: ${formatDurationSeconds(totals.studySeconds)}`,
+        `• Time on app: ${formatDurationSeconds(appSeconds)}`,
+        `• Focused study time: ${formatDurationSeconds(totals.studySeconds)}`,
         `• Overall efficiency: ${efficiency}%`,
       ];
       body = lines.join("\n");
@@ -198,6 +204,8 @@ export async function sendDailyPerformanceReports(refDate: Date = new Date()): P
         reportType: "DAILY_PERFORMANCE",
         date: dateKey,
         classesAttended: totals.classesAttended,
+        liveClassesAttended: totals.liveClassesAttended,
+        recordedClassesWatched: totals.recordedClassesWatched,
         classesScheduled: scheduled,
         testsAttempted: totals.testsAttempted,
         dppsCompleted: totals.dppsCompleted,
@@ -207,6 +215,7 @@ export async function sendDailyPerformanceReports(refDate: Date = new Date()): P
         incorrect: totals.incorrect,
         accuracyPercent: accuracy,
         studySeconds: totals.studySeconds,
+        appActiveSeconds: appSeconds,
         efficiency,
         attendanceStatus: status,
       },
@@ -274,7 +283,7 @@ export async function sendWeeklyPerformanceReports(refDate: Date = new Date()): 
     }),
     prisma.studentAttendance.findMany({
       where: { studentId: { in: studentIds }, attendanceDate: { in: thisWeekKeys } },
-      select: { studentId: true, status: true },
+      select: { studentId: true, status: true, totalActiveSeconds: true },
     }),
     scheduledClassCountByBatch(allBatchIds, weekStart, weekEnd),
   ]);
@@ -295,17 +304,21 @@ export async function sendWeeklyPerformanceReports(refDate: Date = new Date()): 
     prevAcc.set(ev.studentId, cur);
   }
 
-  // Present-day counts per student across the week.
+  // Present-day counts + total app time per student across the week.
   const presentDays = new Map<string, number>();
+  const appSecondsByStudent = new Map<string, number>();
   for (const a of thisAttendance) {
     if (a.status === "PRESENT") presentDays.set(a.studentId, (presentDays.get(a.studentId) || 0) + 1);
+    appSecondsByStudent.set(a.studentId, (appSecondsByStudent.get(a.studentId) || 0) + a.totalActiveSeconds);
   }
 
   let sent = 0;
   for (const s of students) {
     const totals = foldEvents(thisByStudent.get(s.studentId) || []);
     const scheduled = studentScheduledCount(s, scheduledByBatch);
-    const attended = totals.classesAttended;
+    // Scheduled counts only LIVE (non-recorded) slots, so attendance % is live
+    // attended vs live scheduled; recorded watches are reported separately.
+    const attended = totals.liveClassesAttended;
     const attendancePct = scheduled > 0 ? Math.round((attended / scheduled) * 100) : null;
     const accuracy = accuracyOf(totals.correct, totals.incorrect);
     const studyMinutes = Math.round(totals.studySeconds / 60);
@@ -344,13 +357,14 @@ export async function sendWeeklyPerformanceReports(refDate: Date = new Date()): 
         "No activity was recorded this week. A fresh start next week — even 20 minutes a day builds momentum. 🚀";
     } else {
       const lines = [
-        `• Classes attended: ${attended}${scheduled > 0 ? `/${scheduled}` : ""}${attendancePct !== null ? ` (${attendancePct}%)` : ""}`,
+        `• Live classes attended: ${attended}${scheduled > 0 ? `/${scheduled}` : ""}${attendancePct !== null ? ` (${attendancePct}%)` : ""}`,
+        `• Recorded classes watched: ${totals.recordedClassesWatched}`,
         `• Days present: ${presentDays.get(s.studentId) || 0}/7`,
         `• Tests attempted: ${totals.testsAttempted}`,
         `• DPPs completed: ${totals.dppsCompleted}`,
         `• Quizzes attempted: ${totals.quizzesAttempted}`,
         `• Questions practiced: ${totals.questionsAttempted}${accuracy !== null ? ` (Accuracy ${accuracy}%)` : ""}`,
-        `• Study time: ${formatDurationSeconds(totals.studySeconds)}`,
+        `• Time on app: ${formatDurationSeconds(appSecondsByStudent.get(s.studentId) || 0)}`,
         `• Weekly efficiency: ${efficiency}%`,
       ];
       body = lines.join("\n") + comparison;
@@ -370,10 +384,13 @@ export async function sendWeeklyPerformanceReports(refDate: Date = new Date()): 
         reportType: "WEEKLY_PERFORMANCE",
         weekStart: weekStartKey,
         weekEnd: todayKey,
-        classesAttended: attended,
+        classesAttended: totals.classesAttended,
+        liveClassesAttended: totals.liveClassesAttended,
+        recordedClassesWatched: totals.recordedClassesWatched,
         classesScheduled: scheduled,
         attendancePercent: attendancePct,
         daysPresent: presentDays.get(s.studentId) || 0,
+        appActiveSeconds: appSecondsByStudent.get(s.studentId) || 0,
         testsAttempted: totals.testsAttempted,
         dppsCompleted: totals.dppsCompleted,
         quizzesAttempted: totals.quizzesAttempted,
