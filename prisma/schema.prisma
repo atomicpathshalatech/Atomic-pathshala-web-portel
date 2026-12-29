@@ -150,6 +150,7 @@ model User {
   exercisesCreated       Exercise[]        @relation("ExerciseCreatedBy")
   exerciseAttempts       ExerciseAttempt[]
   pageActivityLogs       PageActivityLog[]
+  locationConsent        UserLocationConsent?
 
   // --- AI Chat / Atomic Guru integration (imported from _import_atomic-ai-chat) ---
   // Reuses this existing User for login — the imported app's own User/Account/
@@ -7490,6 +7491,30 @@ model PageActivityLog {
   @@index([action, createdAt])
   @@index([createdAt])
   @@map("page_activity_logs")
+}
+
+// Opt-in precise (GPS) location for a user. Isolated table so this sensitive,
+// consent-gated data is easy to audit and purge, and so adding it never touches
+// any existing table. The server only stores/keeps a fix while `consent` is
+// true; revoking sets consent=false + revokedAt and the client stops sending.
+model UserLocationConsent {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  consent        Boolean   @default(false)
+  consentAt      DateTime?
+  revokedAt      DateTime?
+  lastLatitude   Float?
+  lastLongitude  Float?
+  lastAccuracyM  Float?
+  lastCapturedAt DateTime?
+  lastSource     String?   // which surface captured it (e.g. "APP", "SETTINGS")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([consent, lastCapturedAt])
+  @@map("user_location_consent")
 }
 
 

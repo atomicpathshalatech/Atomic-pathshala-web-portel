@@ -1,5 +1,6 @@
 import { requireStudentSession } from "@/lib/auth/session";
 import { StudentShell } from "@/components/student/StudentShell";
+import { StudentLocationCapture } from "@/components/student/StudentLocationCapture";
 import { MiniPlayerProvider } from "@/components/video-player/MiniPlayerContext";
 import { recordAppOpenAttendance, toISTDateKey } from "@/lib/attendance/streak-engine";
 
@@ -42,6 +43,7 @@ export default async function StudentPortalLayout({
       >
         {children}
       </StudentShell>
+      {!teamPreview && student && <StudentLocationCapture />}
     </MiniPlayerProvider>
   );
 }

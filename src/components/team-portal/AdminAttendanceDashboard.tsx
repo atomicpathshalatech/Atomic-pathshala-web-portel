@@ -79,6 +79,12 @@ interface StudentDetailData {
     streakStartDate: string | null;
     lastLoginAt: string | null;
     lastActiveAt: string | null;
+    location: {
+      latitude: number;
+      longitude: number;
+      accuracyM: number | null;
+      capturedAt: string | null;
+    } | null;
   };
   month: string;
   selectedDate: string;
@@ -453,6 +459,27 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
                     <span className="text-sm font-black text-indigo-700">{fmtDateTimeIST(detail.student.lastActiveAt)}</span>
                   </div>
                 </div>
+
+                {detail.student.location && (
+                  <div className="rounded-xl bg-teal-50 border border-teal-100 p-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">Last Known Location (consented)</span>
+                      <span className="text-sm font-black text-teal-800">
+                        {detail.student.location.latitude.toFixed(5)}, {detail.student.location.longitude.toFixed(5)}
+                        {detail.student.location.accuracyM != null ? ` · ±${Math.round(detail.student.location.accuracyM)}m` : ""}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block">{fmtDateTimeIST(detail.student.location.capturedAt)}</span>
+                    </div>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${detail.student.location.latitude},${detail.student.location.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-600 text-white font-bold hover:bg-teal-700 transition"
+                    >
+                      Map
+                    </a>
+                  </div>
+                )}
 
                 {/* Date Selector & Daily Summary */}
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3">
