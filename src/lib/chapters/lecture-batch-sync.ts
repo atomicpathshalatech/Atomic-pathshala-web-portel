@@ -58,9 +58,11 @@ export async function addLectureToChapterBatches(
   const isPastCompletedClass = Boolean(ytVideoId);
 
   let added = 0;
+  const createdFutureSlots: { slotId: string; batchId: string }[] = [];
   for (const batchId of batchIds) {
     if (has.has(batchId)) continue;
     const scheduleKey = !idTaken && added === 0 ? lecture.id : `${lecture.id}-${batchId}`;
+    if (!isPastCompletedClass) createdFutureSlots.push({ slotId: scheduleKey, batchId });
     await prisma.batchSchedule.create({
       data: {
         id: scheduleKey,
@@ -110,6 +112,20 @@ export async function addLectureToChapterBatches(
     }
     added++;
   }
+
+  // A future live class newly added to a batch: notify that batch's students
+  // now and queue its 15m/5m/start reminders.
+  if (createdFutureSlots.length > 0 && lecture.scheduledDate) {
+    const { startsAt: slotStartsAt } = computeISTScheduleDates(lecture.scheduledDate, lecture.startTime, lecture.durationMin || 60);
+    const { notifyClassScheduled } = await import("@/lib/notifications/classScheduleNotify");
+    for (const sl of createdFutureSlots) {
+      await notifyClassScheduled(
+        { slotId: sl.slotId, batchId: sl.batchId, startsAt: slotStartsAt, title: lecture.title, subject: chapter.subjectTitle },
+        { immediate: true }
+      );
+    }
+  }
+
   return added;
 }
 

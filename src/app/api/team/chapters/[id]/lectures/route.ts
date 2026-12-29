@@ -285,11 +285,26 @@ export async function POST(
       // used to be dropped into the first ACTIVE batch's timetable while the
       // chapter still said "not assigned"; assigning the chapter to a batch
       // later schedules its lectures there (batches/[id]/chapter-assignments).
+      const createdSlots: { slotId: string; batchId: string }[] = [];
       for (let i = 0; i < batchIds.length; i++) {
         const batchId = batchIds[i];
         if (!batchId) continue;
         const scheduleKey = i === 0 ? lecture.id : `${lecture.id}-${batchId}`;
         await syncSchedule(scheduleKey, batchId);
+        createdSlots.push({ slotId: scheduleKey, batchId });
+      }
+
+      // A newly scheduled future live class: notify each batch's students now
+      // and queue its 15m/5m/start reminders. Past YouTube imports ("old class")
+      // are already-completed recordings — no "new class" alert for those.
+      if (!isPastCompletedClass) {
+        const { notifyClassScheduled } = await import("@/lib/notifications/classScheduleNotify");
+        for (const sl of createdSlots) {
+          await notifyClassScheduled(
+            { slotId: sl.slotId, batchId: sl.batchId, startsAt, title: lecture.title, subject: chapter.subject?.title },
+            { immediate: true }
+          );
+        }
       }
     } catch (syncErr) {
       console.error("[multi_batch_schedule_sync_error]", syncErr);

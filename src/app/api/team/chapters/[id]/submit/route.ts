@@ -120,6 +120,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       const { chapterBatchIds } = await import("@/lib/chapters/lecture-batch-sync");
       const batches = (await chapterBatchIds(chapter.id)).map((batchId) => ({ batchId }));
       const { rescheduleOpenLiveSession } = await import("@/lib/live-session/service");
+      const remindFor: { slotId: string; batchId: string; startsAt: Date; title: string }[] = [];
       for (const p of planned) {
         for (const { batchId } of batches) {
           const existing = await prisma.batchSchedule.findFirst({
@@ -136,10 +137,12 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
             if (ran) continue;
             await prisma.batchSchedule.update({ where: { id: existing.id }, data: { startsAt: p.startsAt, endsAt: p.endsAt } });
             await rescheduleOpenLiveSession(existing.id, p.startsAt, p.endsAt);
+            remindFor.push({ slotId: existing.id, batchId, startsAt: p.startsAt, title: p.title });
           } else {
+            const slotId = `${p.lectureId}-${batchId}`;
             await prisma.batchSchedule.create({
               data: {
-                id: `${p.lectureId}-${batchId}`,
+                id: slotId,
                 title: p.title,
                 subject: chapter.subject?.title ?? null,
                 type: "LIVE_CLASS",
@@ -152,7 +155,20 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
                 createdById: session.user.id,
               },
             });
+            remindFor.push({ slotId, batchId, startsAt: p.startsAt, title: p.title });
           }
+        }
+      }
+
+      // Bulk submit schedules a whole chapter's classes at once, so we DON'T
+      // blast a "New Class" per class (that would be a storm). We only queue
+      // each class's 15m/5m/start reminders — they fire at the right time — and
+      // the 8 AM morning digest already lists the day's classes.
+      if (remindFor.length > 0) {
+        const { notifyClassScheduled } = await import("@/lib/notifications/classScheduleNotify");
+        const subject = chapter.subject?.title ?? null;
+        for (const r of remindFor) {
+          await notifyClassScheduled({ slotId: r.slotId, batchId: r.batchId, startsAt: r.startsAt, title: r.title, subject }, { immediate: false });
         }
       }
     }

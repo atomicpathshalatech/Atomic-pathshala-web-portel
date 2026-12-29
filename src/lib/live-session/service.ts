@@ -65,7 +65,60 @@ export async function transitionLiveSession(
   if (res.count === 0 && row?.state !== to) {
     throw new LiveSessionTransitionError(liveSessionId, to, (row?.state as LiveState) ?? null);
   }
+
+  // When a live class's recording first becomes watchable, tell the batch's
+  // students once. Only on a real state change (res.count > 0) and never inside
+  // a transaction (db === prisma), so we never announce a recording for a
+  // transition that later rolls back. Fire-and-forget: a notification failure
+  // must never break the lifecycle transition.
+  if (to === "RECORDING_READY" && res.count > 0 && db === prisma && row?.batchScheduleId) {
+    void notifyRecordingAvailable(row.batchScheduleId, row.occurrence ?? 1);
+  }
+
   return row!;
+}
+
+/**
+ * "Class Recording Available!" (spec Part B, item 9). Sent to the batch's
+ * ACTIVE-enrolled students the first time a live class's recording is READY,
+ * through the central engine (in-app + push, preferences + quiet hours honored,
+ * per-occurrence idempotency). Delivered as GENERAL with an explicit CLASSES
+ * category — no new enum value, so no production migration is required.
+ */
+async function notifyRecordingAvailable(batchScheduleId: string, occurrence: number): Promise<void> {
+  try {
+    const schedule = await prisma.batchSchedule.findUnique({
+      where: { id: batchScheduleId },
+      select: { batchId: true, title: true, subject: true },
+    });
+    if (!schedule?.batchId) return;
+
+    const { triggerNotificationEvent } = await import("@/lib/notifications/engine");
+    const { NotificationType, NotificationCategory, NotificationPriority } = await import("@/lib/notifications/types");
+
+    const subject = schedule.subject || "class";
+    await triggerNotificationEvent({
+      eventType: NotificationType.GENERAL,
+      category: NotificationCategory.CLASSES,
+      priority: NotificationPriority.NORMAL,
+      batchId: schedule.batchId,
+      entityId: batchScheduleId,
+      classId: batchScheduleId,
+      title: "Class Recording Available! 🎬",
+      body: `The recording of your ${subject} class "${schedule.title}" is now available to watch.`,
+      deepLink: `/live-class/${batchScheduleId}`,
+      actionType: "VIEW_CLASS",
+      actionUrl: `/live-class/${batchScheduleId}`,
+      metadata: {
+        classId: batchScheduleId,
+        className: schedule.title,
+        reportType: "CLASS_RECORDING_AVAILABLE",
+      },
+      idempotencyKey: `class-recording-available:${batchScheduleId}:${occurrence}`,
+    });
+  } catch (err) {
+    console.error("[recording_available_notify_error]", err);
+  }
 }
 
 export type EnsureOpenInput = {
