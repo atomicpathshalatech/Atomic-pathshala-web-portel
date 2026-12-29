@@ -127,6 +127,7 @@ model User {
   brandProfilesCreated   BrandProfile[]    @relation("BrandProfileCreatedBy")
   extractionJobs         ExtractionJob[]   @relation("ExtractionJobCreatedBy")
   aiSourcePdfs           AiSourcePdf[]     @relation("AiSourcePdfUploadedBy")
+  aiSourceImages         AiSourceImage[]   @relation("AiSourceImageUploadedBy")
   questionAssignmentsAssigned QuestionAssignment[] @relation("QuestionAssignmentAssignedBy")
   questionAssignmentsReceived QuestionAssignment[] @relation("QuestionAssignmentAssignedTo")
   assignedQuestions           Question[]           @relation("QuestionAssignedTo")
@@ -149,6 +150,7 @@ model User {
   exercisesCreated       Exercise[]        @relation("ExerciseCreatedBy")
   exerciseAttempts       ExerciseAttempt[]
   pageActivityLogs       PageActivityLog[]
+  locationConsent        UserLocationConsent?
 
   // --- AI Chat / Atomic Guru integration (imported from _import_atomic-ai-chat) ---
   // Reuses this existing User for login — the imported app's own User/Account/
@@ -6468,6 +6470,31 @@ model AiSourcePdfImage {
   @@map("ai_source_pdf_images")
 }
 
+// Phase A (multimodal): a standalone image a teacher uploads as a source for
+// generation (NCERT diagram, table, graph, etc.), independent of any PDF.
+// The AI vision pipeline (Phase B) reads these; visionSummary caches that read.
+model AiSourceImage {
+  id            String   @id @default(cuid())
+  resourceId    String   @unique // e.g. IMG-20261228-XXXX
+  fileHash      String   @unique // SHA-256 — dedup & reuse across batches/users
+  fileName      String
+  fileUrl       String   @db.Text
+  storageKey    String?
+  mimeType      String   @default("image/png")
+  fileSize      Int      @default(0)
+  width         Int?
+  height        Int?
+  visionSummary String?  @db.Text // Phase B: cached AI vision description
+  uploadedById  String
+  uploadedBy    User     @relation("AiSourceImageUploadedBy", fields: [uploadedById], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([fileHash])
+  @@index([uploadedById])
+  @@map("ai_source_images")
+}
+
 model AiGenerationBatch {
   id              String                @id @default(cuid())
   batchCode       String                @unique // e.g. GEN-20260906-ABCD
@@ -6478,6 +6505,9 @@ model AiGenerationBatch {
   // Additive & back-compat — sourcePdfId above still holds the primary source.
   // Shape: [{ sourcePdfId: string, role: string, fileName: string }]
   sourceRefs      Json?
+  // Phase A (multimodal): user-uploaded source images for vision-based generation.
+  // Shape: [{ imageId: string, fileName: string }]. Additive & back-compat.
+  imageRefs       Json?
   // Phase 2/3: SINGLE (one set) or TWO_SET (50 full-coverage + 50 most-expected).
   generationMode  String                @default("SINGLE")
   // Phase 2: chapter coverage audit — { topics:[{topic,covered}], uncovered:[], coverageSet:n, expectedSet:n }.
@@ -7461,6 +7491,30 @@ model PageActivityLog {
   @@index([action, createdAt])
   @@index([createdAt])
   @@map("page_activity_logs")
+}
+
+// Opt-in precise (GPS) location for a user. Isolated table so this sensitive,
+// consent-gated data is easy to audit and purge, and so adding it never touches
+// any existing table. The server only stores/keeps a fix while `consent` is
+// true; revoking sets consent=false + revokedAt and the client stops sending.
+model UserLocationConsent {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  consent        Boolean   @default(false)
+  consentAt      DateTime?
+  revokedAt      DateTime?
+  lastLatitude   Float?
+  lastLongitude  Float?
+  lastAccuracyM  Float?
+  lastCapturedAt DateTime?
+  lastSource     String?   // which surface captured it (e.g. "APP", "SETTINGS")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([consent, lastCapturedAt])
+  @@map("user_location_consent")
 }
 
 
@@ -9655,7 +9709,7 @@ model PyqReviewHistory {
 model SeoGlobalSettings {
   id                    String   @id @default("singleton")
   siteName              String   @default("Atomic Pathshala")
-  siteUrl               String   @default("https://ap.atomicpathshala.in")
+  siteUrl               String   @default("https://www.atomicpathshala.in")
   defaultTitle          String   @default("Atomic Pathshala — NEET, JEE & Board Exam Preparation")
   defaultDescription    String   @default("India's premier education accelerator for NEET UG, JEE Main, and Foundation courses with chapter-wise PYQs, live interactive classes, and verified faculty.")
   defaultOgTitle        String?
