@@ -66,6 +66,15 @@ export async function transitionLiveSession(
     throw new LiveSessionTransitionError(liveSessionId, to, (row?.state as LiveState) ?? null);
   }
 
+  // When a live class ends, tell the batch's students it's completed. Fired on
+  // the first real entry into RECORDING_PROCESSING or COMPLETED (not ENDING,
+  // which has an "undo End Class" window back to LIVE), so a class that is
+  // un-ended is never falsely marked completed. Per-occurrence idempotency
+  // means the later RECORDING_PROCESSING→…→COMPLETED step never re-sends it.
+  if ((to === "RECORDING_PROCESSING" || to === "COMPLETED") && res.count > 0 && db === prisma && row?.batchScheduleId) {
+    void notifyClassCompleted(row.batchScheduleId, row.occurrence ?? 1);
+  }
+
   // When a live class's recording first becomes watchable, tell the batch's
   // students once. Only on a real state change (res.count > 0) and never inside
   // a transaction (db === prisma), so we never announce a recording for a
@@ -76,6 +85,48 @@ export async function transitionLiveSession(
   }
 
   return row!;
+}
+
+/**
+ * "Class Completed" (spec Part B, item 9). Sent to the batch's ACTIVE-enrolled
+ * students once per occurrence when a live class ends. GENERAL with an explicit
+ * CLASSES category (no new enum → no production migration); fire-and-forget so
+ * a notification failure never breaks the lifecycle transition.
+ */
+async function notifyClassCompleted(batchScheduleId: string, occurrence: number): Promise<void> {
+  try {
+    const schedule = await prisma.batchSchedule.findUnique({
+      where: { id: batchScheduleId },
+      select: { batchId: true, title: true, subject: true },
+    });
+    if (!schedule?.batchId) return;
+
+    const { triggerNotificationEvent } = await import("@/lib/notifications/engine");
+    const { NotificationType, NotificationCategory, NotificationPriority } = await import("@/lib/notifications/types");
+
+    const subject = schedule.subject || "class";
+    await triggerNotificationEvent({
+      eventType: NotificationType.GENERAL,
+      category: NotificationCategory.CLASSES,
+      priority: NotificationPriority.NORMAL,
+      batchId: schedule.batchId,
+      entityId: batchScheduleId,
+      classId: batchScheduleId,
+      title: "Class Completed ✅",
+      body: `Your ${subject} class "${schedule.title}" has ended. Great work today!`,
+      deepLink: `/live-class/${batchScheduleId}`,
+      actionType: "VIEW_CLASS",
+      actionUrl: `/live-class/${batchScheduleId}`,
+      metadata: {
+        classId: batchScheduleId,
+        className: schedule.title,
+        reportType: "CLASS_COMPLETED",
+      },
+      idempotencyKey: `class-completed:${batchScheduleId}:${occurrence}`,
+    });
+  } catch (err) {
+    console.error("[class_completed_notify_error]", err);
+  }
 }
 
 /**
