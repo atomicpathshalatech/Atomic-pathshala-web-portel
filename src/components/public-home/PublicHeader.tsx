@@ -80,7 +80,7 @@ export function PublicHeader() {
               <Link href="/login" className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold text-slate-700 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                 Login
               </Link>
-              <Link href="/register" className="hidden sm:inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
+              <Link href="/login" className="hidden sm:inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
                 Start Learning Free
               </Link>
             </>
@@ -115,7 +115,7 @@ export function PublicHeader() {
             </li>
           </ul>
           {!signedIn && (
-            <Link href="/register" onClick={() => setOpen(false)} className="mt-2 flex min-h-[44px] items-center justify-center rounded-xl bg-blue-600 text-sm font-semibold text-white">
+            <Link href="/login" onClick={() => setOpen(false)} className="mt-2 flex min-h-[44px] items-center justify-center rounded-xl bg-blue-600 text-sm font-semibold text-white">
               Start Learning Free
             </Link>
           )}
