@@ -130,10 +130,14 @@ export async function PATCH(
         where: {
           OR: [{ id: updated.id }, { lectureId: updated.id }],
         },
-        select: { id: true, teacherId: true },
+        select: { id: true, teacherId: true, batchId: true, subject: true, startsAt: true },
       });
 
+      // Slots whose time actually changed — these students get a reschedule alert.
+      const movedSlots: { slotId: string; batchId: string; subject: string | null }[] = [];
+
       for (const s of matchingSchedules) {
+        const moved = timingChanged && !isPastCompletedClass && s.startsAt.getTime() !== startsAt.getTime();
         await prisma.batchSchedule.update({
           where: { id: s.id },
           data: {
@@ -143,6 +147,7 @@ export async function PATCH(
             ...(isPastCompletedClass && { status: "COMPLETED" }),
           },
         });
+        if (moved) movedSlots.push({ slotId: s.id, batchId: s.batchId, subject: s.subject });
         // The class's room (countdown, start window, auto-end) moves with it.
         if (timingChanged && !isPastCompletedClass) {
           const { rescheduleOpenLiveSession } = await import("@/lib/live-session/service");
@@ -173,6 +178,15 @@ export async function PATCH(
               pages: { create: { pageNumber: 1, objects: [] } },
             },
           });
+        }
+      }
+
+      // Tell each affected batch's students the class moved, and re-queue its
+      // 15m/5m/start reminders for the new time.
+      if (movedSlots.length > 0) {
+        const { notifyClassRescheduled } = await import("@/lib/notifications/classScheduleNotify");
+        for (const sl of movedSlots) {
+          await notifyClassRescheduled({ slotId: sl.slotId, batchId: sl.batchId, startsAt, title: updated.title, subject: sl.subject });
         }
       }
     } catch (syncErr) {
