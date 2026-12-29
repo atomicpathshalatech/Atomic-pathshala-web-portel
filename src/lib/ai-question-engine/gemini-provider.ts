@@ -185,6 +185,84 @@ async function writeQuestionsJson(prompt: string): Promise<string> {
   throw lastErr ?? new Error("No AI service could write the questions");
 }
 
+/** One teacher-uploaded source image, as bytes, for the vision pipeline. */
+export interface SourceImageInput {
+  id: string;
+  base64: string;
+  mimeType: string;
+  fileName?: string;
+}
+
+/**
+ * Phase B (multimodal): actually SHOW an uploaded image to a vision model and
+ * get a factual, question-ready description of it. Gemini vision first (its
+ * models are multimodal), OpenAI gpt-4o as fallback. The description is grounded
+ * strictly in what is visible — the prompt forbids inventing labels or names,
+ * and an unreadable/irrelevant image comes back as "UNUSABLE: <reason>" so the
+ * caller can skip it instead of generating questions from a hallucination.
+ */
+export async function describeSourceImage(
+  img: SourceImageInput,
+  ctx: { subject: string; chapter: string }
+): Promise<string> {
+  const instruction = `You are a NEET ${ctx.subject} examiner analysing ONE source image for the chapter "${ctx.chapter}".
+Describe ONLY what is actually visible — never guess or invent. Write a compact, factual description another AI can use to set NEET questions:
+- Image type: labelled diagram / unlabelled diagram / table / graph / flowchart / illustration / chemical reaction / experimental setup.
+- Every label that is actually printed (A, B, C, D or numbers) and the structure it points to. If a label is NOT printed, do not make one up.
+- Key structures / rows / columns / axes / curves / trends that are actually shown; any caption or title text present.
+- Which NEET question types this image can legitimately support.
+If the image is unreadable, blank, or unrelated to "${ctx.chapter}", reply with exactly: UNUSABLE: <short reason>.
+Keep it under 180 words. No preamble.`;
+
+  // Gemini vision first.
+  if (Date.now() >= geminiRestUntil) {
+    try {
+      return await withTimeout(
+        executeGeminiWithFailover(async (client, modelName) => {
+          const model = client.getGenerativeModel({ model: modelName });
+          const resp = await model.generateContent([
+            { text: instruction },
+            { inlineData: { data: img.base64, mimeType: img.mimeType } },
+          ]);
+          return resp.response.text().trim();
+        }),
+        GEMINI_CHUNK_MS,
+        "GeminiVision"
+      );
+    } catch (err) {
+      geminiRestUntil = Date.now() + GEMINI_REST_MS;
+      console.warn("[Vision] Gemini vision failed, trying fallback:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  // OpenAI gpt-4o vision fallback.
+  const openAiKey = envKey("OPENAI_API_KEY", "OPEN_AI_API_KEY");
+  if (openAiKey) {
+    const client = new OpenAI({ apiKey: openAiKey });
+    const res = await withTimeout(
+      client.chat.completions.create({
+        model: process.env.OPENAI_VISION_MODEL || process.env.OPENAI_MODEL || "gpt-4o",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: instruction },
+              { type: "image_url", image_url: { url: `data:${img.mimeType};base64,${img.base64}` } },
+            ],
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 500,
+      }),
+      110_000,
+      "OpenAIVision"
+    );
+    const text = res.choices[0]?.message?.content?.trim();
+    if (text) return text;
+  }
+  throw new Error("No vision model could read the image");
+}
+
 export class GeminiProvider implements AIProvider {
   name = "Gemini";
 

@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
       generationPlan,
       sourcePdfId,
       sources,
+      imageRefs,
       generationMode,
       coverageCount,
       expectedCount,
@@ -92,6 +93,19 @@ export async function POST(request: NextRequest) {
     if (method === "PDF" && normalizedSources.length === 0 && !sourcePdfId) {
       return apiError("At least one source PDF is required for BY PDF generation mode.", 400);
     }
+
+    // Phase A (multimodal): optional user-uploaded source images. Normalize to
+    // { imageId, fileName }; ignore anything malformed. Capped to keep the
+    // vision payload bounded.
+    const normalizedImageRefs: Array<{ imageId: string; fileName?: string }> = Array.isArray(imageRefs)
+      ? imageRefs
+          .map((r: any) => ({
+            imageId: String(r?.imageId || r?.id || "").trim(),
+            fileName: typeof r?.fileName === "string" ? r.fileName : undefined,
+          }))
+          .filter((r: { imageId: string }) => r.imageId)
+          .slice(0, 20)
+      : [];
 
     // F-08: optional teacher custom instructions. Bounded server-side; the
     // prompt builder applies them only where they do not override topic,
@@ -149,6 +163,7 @@ export async function POST(request: NextRequest) {
       generationPlan: plan,
       sourcePdfId,
       sources: normalizedSources.length > 0 ? normalizedSources : undefined,
+      imageRefs: normalizedImageRefs.length > 0 ? normalizedImageRefs : undefined,
       generationMode: generationMode === "TWO_SET" ? "TWO_SET" : "SINGLE",
       coverageCount:
         generationMode === "TWO_SET" && Number.isFinite(coverageCount) ? Math.max(0, Math.floor(coverageCount)) : undefined,

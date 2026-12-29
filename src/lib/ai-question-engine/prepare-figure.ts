@@ -13,9 +13,18 @@ import type { RawAiGeneratedQuestion } from "./types";
  */
 export async function attachFigure(q: RawAiGeneratedQuestion, batchKey: string): Promise<void> {
   if (q.sourceImageId) {
+    // PDF-extracted figures are offered by their row id (cuid).
     const img = await prisma.aiSourcePdfImage.findUnique({ where: { id: q.sourceImageId }, select: { publicUrl: true } }).catch(() => null);
     if (img?.publicUrl) {
       q.imageUrl = img.publicUrl;
+      return;
+    }
+    // Phase B/D (multimodal): teacher-uploaded source images are offered by their
+    // resourceId (IMG-...). Resolve those to the uploaded file so the question
+    // carries the real picture and passes validation.
+    const uploaded = await prisma.aiSourceImage.findUnique({ where: { resourceId: q.sourceImageId }, select: { fileUrl: true } }).catch(() => null);
+    if (uploaded?.fileUrl) {
+      q.imageUrl = uploaded.fileUrl;
       return;
     }
     q.sourceImageId = undefined;
