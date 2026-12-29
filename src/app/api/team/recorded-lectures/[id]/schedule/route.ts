@@ -149,142 +149,127 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     const finalSlots = await slotsOf(lecture.id);
 
-    // Notify the eligible students of each batch that a recorded class is now
-    // available in their schedule. A recorded lecture plays live in its slot,
-    // so it is announced exactly like a live class (CLASS_SCHEDULED auto-queues
-    // the 15m/5m reminders + the premiere "started" alert, keyed on the slot),
-    // and a moved slot mirrors the live-class reschedule path. Failure here
-    // never blocks scheduling.
+    // Notify exactly the students who can WATCH this recorded lecture — the
+    // per-chapter ticked viewers across their batches (recordedLectureAudienceUserIds),
+    // NOT merely the enrollees of the batch a premiere slot sits under. A
+    // recorded lecture plays live in its slot, so it is announced like a live
+    // class: CLASS_SCHEDULED auto-queues the 15m/5m reminders, the premiere
+    // "started" alert, and (recorded-only) the "completed" alert at its end —
+    // all carrying this exact audience. One announcement for the whole lecture
+    // (not one per batch slot), keyed on a stable representative slot so the
+    // scheduler's "is the class still valid?" guards have a real row to read.
+    // Failure here never blocks scheduling.
     try {
       const { triggerNotificationEvent } = await import("@/lib/notifications/engine");
       const { enqueueScheduledNotification, cancelScheduledNotifications } = await import("@/lib/notifications/scheduler");
+      const { recordedLectureAudienceUserIds } = await import("@/lib/notifications/audience");
       const { NotificationType, NotificationCategory, NotificationPriority, NotificationTargetType } = await import("@/lib/notifications/types");
 
-      const prevStartMsByBatch = new Map(existing.map((e) => [e.batchId, e.startsAt.getTime()]));
-      const deepLink = `/recorded-lectures/${lecture.id}`;
-      const subject = lecture.chapter.subject.title;
-      const timeStr = startsAt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
-      const dateStr = startsAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "short", day: "numeric" });
-      const nowTs = Date.now();
+      const recipientUserIds = await recordedLectureAudienceUserIds(lecture.id);
+      // Only the batches touched by this request decide new-vs-moved; a stable
+      // representative slot (smallest batchId) keys the companions so a re-run
+      // upserts the same queue rows instead of duplicating them.
+      const postBatchIds = new Set(batches.map((b) => b.id));
+      const repSlot = finalSlots
+        .filter((s) => postBatchIds.has(s.batchId))
+        .sort((a, b) => a.batchId.localeCompare(b.batchId))[0];
 
-      for (const b of batches) {
-        const slot = finalSlots.find((s) => s.batchId === b.id);
-        if (!slot) continue;
-        const prevMs = prevStartMsByBatch.get(b.id);
-        const isNew = prevMs === undefined;
-        const moved = prevMs !== undefined && prevMs !== startsAt.getTime();
-        if (!isNew && !moved) continue; // same slot, same time — nothing to announce
+      const isNew = existing.length === 0;
+      const moved = existing.some((e) => e.startsAt.getTime() !== startsAt.getTime());
+
+      if (recipientUserIds.length && repSlot && (isNew || moved)) {
+        const deepLink = `/recorded-lectures/${lecture.id}`;
+        const subject = lecture.chapter.subject.title;
+        const timeStr = startsAt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+        const dateStr = startsAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "short", day: "numeric" });
 
         const baseMetadata = {
-          classId: slot.id,
+          classId: repSlot.id,
           className: lecture.title,
-          batchName: b.name,
           startsAt: startsAt.toISOString(),
+          recordedEndsAt: endsAt.toISOString(),
         };
 
         if (isNew) {
+          // CLASS_SCHEDULED auto-queues 15m/5m/started/ended companions, each
+          // carrying recipientUserIds (see engine companion scheduling).
           await triggerNotificationEvent({
             eventType: NotificationType.CLASS_SCHEDULED,
             category: NotificationCategory.CLASSES,
             priority: NotificationPriority.NORMAL,
-            entityId: slot.id,
-            classId: slot.id,
-            batchId: b.id,
+            entityId: repSlot.id,
+            classId: repSlot.id,
+            recipientUserIds,
             title: `New Recorded Class: ${lecture.title}`,
             body: `A recorded ${subject} class is scheduled for ${dateStr} at ${timeStr}. It plays live at that time.`,
             deepLink,
             actionType: "VIEW_CLASS",
             actionUrl: deepLink,
             metadata: baseMetadata,
-            idempotencyKey: `recorded-class-scheduled:${slot.id}`,
+            idempotencyKey: `recorded-class-scheduled:${repSlot.id}:${startsAt.getTime()}`,
           });
         } else {
-          // Moved: invalidate the old reminder + start jobs, announce the new
-          // time, and re-queue the companions for it (upsert keeps one row each).
-          await cancelScheduledNotifications(NotificationType.CLASS_REMINDER_15_MIN, slot.id).catch(() => {});
-          await cancelScheduledNotifications(NotificationType.CLASS_STARTED, slot.id).catch(() => {});
+          // Moved: drop the old reminder / start / end jobs, announce the new
+          // time, then re-queue the companions via a (non-duplicated) scheduled
+          // CLASS_SCHEDULED pass that only rebuilds the timers.
+          await cancelScheduledNotifications(NotificationType.CLASS_REMINDER_15_MIN, repSlot.id).catch(() => {});
+          await cancelScheduledNotifications(NotificationType.CLASS_STARTED, repSlot.id).catch(() => {});
+          await cancelScheduledNotifications(NotificationType.CLASS_ENDED, repSlot.id).catch(() => {});
 
           await triggerNotificationEvent({
             eventType: NotificationType.CLASS_RESCHEDULED,
             category: NotificationCategory.CLASSES,
             priority: NotificationPriority.NORMAL,
-            entityId: slot.id,
-            classId: slot.id,
-            batchId: b.id,
+            entityId: repSlot.id,
+            classId: repSlot.id,
+            recipientUserIds,
             title: `Recorded Class Rescheduled: ${lecture.title}`,
             body: `Your recorded ${subject} class has been rescheduled to ${dateStr} at ${timeStr}.`,
             deepLink,
             actionType: "VIEW_CLASS",
             actionUrl: deepLink,
             metadata: baseMetadata,
-            idempotencyKey: `recorded-class-rescheduled:${slot.id}:${startsAt.getTime()}`,
+            idempotencyKey: `recorded-class-rescheduled:${repSlot.id}:${startsAt.getTime()}`,
           });
 
-          const reminder15 = startsAt.getTime() - 15 * 60 * 1000;
-          const reminder5 = startsAt.getTime() - 5 * 60 * 1000;
-          if (reminder15 > nowTs) {
-            await enqueueScheduledNotification({
-              eventType: NotificationType.CLASS_REMINDER_15_MIN,
-              entityId: slot.id,
-              targetType: NotificationTargetType.BATCH,
-              targetId: b.id,
+          // Re-arm the timers for the new time directly (no extra in-app
+          // message). Each companion carries the exact watcher audience via
+          // metadata.recipientUserIds (the scheduler honors it at send time)
+          // and reuses the class-*:repSlot.id keys, replacing the cancelled rows.
+          const nowTs = Date.now();
+          const companion = (
+            kind: "reminder15" | "reminder5" | "started" | "ended",
+            eventType: any,
+            title: string,
+            body: string,
+            executeAtMs: number,
+            key: string,
+            priority: any
+          ) => {
+            if (executeAtMs <= nowTs) return Promise.resolve(null as any);
+            return enqueueScheduledNotification({
+              eventType,
+              entityId: repSlot.id,
+              targetType: NotificationTargetType.USER,
               payload: {
-                title: `Class starting in 15 minutes!`,
-                body: `${lecture.title} starts in 15 minutes. Keep your notes ready.`,
+                title,
+                body,
                 deepLink,
-                actionType: "JOIN_CLASS",
+                actionType: kind === "ended" ? "VIEW_CLASS" : "JOIN_CLASS",
                 actionUrl: deepLink,
                 category: NotificationCategory.CLASSES,
-                priority: NotificationPriority.HIGH,
-                batchId: b.id,
-                metadata: baseMetadata,
+                priority,
+                metadata: { ...baseMetadata, recipientUserIds },
               },
-              executeAt: new Date(reminder15),
-              idempotencyKey: `class-reminder-15m:${slot.id}`,
+              executeAt: new Date(executeAtMs),
+              idempotencyKey: key,
             });
-          }
-          if (reminder5 > nowTs) {
-            await enqueueScheduledNotification({
-              eventType: NotificationType.CLASS_REMINDER_15_MIN,
-              entityId: slot.id,
-              targetType: NotificationTargetType.BATCH,
-              targetId: b.id,
-              payload: {
-                title: `Class starting in 5 minutes!`,
-                body: `${lecture.title} starts in 5 minutes. Get ready!`,
-                deepLink,
-                actionType: "JOIN_CLASS",
-                actionUrl: deepLink,
-                category: NotificationCategory.CLASSES,
-                priority: NotificationPriority.HIGH,
-                batchId: b.id,
-                metadata: baseMetadata,
-              },
-              executeAt: new Date(reminder5),
-              idempotencyKey: `class-reminder-5m:${slot.id}`,
-            });
-          }
-          if (startsAt.getTime() > nowTs) {
-            await enqueueScheduledNotification({
-              eventType: NotificationType.CLASS_STARTED,
-              entityId: slot.id,
-              targetType: NotificationTargetType.BATCH,
-              targetId: b.id,
-              payload: {
-                title: `Class started!`,
-                body: `Your recorded class "${lecture.title}" is now playing. Join now!`,
-                deepLink,
-                actionType: "JOIN_CLASS",
-                actionUrl: deepLink,
-                category: NotificationCategory.CLASSES,
-                priority: NotificationPriority.HIGH,
-                batchId: b.id,
-                metadata: baseMetadata,
-              },
-              executeAt: startsAt,
-              idempotencyKey: `class-started:${slot.id}`,
-            });
-          }
+          };
+
+          await companion("reminder15", NotificationType.CLASS_REMINDER_15_MIN, `Class starting in 15 minutes!`, `${lecture.title} starts in 15 minutes. Keep your notes ready.`, startsAt.getTime() - 15 * 60 * 1000, `class-reminder-15m:${repSlot.id}`, NotificationPriority.HIGH);
+          await companion("reminder5", NotificationType.CLASS_REMINDER_15_MIN, `Class starting in 5 minutes!`, `${lecture.title} starts in 5 minutes. Get ready!`, startsAt.getTime() - 5 * 60 * 1000, `class-reminder-5m:${repSlot.id}`, NotificationPriority.HIGH);
+          await companion("started", NotificationType.CLASS_STARTED, `Class started!`, `Your recorded class "${lecture.title}" is now playing. Join now!`, startsAt.getTime(), `class-started:${repSlot.id}`, NotificationPriority.HIGH);
+          await companion("ended", NotificationType.CLASS_ENDED, `Class Completed ✅`, `Your recorded class "${lecture.title}" has ended. You can re-watch it anytime.`, endsAt.getTime(), `class-ended:${repSlot.id}`, NotificationPriority.NORMAL);
         }
       }
     } catch (notifyErr) {
@@ -308,6 +293,21 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     // Not started: removed from the timetable. Started or over (students may have watched it): marked cancelled.
     if (slot.startsAt.getTime() > Date.now()) await prisma.batchSchedule.delete({ where: { id: slot.id } });
     else await prisma.batchSchedule.update({ where: { id: slot.id }, data: { status: "CANCELLED" } });
+
+    // Drop any pending reminder / start / end jobs keyed on this slot. The
+    // reminder & start jobs also self-cancel in the scheduler once the slot is
+    // gone or CANCELLED, but CLASS_ENDED has no such guard, so cancel it here.
+    try {
+      const { cancelScheduledNotifications } = await import("@/lib/notifications/scheduler");
+      const { NotificationType } = await import("@/lib/notifications/types");
+      await Promise.all([
+        cancelScheduledNotifications(NotificationType.CLASS_REMINDER_15_MIN, slot.id),
+        cancelScheduledNotifications(NotificationType.CLASS_STARTED, slot.id),
+        cancelScheduledNotifications(NotificationType.CLASS_ENDED, slot.id),
+      ]);
+    } catch (err) {
+      console.error("[recorded_lecture_unschedule_notify_cancel_error]", err);
+    }
     await prisma.auditLog
       .create({ data: { userId, action: "RECORDED_LECTURE_UNSCHEDULE", entityType: "Lecture", entityId: params.id, metadata: { slotId } } })
       .catch(() => null);
