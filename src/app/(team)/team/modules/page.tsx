@@ -5,21 +5,11 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
-import { ModuleDeleteButton } from "@/components/team-portal/ModuleDeleteButton";
+import { ModuleStudioList, type ModuleRow } from "@/components/team-portal/ModuleStudioList";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Module Studio" };
-
-const STATUS_STYLE: Record<string, string> = {
-  DRAFT: "bg-surface-container-high text-on-surface-variant",
-  PROCESSING: "bg-primary/10 text-primary",
-  REVIEW_REQUIRED: "bg-amber-500/10 text-amber-600",
-  READY: "bg-green-500/10 text-green-600",
-  PUBLISHED: "bg-secondary/10 text-secondary",
-  ARCHIVED: "bg-surface-container-high text-on-surface-variant",
-  FAILED: "bg-red-500/10 text-red-600",
-};
 
 export default async function ModuleStudioListPage() {
   const session = await getServerSession(authOptions);
@@ -28,6 +18,17 @@ export default async function ModuleStudioListPage() {
     include: { brandProfile: { select: { name: true } }, _count: { select: { pages: true, exportHistory: true } } },
     orderBy: { createdAt: "desc" },
   });
+
+  const rows: ModuleRow[] = modules.map((m) => ({
+    id: m.id,
+    title: m.title,
+    code: m.code,
+    status: m.status,
+    brandName: m.brandProfile?.name ?? null,
+    pages: m._count.pages,
+    exports: m._count.exportHistory,
+    createdAt: m.createdAt.toISOString(),
+  }));
 
   return (
     <div className="space-y-stack-lg max-w-6xl">
@@ -63,38 +64,7 @@ export default async function ModuleStudioListPage() {
         </div>
       </div>
 
-      {modules.length === 0 ? (
-        <div className="glass-card rounded-2xl p-12 text-center text-on-surface-variant font-body-md">
-          No modules yet. Upload a source PDF to get started.
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {modules.map((m) => (
-            <li key={m.id} className="flex items-center gap-2">
-              <Link
-                href={`/team/modules/${m.id}`}
-                className="glass-card rounded-xl p-4 flex items-center gap-4 hover:shadow-md transition-all flex-1 min-w-0"
-              >
-                <span className="w-10 h-10 shrink-0 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                  <span className="material-symbols-outlined">picture_as_pdf</span>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-label-md text-label-md text-on-surface truncate">{m.title}</p>
-                  <p className="text-label-sm text-on-surface-variant">
-                    {m.code} · {m._count.pages} page{m._count.pages === 1 ? "" : "s"}
-                    {m.brandProfile ? ` · ${m.brandProfile.name}` : ""} · {m._count.exportHistory} export
-                    {m._count.exportHistory === 1 ? "" : "s"}
-                  </p>
-                </div>
-                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${STATUS_STYLE[m.status] ?? ""}`}>
-                  {m.status.replace(/_/g, " ")}
-                </span>
-              </Link>
-              {canDelete && <ModuleDeleteButton moduleId={m.id} title={m.title} published={m.status === "PUBLISHED"} />}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ModuleStudioList modules={rows} canDelete={canDelete} />
     </div>
   );
 }
