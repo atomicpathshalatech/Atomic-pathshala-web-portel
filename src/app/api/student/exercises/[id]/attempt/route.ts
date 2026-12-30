@@ -138,6 +138,39 @@ export async function POST(
       },
     });
 
+    // Record this as a QUESTION_PRACTICE learning activity so it counts toward
+    // attendance, the performance report and the student's activity history.
+    // Non-blocking: a tracking hiccup must never fail the student's attempt.
+    try {
+      const student = await prisma.student.findUnique({
+        where: { userId: session.user.id },
+        select: { id: true },
+      });
+      if (student) {
+        const { recordLearningActivity } = await import("@/lib/attendance/streak-engine");
+        await recordLearningActivity({
+          studentId: student.id,
+          category: "QUESTION_PRACTICE",
+          action: "SUBMITTED",
+          title: exercise.title,
+          sourceEntityType: "Exercise",
+          sourceEntityId: exercise.id,
+          idempotencyKey: `EXERCISE_ATTEMPT:${attempt.id}`,
+          durationSeconds: timeSpentSeconds,
+          questionsAttempted: attemptedTotal,
+          correctAnswers: correctCount,
+          incorrectAnswers: incorrectCount,
+          skippedQuestions: unattemptedCount,
+          score: Math.max(0, totalScore),
+          maxScore: totalMarks,
+          accuracyPercent: Math.round(accuracy * 10) / 10,
+          isCompleted: true,
+        }).catch(() => {});
+      }
+    } catch (actErr) {
+      console.error("[exercise_attempt_activity_error]", actErr);
+    }
+
     return apiSuccess({
       attemptId: attempt.id,
       score: attempt.score,

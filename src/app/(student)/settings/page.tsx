@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireStudentSession } from "@/lib/auth/session";
 import { LogoutButton } from "@/components/student/LogoutButton";
 import { DeviceSessionsPanel } from "@/components/student/DeviceSessionsPanel";
+import { LocationConsentCard } from "@/components/student/LocationConsentCard";
 import { ProfilePhotoUploader } from "@/components/student/ProfilePhotoUploader";
 import { CONTACT_LINKS, CONTACT_PHONE, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 
@@ -83,6 +84,8 @@ export default async function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <LocationConsentCard />
 
       <DeviceSessionsPanel />
 

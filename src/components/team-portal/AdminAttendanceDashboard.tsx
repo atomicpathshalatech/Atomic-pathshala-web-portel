@@ -18,6 +18,21 @@ import {
 } from "lucide-react";
 import type { DailyReportData } from "@/lib/attendance/daily-report";
 
+/** Exact IST date + time for a stored timestamp, or an em dash if never. */
+function fmtDateTimeIST(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 interface AdminOverview {
   totalRegisteredStudents: number;
   presentToday: number;
@@ -40,6 +55,8 @@ interface StudentRow {
   totalPresentDays: number;
   totalActiveDays: number;
   lastAttendanceDate: string | null;
+  lastLoginAt: string | null;
+  lastActiveAt: string | null;
   dateStatus: string;
   dateHasLearningActivity: boolean;
   dateActivityCount: number;
@@ -60,6 +77,14 @@ interface StudentDetailData {
     totalActiveDays: number;
     lastAttendanceDate: string | null;
     streakStartDate: string | null;
+    lastLoginAt: string | null;
+    lastActiveAt: string | null;
+    location: {
+      latitude: number;
+      longitude: number;
+      accuracyM: number | null;
+      capturedAt: string | null;
+    } | null;
   };
   month: string;
   selectedDate: string;
@@ -90,6 +115,7 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
   const [date, setDate] = useState(initialTodayIST);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState<"streak" | "recent" | "inactive">("streak");
   const [page, setPage] = useState(1);
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -117,6 +143,7 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
       const qs = new URLSearchParams({
         date,
         status: statusFilter,
+        sort: sortBy,
         page: String(page),
         limit: "20",
       });
@@ -132,7 +159,7 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
     } finally {
       setLoading(false);
     }
-  }, [date, statusFilter, page, search]);
+  }, [date, statusFilter, sortBy, page, search]);
 
   useEffect(() => {
     loadList();
@@ -253,6 +280,19 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
             <option value="ABSENT">Absent on Date</option>
             <option value="BROKEN_STREAK">Broken Streaks</option>
           </select>
+          <select
+            value={sortBy}
+            onChange={(e) => {
+              setPage(1);
+              setSortBy(e.target.value as "streak" | "recent" | "inactive");
+            }}
+            className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+            title="Order the list"
+          >
+            <option value="streak">Sort: Streak</option>
+            <option value="recent">Sort: Recently logged in</option>
+            <option value="inactive">Sort: Longest inactive</option>
+          </select>
         </div>
       </div>
 
@@ -274,20 +314,21 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
                 <th className="px-4 py-3">Current Streak</th>
                 <th className="px-4 py-3">Longest Streak</th>
                 <th className="px-4 py-3">Present Days</th>
-                <th className="px-4 py-3">Last Active</th>
+                <th className="px-4 py-3">Last Present</th>
+                <th className="px-4 py-3">Last Login</th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                     Loading attendance records...
                   </td>
                 </tr>
               ) : students.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                     No matching students found.
                   </td>
                 </tr>
@@ -314,6 +355,9 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
                     <td className="px-4 py-3 font-bold text-blue-700">{s.longestStreakDays}d</td>
                     <td className="px-4 py-3 text-slate-700">{s.totalPresentDays}</td>
                     <td className="px-4 py-3 text-slate-500">{s.lastAttendanceDate || "—"}</td>
+                    <td className="px-4 py-3 text-slate-600" title={s.lastActiveAt ? `Last active: ${fmtDateTimeIST(s.lastActiveAt)}` : undefined}>
+                      {fmtDateTimeIST(s.lastLoginAt)}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
@@ -399,10 +443,43 @@ export function AdminAttendanceDashboard({ initialTodayIST }: { initialTodayIST:
                     <span className="text-base font-black text-emerald-700">{detail.student.totalPresentDays}</span>
                   </div>
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                    <span className="text-slate-500 block">Last Active</span>
+                    <span className="text-slate-500 block">Last Present</span>
                     <span className="text-base font-black text-slate-800">{detail.student.lastAttendanceDate || "—"}</span>
                   </div>
                 </div>
+
+                {/* Exact login / activity timestamps (IST) */}
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl bg-indigo-50 border border-indigo-100 p-3">
+                    <span className="text-slate-500 block">Last Login</span>
+                    <span className="text-sm font-black text-indigo-700">{fmtDateTimeIST(detail.student.lastLoginAt)}</span>
+                  </div>
+                  <div className="rounded-xl bg-indigo-50 border border-indigo-100 p-3">
+                    <span className="text-slate-500 block">Last Active (any action)</span>
+                    <span className="text-sm font-black text-indigo-700">{fmtDateTimeIST(detail.student.lastActiveAt)}</span>
+                  </div>
+                </div>
+
+                {detail.student.location && (
+                  <div className="rounded-xl bg-teal-50 border border-teal-100 p-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">Last Known Location (consented)</span>
+                      <span className="text-sm font-black text-teal-800">
+                        {detail.student.location.latitude.toFixed(5)}, {detail.student.location.longitude.toFixed(5)}
+                        {detail.student.location.accuracyM != null ? ` · ±${Math.round(detail.student.location.accuracyM)}m` : ""}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block">{fmtDateTimeIST(detail.student.location.capturedAt)}</span>
+                    </div>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${detail.student.location.latitude},${detail.student.location.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-600 text-white font-bold hover:bg-teal-700 transition"
+                    >
+                      Map
+                    </a>
+                  </div>
+                )}
 
                 {/* Date Selector & Daily Summary */}
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3">

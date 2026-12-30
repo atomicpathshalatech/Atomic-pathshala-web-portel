@@ -47,7 +47,9 @@ export function computeEfficiency(opts: {
 }
 
 export interface EventTotals {
-  classesAttended: number;
+  classesAttended: number; // live + recorded, de-duped (kept for back-compat)
+  liveClassesAttended: number;
+  recordedClassesWatched: number;
   testsAttempted: number;
   testsSubmitted: number;
   dppsCompleted: number;
@@ -55,7 +57,7 @@ export interface EventTotals {
   questionsAttempted: number;
   correct: number;
   incorrect: number;
-  studySeconds: number;
+  studySeconds: number; // focused time summed from activity events (NOT total app time)
 }
 
 export interface RawLearningEvent {
@@ -77,6 +79,8 @@ const SUBMITTED_ACTIONS = new Set(["SUBMITTED", "AUTO_SUBMITTED"]);
 export function emptyTotals(): EventTotals {
   return {
     classesAttended: 0,
+    liveClassesAttended: 0,
+    recordedClassesWatched: 0,
     testsAttempted: 0,
     testsSubmitted: 0,
     dppsCompleted: 0,
@@ -96,6 +100,8 @@ export function emptyTotals(): EventTotals {
 export function foldEvents(events: RawLearningEvent[]): EventTotals {
   const t = emptyTotals();
   const classIds = new Set<string>();
+  const liveClassIds = new Set<string>();
+  const recordedClassIds = new Set<string>();
   const testIds = new Set<string>();
   const testSubmittedIds = new Set<string>();
   const dppDoneIds = new Set<string>();
@@ -109,6 +115,8 @@ export function foldEvents(events: RawLearningEvent[]): EventTotals {
 
     if (CLASS_CATEGORIES.has(ev.category)) {
       classIds.add(key);
+      if (ev.category === "RECORDED_CLASS") recordedClassIds.add(key);
+      else liveClassIds.add(key);
     } else if (ev.category === "TEST") {
       testIds.add(key);
       if (SUBMITTED_ACTIONS.has(ev.action) || ev.isCompleted) {
@@ -124,6 +132,8 @@ export function foldEvents(events: RawLearningEvent[]): EventTotals {
   }
 
   t.classesAttended = classIds.size;
+  t.liveClassesAttended = liveClassIds.size;
+  t.recordedClassesWatched = recordedClassIds.size;
   t.testsAttempted = testIds.size;
   t.testsSubmitted = testSubmittedIds.size;
   t.dppsCompleted = dppDoneIds.size;

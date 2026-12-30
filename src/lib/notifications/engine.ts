@@ -13,6 +13,7 @@ import { sendPushToTokens } from "./fcm";
 import { sendUserRealtimeNotification } from "./realtime";
 import { sendWebPushToUser } from "./webPushServer";
 import { enqueueScheduledNotification, cancelScheduledNotifications } from "./scheduler";
+import { batchAudienceUserIds, batchesAudienceUserIds, recordedLectureAudienceUserIds } from "./audience";
 
 export function deriveCategory(type: NotificationType): NotificationCategory {
   if (
@@ -106,29 +107,28 @@ export async function resolveRecipients(input: EventTriggerInput): Promise<strin
     return Array.from(new Set(input.recipientUserIds));
   }
 
-  // If batchId is provided, fetch all actively enrolled students of that batch ONLY
+  // If batchId is provided: everyone with access to that batch — ACTIVE
+  // enrollees PLUS active-subscription students (same rule as the access gate).
   if (input.batchId) {
-    const enrollments = await prisma.batchEnrollment.findMany({
-      where: { batchId: input.batchId, status: "ACTIVE" },
-      include: { student: { select: { userId: true } } },
-    });
-    return Array.from(new Set(enrollments.map((e) => e.student.userId).filter(Boolean)));
+    return batchAudienceUserIds(input.batchId);
   }
 
-  // If classId/scheduleId is provided, resolve through BatchSchedule
+  // If classId/scheduleId is provided, resolve through BatchSchedule. A
+  // RECORDED premiere is gated by the per-chapter tick across any of a
+  // student's batches, so it resolves through the recorded-lecture audience
+  // (who can actually watch), not the premiere batch's enrollees alone.
   if (input.classId || (input.eventType.startsWith("CLASS_") && input.entityId)) {
     const scheduleId = input.classId || input.entityId;
     if (scheduleId) {
       const schedule = await prisma.batchSchedule.findUnique({
         where: { id: scheduleId },
-        select: { batchId: true },
+        select: { batchId: true, classMode: true, lectureId: true },
       });
+      if (schedule?.classMode === "RECORDED" && schedule.lectureId) {
+        return recordedLectureAudienceUserIds(schedule.lectureId);
+      }
       if (schedule?.batchId) {
-        const enrollments = await prisma.batchEnrollment.findMany({
-          where: { batchId: schedule.batchId, status: "ACTIVE" },
-          include: { student: { select: { userId: true } } },
-        });
-        return Array.from(new Set(enrollments.map((e) => e.student.userId).filter(Boolean)));
+        return batchAudienceUserIds(schedule.batchId);
       }
     }
   }
@@ -147,50 +147,24 @@ export async function resolveRecipients(input: EventTriggerInput): Promise<strin
           select: { batchId: true },
         });
         if (schedule?.batchId) {
-          const enrollments = await prisma.batchEnrollment.findMany({
-            where: { batchId: schedule.batchId, status: "ACTIVE" },
-            include: { student: { select: { userId: true } } },
-          });
-          return Array.from(new Set(enrollments.map((e) => e.student.userId).filter(Boolean)));
+          return batchAudienceUserIds(schedule.batchId);
         }
       }
     }
   }
 
-  // If chapterId is provided (e.g. for DPPs or Notices), resolve through course/batches
+  // If chapterId is provided (e.g. for DPPs or Notices), resolve through the
+  // course's batches (enrollees of every batch + subscribers, once).
   if (input.chapterId) {
     const chapter = await prisma.chapter.findUnique({
       where: { id: input.chapterId },
       include: {
-        subject: {
-          include: {
-            course: {
-              include: {
-                batches: {
-                  include: {
-                    enrollments: {
-                      where: { status: "ACTIVE" },
-                      include: { student: { select: { userId: true } } },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
+        subject: { include: { course: { include: { batches: { select: { id: true } } } } } },
       },
     });
-
-    if (chapter?.subject?.course?.batches) {
-      const userIds = new Set<string>();
-      for (const b of chapter.subject.course.batches) {
-        for (const enr of b.enrollments) {
-          if (enr.student?.userId) {
-            userIds.add(enr.student.userId);
-          }
-        }
-      }
-      return Array.from(userIds);
+    const batchIds = chapter?.subject?.course?.batches?.map((b) => b.id) ?? [];
+    if (batchIds.length) {
+      return batchesAudienceUserIds(batchIds);
     }
   }
 
@@ -501,32 +475,52 @@ export async function triggerNotificationEvent(
 
   // 7. Automatic companion scheduling:
   // When a class is scheduled, automatically queue:
-  // a) its 15m reminder!
-  // b) its start notification at startsAt!
+  // a) its 15m + 5m reminders
+  // b) its start notification at startsAt
+  // c) (recorded only) its end notification at recordedEndsAt
   if (input.eventType === NotificationType.CLASS_SCHEDULED && input.entityId && input.metadata?.startsAt) {
     const startsAt = new Date(input.metadata.startsAt);
     const reminderTime = new Date(startsAt.getTime() - 15 * 60 * 1000);
+    const className = input.metadata.className || input.title;
+    const deepLink = input.deepLink || `/live-class/${input.entityId}`;
+
+    // When the caller fixed the exact audience (e.g. a recorded premiere, whose
+    // viewers are the per-chapter ticked students across their batches), carry
+    // that list onto every companion instead of re-resolving by batch at send
+    // time — the scheduler honors metadata.recipientUserIds. Otherwise keep the
+    // batch target so a live class re-resolves (enrollees + subscribers) then.
+    const explicit = input.recipientUserIds && input.recipientUserIds.length ? input.recipientUserIds : undefined;
+    const companionTargetType = explicit
+      ? NotificationTargetType.USER
+      : input.batchId
+        ? NotificationTargetType.BATCH
+        : NotificationTargetType.USER;
+    const companionTargetId = explicit ? undefined : input.batchId;
+    const companionBatchId = explicit ? undefined : input.batchId;
+    const companionMeta = (extra: Record<string, any> = {}) => ({
+      classId: input.entityId,
+      className,
+      startsAt: startsAt.toISOString(),
+      ...(explicit ? { recipientUserIds: explicit } : {}),
+      ...extra,
+    });
 
     if (reminderTime.getTime() > now.getTime()) {
       await enqueueScheduledNotification({
         eventType: NotificationType.CLASS_REMINDER_15_MIN,
         entityId: input.entityId,
-        targetType: input.batchId ? NotificationTargetType.BATCH : NotificationTargetType.USER,
-        targetId: input.batchId,
+        targetType: companionTargetType,
+        targetId: companionTargetId,
         payload: {
           title: `Class starting in 15 minutes!`,
-          body: `${input.metadata.className || input.title} starts in 15 minutes. Keep your notes ready.`,
-          deepLink: input.deepLink || `/live-class/${input.entityId}`,
+          body: `${className} starts in 15 minutes. Keep your notes ready.`,
+          deepLink,
           actionType: "JOIN_CLASS",
-          actionUrl: input.deepLink || `/live-class/${input.entityId}`,
+          actionUrl: deepLink,
           category: NotificationCategory.CLASSES,
           priority: NotificationPriority.HIGH,
-          batchId: input.batchId,
-          metadata: {
-            classId: input.entityId,
-            className: input.metadata.className || input.title,
-            startsAt: startsAt.toISOString(),
-          },
+          batchId: companionBatchId,
+          metadata: companionMeta(),
         },
         executeAt: reminderTime,
         idempotencyKey: `class-reminder-15m:${input.entityId}`,
@@ -543,22 +537,18 @@ export async function triggerNotificationEvent(
       await enqueueScheduledNotification({
         eventType: NotificationType.CLASS_REMINDER_15_MIN,
         entityId: input.entityId,
-        targetType: input.batchId ? NotificationTargetType.BATCH : NotificationTargetType.USER,
-        targetId: input.batchId,
+        targetType: companionTargetType,
+        targetId: companionTargetId,
         payload: {
           title: `Class starting in 5 minutes!`,
-          body: `${input.metadata.className || input.title} starts in 5 minutes. Get ready!`,
-          deepLink: input.deepLink || `/live-class/${input.entityId}`,
+          body: `${className} starts in 5 minutes. Get ready!`,
+          deepLink,
           actionType: "JOIN_CLASS",
-          actionUrl: input.deepLink || `/live-class/${input.entityId}`,
+          actionUrl: deepLink,
           category: NotificationCategory.CLASSES,
           priority: NotificationPriority.HIGH,
-          batchId: input.batchId,
-          metadata: {
-            classId: input.entityId,
-            className: input.metadata.className || input.title,
-            startsAt: startsAt.toISOString(),
-          },
+          batchId: companionBatchId,
+          metadata: companionMeta(),
         },
         executeAt: reminderTime5,
         idempotencyKey: `class-reminder-5m:${input.entityId}`,
@@ -569,26 +559,50 @@ export async function triggerNotificationEvent(
       await enqueueScheduledNotification({
         eventType: NotificationType.CLASS_STARTED,
         entityId: input.entityId,
-        targetType: input.batchId ? NotificationTargetType.BATCH : NotificationTargetType.USER,
-        targetId: input.batchId,
+        targetType: companionTargetType,
+        targetId: companionTargetId,
         payload: {
           title: `Class started!`,
-          body: `Your live class "${input.metadata.className || input.title}" has started. Join now!`,
-          deepLink: input.deepLink || `/live-class/${input.entityId}`,
+          body: `Your class "${className}" has started. Join now!`,
+          deepLink,
           actionType: "JOIN_CLASS",
-          actionUrl: input.deepLink || `/live-class/${input.entityId}`,
+          actionUrl: deepLink,
           category: NotificationCategory.CLASSES,
           priority: NotificationPriority.HIGH,
-          batchId: input.batchId,
-          metadata: {
-            classId: input.entityId,
-            className: input.metadata.className || input.title,
-            startsAt: startsAt.toISOString(),
-          },
+          batchId: companionBatchId,
+          metadata: companionMeta(),
         },
         executeAt: startsAt,
         idempotencyKey: `class-started:${input.entityId}`,
       });
+    }
+
+    // Recorded premiere only: a live class ends event-driven (teacher presses
+    // End — see live-session/service.ts), but a recorded class ends by the
+    // clock, so queue its "Class Completed" at the premiere end time.
+    if (input.metadata.recordedEndsAt) {
+      const endsAt = new Date(input.metadata.recordedEndsAt);
+      if (endsAt.getTime() > now.getTime()) {
+        await enqueueScheduledNotification({
+          eventType: NotificationType.CLASS_ENDED,
+          entityId: input.entityId,
+          targetType: companionTargetType,
+          targetId: companionTargetId,
+          payload: {
+            title: `Class Completed ✅`,
+            body: `Your recorded class "${className}" has ended. You can re-watch it anytime.`,
+            deepLink,
+            actionType: "VIEW_CLASS",
+            actionUrl: deepLink,
+            category: NotificationCategory.CLASSES,
+            priority: NotificationPriority.NORMAL,
+            batchId: companionBatchId,
+            metadata: companionMeta({ endsAt: endsAt.toISOString() }),
+          },
+          executeAt: endsAt,
+          idempotencyKey: `class-ended:${input.entityId}`,
+        });
+      }
     }
   }
 

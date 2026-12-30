@@ -40,7 +40,6 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
       { href: "/team/my-schedule", label: "My Schedule", icon: "calendar_month", permission: PERMISSIONS.WHITEBOARD_ACCESS, description: "Faculty teaching schedule and timetable" },
       { href: "/team/whiteboard", label: "Whiteboard", icon: "draw", permission: PERMISSIONS.WHITEBOARD_ACCESS, description: "Interactive teaching whiteboard session" },
       { href: "/team/recorded-lectures", label: "Recorded Lectures", icon: "video_library", permission: PERMISSIONS.LECTURE_READ, superAdminOnly: true, description: "Video archive and lecture recordings" },
-      { href: "/team/class-strategy", label: "Class Strategy Engine", icon: "psychology_alt", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, description: "AI-powered YouTube & live class execution strategy generator" },
       { href: "/team/live-diagnostics", label: "Live Class Diagnostics", icon: "monitor_heart", permission: PERMISSIONS.TEAM_PORTAL_ACCESS, superAdminOnly: true, description: "WebRTC and live class stream health" },
     ],
   },
@@ -51,9 +50,11 @@ export const TEAM_NAV_CONFIG: TeamNavGroup[] = [
       { href: "/team/questions/atomic", label: "Atomic Question Bank", icon: "verified", permission: PERMISSIONS.QUESTION_READ, description: "Verified Atomic Pathshala questions" },
       { href: "/team/question-bank-hierarchical", label: "Hierarchical QB & Revision", icon: "account_tree", permission: PERMISSIONS.QUESTION_READ, description: "Hierarchical question browsing and revision system" },
       { href: "/team/my-question-bank", label: "My Assigned Questions", icon: "assignment_turned_in", permission: PERMISSIONS.QUESTION_READ, description: "Questions assigned to this user for review" },
-      { href: "/team/qc", label: "Question QC", icon: "verified_user", permission: PERMISSIONS.QUESTION_VERIFY, description: "Quality control and bilingual verification" },
-      { href: "/team/questions/reports", label: "Question Reports", icon: "flag", permission: PERMISSIONS.QUESTION_READ, description: "Quality audit reports and flagged questions" },
-      { href: "/team/questions/collections", label: "Question Collections", icon: "folder_special", permission: PERMISSIONS.QUESTION_READ, description: "Grouped question sets" },
+      // Hidden from the sidebar per owner request (§6). Pages, APIs and data are
+      // intact and still reachable by direct URL — re-add these lines to restore.
+      // { href: "/team/qc", label: "Question QC", icon: "verified_user", permission: PERMISSIONS.QUESTION_VERIFY, description: "Quality control and bilingual verification" },
+      // { href: "/team/questions/reports", label: "Question Reports", icon: "flag", permission: PERMISSIONS.QUESTION_READ, description: "Quality audit reports and flagged questions" },
+      // { href: "/team/questions/collections", label: "Question Collections", icon: "folder_special", permission: PERMISSIONS.QUESTION_READ, description: "Grouped question sets" },
       { href: "/team/questions/ai-generated", label: "AI Generated Questions", icon: "psychology", permission: PERMISSIONS.QUESTION_CREATE, description: "Generative AI question authoring" },
       { href: "/team/question-extract", label: "Question Extract", icon: "document_scanner", permission: PERMISSIONS.QUESTION_CREATE, description: "OCR and PDF extraction pipeline" },
       { href: "/team/pyq-library", label: "PYQ Library", icon: "history_edu", permission: PERMISSIONS.QUESTION_READ, description: "Previous Year Questions for NEET & JEE" },

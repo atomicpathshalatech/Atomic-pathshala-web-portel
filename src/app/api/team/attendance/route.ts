@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search")?.trim() || "";
     const date = searchParams.get("date")?.trim() || toISTDateKey(new Date());
     const statusFilter = searchParams.get("status")?.trim() || "ALL"; // ALL | PRESENT | ABSENT | BROKEN_STREAK
+    const sort = searchParams.get("sort")?.trim() || "streak"; // streak | recent | inactive
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
@@ -72,13 +73,23 @@ export async function GET(req: NextRequest) {
       where.longestStreakDays = { gt: 0 };
     }
 
+    // Ordering: default by streak, or by exact last login (most-recent first,
+    // or least-recent first to surface students who have gone quiet). Students
+    // who never logged in sort last either way.
+    const orderBy: any =
+      sort === "recent"
+        ? [{ user: { lastLoginAt: { sort: "desc", nulls: "last" } } }, { currentStreakDays: "desc" }]
+        : sort === "inactive"
+          ? [{ user: { lastLoginAt: { sort: "asc", nulls: "last" } } }, { currentStreakDays: "desc" }]
+          : [{ currentStreakDays: "desc" }, { longestStreakDays: "desc" }, { createdAt: "desc" }];
+
     const [filteredTotal, students] = await Promise.all([
       prisma.student.count({ where }),
       prisma.student.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ currentStreakDays: "desc" }, { longestStreakDays: "desc" }, { createdAt: "desc" }],
+        orderBy,
         select: {
           id: true,
           studentIdCode: true,
@@ -93,6 +104,8 @@ export async function GET(req: NextRequest) {
             select: {
               name: true,
               email: true,
+              lastLoginAt: true,
+              lastActiveAt: true,
             },
           },
           attendances: {
@@ -144,6 +157,8 @@ export async function GET(req: NextRequest) {
           totalPresentDays: s.totalPresentDays,
           totalActiveDays: s.totalActiveDays,
           lastAttendanceDate: s.lastAttendanceDate,
+          lastLoginAt: s.user.lastLoginAt?.toISOString() ?? null,
+          lastActiveAt: s.user.lastActiveAt?.toISOString() ?? null,
           dateStatus: dayAtt?.status ?? "ABSENT",
           dateHasLearningActivity: dayAtt?.hasLearningActivity ?? false,
           dateActivityCount: dayAtt?.activityCount ?? 0,

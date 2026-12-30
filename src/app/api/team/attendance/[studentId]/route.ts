@@ -32,7 +32,23 @@ export async function GET(
         totalActiveDays: true,
         lastAttendanceDate: true,
         streakStartDate: true,
-        user: { select: { name: true, email: true } },
+        user: {
+          select: {
+            name: true,
+            email: true,
+            lastLoginAt: true,
+            lastActiveAt: true,
+            locationConsent: {
+              select: {
+                consent: true,
+                lastLatitude: true,
+                lastLongitude: true,
+                lastAccuracyM: true,
+                lastCapturedAt: true,
+              },
+            },
+          },
+        },
       },
     });
     if (!student) return apiError("Student not found", 404);
@@ -71,6 +87,19 @@ export async function GET(
         totalActiveDays: student.totalActiveDays,
         lastAttendanceDate: student.lastAttendanceDate,
         streakStartDate: student.streakStartDate,
+        lastLoginAt: student.user.lastLoginAt?.toISOString() ?? null,
+        lastActiveAt: student.user.lastActiveAt?.toISOString() ?? null,
+        location:
+          student.user.locationConsent?.consent &&
+          student.user.locationConsent.lastLatitude != null &&
+          student.user.locationConsent.lastLongitude != null
+            ? {
+                latitude: student.user.locationConsent.lastLatitude,
+                longitude: student.user.locationConsent.lastLongitude,
+                accuracyM: student.user.locationConsent.lastAccuracyM,
+                capturedAt: student.user.locationConsent.lastCapturedAt?.toISOString() ?? null,
+              }
+            : null,
       },
       month,
       selectedDate: date,
