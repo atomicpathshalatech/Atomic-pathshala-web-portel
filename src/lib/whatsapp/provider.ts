@@ -21,6 +21,7 @@ export function buildMetaMessagePayload(
     }
 
     const components: any[] = [];
+    // HEADER — a document, or (point 8 fix) an image / video by link.
     if (params.document) {
       components.push({
         type: "header",
@@ -31,6 +32,11 @@ export function buildMetaMessagePayload(
           },
         ],
       });
+    } else if (params.mediaUrl) {
+      const fmt = (params.headerFormat || "IMAGE").toLowerCase(); // image | video | document
+      const mediaParam: Record<string, any> = { type: fmt };
+      mediaParam[fmt] = { link: params.mediaUrl };
+      components.push({ type: "header", parameters: [mediaParam] });
     }
 
     if (params.templateParams) {
@@ -46,6 +52,16 @@ export function buildMetaMessagePayload(
       }
     }
 
+    // BUTTON — fill the dynamic suffix on a URL button (Phase 5 click tracking).
+    if (params.buttonUrlSuffix) {
+      components.push({
+        type: "button",
+        sub_type: "url",
+        index: String(params.buttonIndex ?? 0),
+        parameters: [{ type: "text", text: params.buttonUrlSuffix }],
+      });
+    }
+
     payload.type = "template";
     payload.template = {
       name: params.templateName.trim(),
@@ -57,6 +73,12 @@ export function buildMetaMessagePayload(
     payload.document = {
       link: params.document.url,
       filename: params.document.filename,
+      caption: params.bodyText,
+    };
+  } else if (params.mediaUrl) {
+    payload.type = "image";
+    payload.image = {
+      link: params.mediaUrl,
       caption: params.bodyText,
     };
   } else {
@@ -239,7 +261,7 @@ export async function sendWhatsAppMessage(params: WhatsAppSendParams): Promise<W
       // Handle case where numeric App ID was entered in apiKey field
       if (accessToken && /^\d+$/.test(accessToken)) {
         console.warn(`[WHATSAPP_META_NUMERIC_KEY] settings.apiKey (${maskSecret(accessToken)}) appears to be a numeric ID rather than a Meta Access Token. Falling back to env.`);
-        accessToken = process.env.WHATSAPP_ACCESS_TOKEN || null;
+        accessToken = process.env.WHATSAPP_ACCESS_TOKEN || undefined;
       }
 
       if (!phoneNumberId || !accessToken) {
