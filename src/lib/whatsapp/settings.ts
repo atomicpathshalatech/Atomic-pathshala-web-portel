@@ -23,6 +23,8 @@ function getDefaultSettings(): WhatsAppAutomationSettingsData {
     marketingRatePaise: 80,
     utilityRatePaise: 15,
     gstPercent: 18,
+    dailyMessageLimit: 1000,
+    perSecondLimit: 10,
   };
 }
 
@@ -54,6 +56,8 @@ export async function getWhatsAppSettings(): Promise<WhatsAppAutomationSettingsD
       marketingRatePaise: settings.marketingRatePaise ?? defaults.marketingRatePaise,
       utilityRatePaise: settings.utilityRatePaise ?? defaults.utilityRatePaise,
       gstPercent: settings.gstPercent ?? defaults.gstPercent,
+      dailyMessageLimit: settings.dailyMessageLimit ?? defaults.dailyMessageLimit,
+      perSecondLimit: settings.perSecondLimit ?? defaults.perSecondLimit,
     };
   } catch (error) {
     console.warn("[WHATSAPP_SETTINGS_FETCH_ERROR]", error);
@@ -85,6 +89,8 @@ export async function updateWhatsAppSettings(
       marketingRatePaise: data.marketingRatePaise ?? 80,
       utilityRatePaise: data.utilityRatePaise ?? 15,
       gstPercent: data.gstPercent ?? 18,
+      dailyMessageLimit: data.dailyMessageLimit ?? 1000,
+      perSecondLimit: data.perSecondLimit ?? 10,
       updatedById: userId,
     },
     update: {
@@ -104,6 +110,8 @@ export async function updateWhatsAppSettings(
       ...(data.marketingRatePaise !== undefined && { marketingRatePaise: data.marketingRatePaise }),
       ...(data.utilityRatePaise !== undefined && { utilityRatePaise: data.utilityRatePaise }),
       ...(data.gstPercent !== undefined && { gstPercent: data.gstPercent }),
+      ...(data.dailyMessageLimit !== undefined && { dailyMessageLimit: data.dailyMessageLimit }),
+      ...(data.perSecondLimit !== undefined && { perSecondLimit: data.perSecondLimit }),
       updatedById: userId,
     },
   });
@@ -125,5 +133,7 @@ export async function updateWhatsAppSettings(
     marketingRatePaise: updated.marketingRatePaise,
     utilityRatePaise: updated.utilityRatePaise,
     gstPercent: updated.gstPercent,
+    dailyMessageLimit: updated.dailyMessageLimit,
+    perSecondLimit: updated.perSecondLimit,
   };
 }

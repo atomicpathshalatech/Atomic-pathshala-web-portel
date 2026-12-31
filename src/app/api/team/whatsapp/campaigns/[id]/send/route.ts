@@ -5,9 +5,7 @@ import { prisma } from "@/lib/db";
 import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
-import { WhatsAppMessageType, WhatsAppQueueStatus } from "@prisma/client";
-import { queueWhatsAppMessage } from "@/lib/whatsapp/engine";
-import { authorizationFor } from "@/lib/messaging/send-gate";
+import { materializeCampaignChunk } from "@/lib/whatsapp/campaign-runner";
 
 export const dynamic = "force-dynamic";
 
@@ -17,112 +15,50 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.WHATSAPP_CAMPAIGN_MANAGE);
 
-    const campaign = await prisma.whatsAppCampaign.findUnique({
-      where: { id: params.id },
-    });
-
-    if (!campaign) {
-      return apiError("Campaign not found", 404);
-    }
+    const campaign = await prisma.whatsAppCampaign.findUnique({ where: { id: params.id } });
+    if (!campaign) return apiError("Campaign not found", 404);
 
     if (campaign.status === "RUNNING" || campaign.status === "COMPLETED") {
       return apiError(`Campaign is already in status ${campaign.status}`, 400);
     }
 
-    // Atomically claim campaign to prevent duplicate concurrent sends
+    // Atomically claim the campaign so a second press can never start a second
+    // run. We stamp who pressed Send + when: that pair is the human-send
+    // authorization reused for every background chunk. Enqueue state is reset so
+    // the worker builds the recipient list from the start, in chunks.
+    const startedAt = new Date();
     const claim = await prisma.whatsAppCampaign.updateMany({
       where: { id: params.id, status: { notIn: ["RUNNING", "COMPLETED"] } },
       data: {
         status: "RUNNING",
-        startedAt: new Date(),
+        startedAt,
+        startedById: session.user.id,
+        enqueueCursor: null,
+        enqueueComplete: false,
+        pausedReason: null,
+        completedAt: null,
       },
     });
     if (claim.count === 0) {
-      return apiError(`Campaign is already in status ${campaign.status}`, 400);
+      return apiError("Campaign is already running", 400);
     }
 
-    // Query all matching target contacts. Phase 3: a broadcast only goes to
-    // contacts that have permission — an explicit consent record OR a linked
-    // student (registration = consent). No-permission contacts stay in the list
-    // but are never queued, because Meta requires opt-in before messaging.
-    const where: any = {
-      status: "ACTIVE",
-      OR: [{ consentSource: { not: null } }, { studentId: { not: null } }],
-    };
-    if (campaign.targetBatchId) where.batchId = campaign.targetBatchId;
-    if (Array.isArray(campaign.targetTags) && campaign.targetTags.length > 0) {
-      where.tags = { hasSome: campaign.targetTags };
-    }
-
-    const contacts = await prisma.whatsAppContact.findMany({
-      where,
-      select: { id: true, name: true, phone: true },
-    });
-
-    let queuedCount = 0;
-
-    // This endpoint IS the human pressing Send. Stamp every queued message with
-    // the staff member's id and the press time so the human-send gate lets them
-    // through (campaigns are the authorized path).
-    const authorization = authorizationFor(session.user.id);
-
-    for (const contact of contacts) {
-      const idempotencyKey = `campaign:${campaign.id}:contact:${contact.id}`;
-
-      // Enqueue message into central WhatsApp engine
-      const queueRes = await queueWhatsAppMessage({
-        recipientPhone: contact.phone,
-        recipientName: contact.name,
-        messageType: WhatsAppMessageType.CAMPAIGN_BROADCAST,
-        templateName: campaign.templateName,
-        templateData: campaign.templateParams as any,
-        bodyText: `Broadcast from campaign ${campaign.name}`,
-        idempotencyKey,
-        sendAuthorization: authorization,
-        metadata: {
-          campaignId: campaign.id,
-          contactId: contact.id,
-        },
-      });
-
-      // Insert or upsert recipient record
-      await prisma.whatsAppCampaignRecipient.upsert({
-        where: {
-          campaignId_phone: {
-            campaignId: campaign.id,
-            phone: contact.phone,
-          },
-        },
-        update: {
-          queueMessageId: queueRes?.queueItem?.id || null,
-          status: WhatsAppQueueStatus.PENDING,
-        },
-        create: {
-          campaignId: campaign.id,
-          contactId: contact.id,
-          phone: contact.phone,
-          name: contact.name,
-          queueMessageId: queueRes?.queueItem?.id || null,
-          status: WhatsAppQueueStatus.PENDING,
-        },
-      });
-
-      queuedCount++;
-    }
-
-    // Update campaign totalAudience and sentCount target
-    await prisma.whatsAppCampaign.update({
-      where: { id: params.id },
-      data: {
-        totalAudience: queuedCount,
-      },
+    // Enqueue the FIRST chunk inline so small lists feel instant and finish in
+    // this request; the queue-worker cron continues any remaining chunks in the
+    // background (no timeout on a 10,000-row list).
+    const first = await materializeCampaignChunk(params.id).catch((e) => {
+      console.error("[CAMPAIGN_SEND_FIRST_CHUNK]", e);
+      return { enqueued: 0, done: false };
     });
 
     return apiSuccess({
       success: true,
-      campaignId: campaign.id,
-      queuedRecipients: queuedCount,
-      message: `Campaign started. ${queuedCount} recipients queued for dispatch.`,
+      campaignId: params.id,
+      firstChunkQueued: first.enqueued,
+      enqueueComplete: first.done,
+      message: first.done
+        ? `Campaign started. ${first.enqueued} recipients queued for dispatch.`
+        : `Campaign started. First ${first.enqueued} queued; the rest are being queued in the background.`,
     });
   } catch (error) {
     return handleApiError(error);

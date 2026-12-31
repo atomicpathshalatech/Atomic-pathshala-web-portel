@@ -7732,10 +7732,15 @@ model WhatsAppMessageQueue {
   errorMessage    String?
   providerResponse Json?
   metadata        Json?
+  // Phase 4: a claimed row holds a lease. The worker only re-claims a
+  // PROCESSING row once its lease has expired (a crashed worker), so a healthy
+  // in-flight row is never picked up twice (no double send).
+  leaseUntil      DateTime?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   @@index([status, scheduledFor])
+  @@index([status, leaseUntil])
   @@index([recipientPhone])
   @@index([messageType])
   @@map("whatsapp_message_queue")
@@ -7766,6 +7771,11 @@ model WhatsAppAutomationSetting {
   marketingRatePaise      Int      @default(80)
   utilityRatePaise        Int      @default(15)
   gstPercent              Int      @default(18)
+  // Phase 4: delivery throttles. dailyMessageLimit caps how many messages the
+  // worker sends per IST day (Meta's per-account cap); leftover waits for the
+  // next day. perSecondLimit paces dispatch under the per-number rate.
+  dailyMessageLimit       Int      @default(1000)
+  perSecondLimit          Int      @default(10)
   updatedById             String?
   updatedAt               DateTime @updatedAt
 
@@ -7800,6 +7810,14 @@ model WhatsAppCampaign {
   pastedNumbers    String?               // raw pasted/CSV numbers (newline/comma separated)
   ratePaiseSnapshot Int?                 // per-message rate shown at Send time
   status          WhatsAppCampaignStatus @default(DRAFT)
+  // Phase 4: reliable background delivery. startedById = who pressed Send (the
+  // human-send authorization for every chunk). enqueueCursor/enqueueComplete
+  // let the worker build a big recipient list in chunks without timing out.
+  // pausedReason records why a campaign auto-paused (e.g. high failure rate).
+  startedById     String?
+  enqueueCursor   String?
+  enqueueComplete Boolean                @default(true)
+  pausedReason    String?
   targetBatchId   String?
   targetTags      String[]               @default([])
   totalAudience   Int                    @default(0)
