@@ -20,6 +20,10 @@ const sendDirectSchema = z.object({
   templateLang: z.string().trim().optional(),
   templateParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   bodyText: z.string().trim().min(1),
+  mediaUrl: z.string().url().optional(),
+  headerFormat: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).optional(),
+  buttonUrlSuffix: z.string().trim().optional(),
+  buttonIndex: z.number().int().min(0).max(9).optional(),
   previewOnly: z.boolean().optional(),
   dispatchNow: z.boolean().optional(),
 });
@@ -132,6 +136,10 @@ export async function POST(request: NextRequest) {
         templateLang: parsed.templateLang || undefined,
         templateParams: personalizedParams,
         bodyText: personalizedBody,
+        mediaUrl: parsed.mediaUrl || undefined,
+        headerFormat: parsed.headerFormat || undefined,
+        buttonUrlSuffix: parsed.buttonUrlSuffix || undefined,
+        buttonIndex: parsed.buttonIndex,
         idempotencyKey,
         sendAuthorization: authorization,
       });

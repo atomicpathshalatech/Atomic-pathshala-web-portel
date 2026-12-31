@@ -56,6 +56,10 @@ export interface WhatsAppAutomationSettingsData {
   apiKey?: string | null;
   apiSecret?: string | null;
   phoneNumberId?: string | null;
+  // Phase 2: admin-editable billing rate (paise) + GST %, for honest cost estimates.
+  marketingRatePaise: number;
+  utilityRatePaise: number;
+  gstPercent: number;
 }
 
 export interface StudentTomorrowClassItem {

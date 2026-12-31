@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { TomorrowScheduleAutomationCard } from "./TomorrowScheduleAutomationCard";
+import { CampaignBuilder } from "./CampaignBuilder";
+import { RateSettingsCard } from "./RateSettingsCard";
 import {
   MessageSquare,
   Users,
@@ -28,14 +30,20 @@ interface WhatsAppAutomationDashboardProps {
   initialSettings: any;
   batches: Array<{ id: string; name: string }>;
   canManage: boolean;
+  classes?: string[];
+  currentUserName?: string | null;
+  currentUserPhone?: string | null;
 }
 
 export function WhatsAppAutomationDashboard({
   initialSettings,
   batches,
   canManage,
+  classes = [],
+  currentUserName = null,
+  currentUserPhone = null,
 }: WhatsAppAutomationDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"overview" | "schedule-digest" | "contacts" | "campaigns" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "new-campaign" | "schedule-digest" | "contacts" | "campaigns" | "settings">("overview");
   const [settings, setSettings] = useState(initialSettings);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -404,6 +412,18 @@ export function WhatsAppAutomationDashboard({
           >
             Message Queue
           </button>
+          {canManage && (
+            <button
+              onClick={() => setActiveTab("new-campaign")}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                activeTab === "new-campaign"
+                  ? "bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm"
+                  : "text-emerald-600 dark:text-emerald-400 hover:text-emerald-800"
+              }`}
+            >
+              ✦ New campaign
+            </button>
+          )}
           <button
             onClick={() => setActiveTab("schedule-digest")}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
@@ -448,6 +468,19 @@ export function WhatsAppAutomationDashboard({
           )}
         </div>
       </div>
+
+      {/* TAB: NEW CAMPAIGN BUILDER (Phase 2) */}
+      {activeTab === "new-campaign" && canManage && (
+        <div className="space-y-4">
+          <CampaignBuilder
+            batches={batches}
+            classes={classes}
+            canManage={canManage}
+            currentUserName={currentUserName}
+            currentUserPhone={currentUserPhone}
+          />
+        </div>
+      )}
 
       {/* TAB: TOMORROW'S CLASS SCHEDULE DIGEST */}
       {activeTab === "schedule-digest" && (
@@ -783,6 +816,7 @@ export function WhatsAppAutomationDashboard({
       {/* TAB 4: AUTOMATION SETTINGS */}
       {activeTab === "settings" && canManage && (
         <form onSubmit={handleSaveSettings} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6 max-w-4xl">
+          <RateSettingsCard />
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">Central Automation Triggers & Schedule</h2>
             <p className="text-xs text-slate-500">Configure automated student class digests, teacher alerts and doubt reminders</p>

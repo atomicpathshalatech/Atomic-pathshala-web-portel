@@ -20,6 +20,9 @@ function getDefaultSettings(): WhatsAppAutomationSettingsData {
     apiKey: envCfg.accessToken,
     apiSecret: envCfg.appSecret,
     phoneNumberId: envCfg.phoneNumberId,
+    marketingRatePaise: 80,
+    utilityRatePaise: 15,
+    gstPercent: 18,
   };
 }
 
@@ -48,6 +51,9 @@ export async function getWhatsAppSettings(): Promise<WhatsAppAutomationSettingsD
       apiKey: settings.apiKey || defaults.apiKey,
       apiSecret: settings.apiSecret || defaults.apiSecret,
       phoneNumberId: settings.phoneNumberId || defaults.phoneNumberId,
+      marketingRatePaise: settings.marketingRatePaise ?? defaults.marketingRatePaise,
+      utilityRatePaise: settings.utilityRatePaise ?? defaults.utilityRatePaise,
+      gstPercent: settings.gstPercent ?? defaults.gstPercent,
     };
   } catch (error) {
     console.warn("[WHATSAPP_SETTINGS_FETCH_ERROR]", error);
@@ -76,6 +82,9 @@ export async function updateWhatsAppSettings(
       apiKey: data.apiKey,
       apiSecret: data.apiSecret,
       phoneNumberId: data.phoneNumberId,
+      marketingRatePaise: data.marketingRatePaise ?? 80,
+      utilityRatePaise: data.utilityRatePaise ?? 15,
+      gstPercent: data.gstPercent ?? 18,
       updatedById: userId,
     },
     update: {
@@ -92,6 +101,9 @@ export async function updateWhatsAppSettings(
       ...(data.apiKey !== undefined && { apiKey: data.apiKey }),
       ...(data.apiSecret !== undefined && { apiSecret: data.apiSecret }),
       ...(data.phoneNumberId ? { phoneNumberId: data.phoneNumberId } : {}),
+      ...(data.marketingRatePaise !== undefined && { marketingRatePaise: data.marketingRatePaise }),
+      ...(data.utilityRatePaise !== undefined && { utilityRatePaise: data.utilityRatePaise }),
+      ...(data.gstPercent !== undefined && { gstPercent: data.gstPercent }),
       updatedById: userId,
     },
   });
@@ -110,5 +122,8 @@ export async function updateWhatsAppSettings(
     apiKey: updated.apiKey,
     apiSecret: updated.apiSecret,
     phoneNumberId: updated.phoneNumberId,
+    marketingRatePaise: updated.marketingRatePaise,
+    utilityRatePaise: updated.utilityRatePaise,
+    gstPercent: updated.gstPercent,
   };
 }
