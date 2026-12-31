@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { MetaParsedStatus } from "./parser";
 import { WhatsAppQueueStatus } from "@prisma/client";
+import { refreshCampaignProgress } from "./campaign-runner";
 
 /**
  * Handles message delivery status callbacks from Meta WhatsApp Cloud API.
@@ -87,6 +88,11 @@ export async function processWhatsAppStatusUpdate(statusEvent: MetaParsedStatus)
             ...(status === "failed" && { errorMessage: errorMessage || `Error ${errorCode}` }),
           },
         });
+        // Roll the webhook update up into the campaign's live counters, and
+        // auto-complete / auto-pause as needed.
+        await refreshCampaignProgress(recipient.campaignId).catch((e) =>
+          console.warn("[WHATSAPP_STATUS_PROGRESS_WARN]", e)
+        );
       }
     }
 

@@ -60,6 +60,9 @@ export interface WhatsAppAutomationSettingsData {
   marketingRatePaise: number;
   utilityRatePaise: number;
   gstPercent: number;
+  // Phase 4: delivery throttles.
+  dailyMessageLimit: number;
+  perSecondLimit: number;
 }
 
 export interface StudentTomorrowClassItem {

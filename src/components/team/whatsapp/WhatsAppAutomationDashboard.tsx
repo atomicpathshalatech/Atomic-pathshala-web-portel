@@ -151,6 +151,15 @@ export function WhatsAppAutomationDashboard({
     if (activeTab === "campaigns") fetchCampaigns();
   }, [activeTab]);
 
+  // Phase 4: while viewing campaigns, auto-refresh live counts if any is running.
+  useEffect(() => {
+    if (activeTab !== "campaigns") return;
+    const anyActive = campaigns.some((c) => c.status === "RUNNING" || c.status === "PAUSED");
+    if (!anyActive) return;
+    const t = setInterval(fetchCampaigns, 8000);
+    return () => clearInterval(t);
+  }, [activeTab, campaigns]);
+
   // Retry Failed Queue Item
   const handleRetryItem = async (id: string) => {
     try {
@@ -411,6 +420,28 @@ export function WhatsAppAutomationDashboard({
       }
     } catch (err: any) {
       alert(err.message || "Broadcast failed");
+    }
+  };
+
+  // Phase 4 — Pause / Resume / Cancel a running campaign.
+  const handleCampaignControl = async (campaignId: string, action: "pause" | "resume" | "cancel") => {
+    if (action === "cancel" && !confirm("Cancel this campaign? Messages already sent stay sent; the rest will not go out.")) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/team/whatsapp/campaigns/${campaignId}/control`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        fetchCampaigns();
+      } else {
+        alert(data.error?.message || `Failed to ${action} campaign`);
+      }
+    } catch (err: any) {
+      alert(err.message || `${action} failed`);
     }
   };
 
@@ -820,7 +851,11 @@ export function WhatsAppAutomationDashboard({
                             ? "bg-emerald-50 text-emerald-700"
                             : camp.status === "RUNNING"
                               ? "bg-amber-50 text-amber-700 animate-pulse"
-                              : "bg-slate-100 text-slate-700"
+                              : camp.status === "PAUSED"
+                                ? "bg-orange-50 text-orange-700"
+                                : camp.status === "CANCELLED" || camp.status === "FAILED"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-slate-100 text-slate-700"
                         }`}
                       >
                         {camp.status}
@@ -830,35 +865,75 @@ export function WhatsAppAutomationDashboard({
                     <h3 className="text-base font-bold text-slate-900 dark:text-white mt-3">{camp.name}</h3>
                     {camp.description && <p className="text-xs text-slate-500 mt-1">{camp.description}</p>}
 
-                    <div className="grid grid-cols-3 gap-2 mt-4 text-center bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
+                    {camp.status === "RUNNING" && !camp.enqueueComplete && (
+                      <p className="text-[10px] text-amber-600 mt-2">Queuing recipients in the background…</p>
+                    )}
+                    {camp.status === "PAUSED" && camp.pausedReason && (
+                      <p className="text-[10px] text-orange-600 mt-2">⏸ {camp.pausedReason}</p>
+                    )}
+
+                    <div className="grid grid-cols-4 gap-2 mt-4 text-center bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
                       <div>
                         <span className="block text-[10px] text-slate-400">Audience</span>
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{camp.totalAudience}</span>
                       </div>
                       <div>
+                        <span className="block text-[10px] text-blue-500">Sent</span>
+                        <span className="text-xs font-bold text-blue-600">{camp.sentCount}</span>
+                      </div>
+                      <div>
                         <span className="block text-[10px] text-emerald-500">Delivered</span>
-                        <span className="text-xs font-bold text-emerald-600">{camp.sentCount}</span>
+                        <span className="text-xs font-bold text-emerald-600">{camp.deliveredCount}</span>
                       </div>
                       <div>
                         <span className="block text-[10px] text-rose-500">Failed</span>
                         <span className="text-xs font-bold text-rose-600">{camp.failedCount}</span>
                       </div>
                     </div>
+                    {camp.readCount > 0 && (
+                      <p className="text-[10px] text-slate-400 mt-1 text-center">{camp.readCount} read</p>
+                    )}
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs text-slate-400">
                       Created: {new Date(camp.createdAt).toLocaleDateString("en-IN")}
                     </span>
-                    {camp.status === "DRAFT" && (
-                      <button
-                        onClick={() => handleStartCampaign(camp.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        Start Broadcast
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {camp.status === "DRAFT" && (
+                        <button
+                          onClick={() => handleStartCampaign(camp.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          Start Broadcast
+                        </button>
+                      )}
+                      {camp.status === "RUNNING" && (
+                        <button
+                          onClick={() => handleCampaignControl(camp.id, "pause")}
+                          className="px-3 py-1.5 bg-orange-100 hover:bg-orange-200 text-orange-700 text-xs font-semibold rounded-lg transition-colors"
+                        >
+                          Pause
+                        </button>
+                      )}
+                      {camp.status === "PAUSED" && (
+                        <button
+                          onClick={() => handleCampaignControl(camp.id, "resume")}
+                          className="px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 text-xs font-semibold rounded-lg transition-colors"
+                        >
+                          Resume
+                        </button>
+                      )}
+                      {(camp.status === "RUNNING" || camp.status === "PAUSED") && (
+                        <button
+                          onClick={() => handleCampaignControl(camp.id, "cancel")}
+                          className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))
