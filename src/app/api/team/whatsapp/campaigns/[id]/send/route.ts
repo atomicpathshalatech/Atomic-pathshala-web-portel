@@ -41,8 +41,14 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       return apiError(`Campaign is already in status ${campaign.status}`, 400);
     }
 
-    // Query all matching target contacts
-    const where: any = { status: "ACTIVE" };
+    // Query all matching target contacts. Phase 3: a broadcast only goes to
+    // contacts that have permission — an explicit consent record OR a linked
+    // student (registration = consent). No-permission contacts stay in the list
+    // but are never queued, because Meta requires opt-in before messaging.
+    const where: any = {
+      status: "ACTIVE",
+      OR: [{ consentSource: { not: null } }, { studentId: { not: null } }],
+    };
     if (campaign.targetBatchId) where.batchId = campaign.targetBatchId;
     if (Array.isArray(campaign.targetTags) && campaign.targetTags.length > 0) {
       where.tags = { hasSome: campaign.targetTags };

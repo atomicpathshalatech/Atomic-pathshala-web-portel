@@ -63,6 +63,9 @@ export function WhatsAppAutomationDashboard({
   const [csvText, setCsvText] = useState("");
   const [importDryRunResult, setImportDryRunResult] = useState<any>(null);
   const [importing, setImporting] = useState(false);
+  const [importConsentSource, setImportConsentSource] = useState("IMPORT");
+  const [studentImportResult, setStudentImportResult] = useState<any>(null);
+  const [studentImporting, setStudentImporting] = useState(false);
 
   // Campaigns State
   const [campaigns, setCampaigns] = useState<any[]>([]);
@@ -278,7 +281,7 @@ export function WhatsAppAutomationDashboard({
       const res = await fetch("/api/team/whatsapp/contacts/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rows: parsedRows, dryRun }),
+        body: JSON.stringify({ rows: parsedRows, dryRun, consentSource: importConsentSource }),
       });
 
       const data = await res.json();
@@ -299,6 +302,35 @@ export function WhatsAppAutomationDashboard({
       alert(err.message || "Import exception");
     } finally {
       setImporting(false);
+    }
+  };
+
+  // Import contacts from existing students (registration = consent).
+  const handleImportStudents = async (dryRun: boolean) => {
+    setStudentImporting(true);
+    try {
+      const res = await fetch("/api/team/whatsapp/contacts/import-students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (dryRun) {
+          setStudentImportResult(data.data);
+        } else {
+          alert(data.data?.message || "Students imported successfully");
+          setStudentImportResult(null);
+          setShowImportModal(false);
+          fetchContacts();
+        }
+      } else {
+        alert(data.error?.message || "Student import failed");
+      }
+    } catch (err: any) {
+      alert(err.message || "Student import exception");
+    } finally {
+      setStudentImporting(false);
     }
   };
 
@@ -682,6 +714,7 @@ export function WhatsAppAutomationDashboard({
                     <th className="py-3 px-4">Contact Name</th>
                     <th className="py-3 px-4">Phone Number (+91)</th>
                     <th className="py-3 px-4">Source</th>
+                    <th className="py-3 px-4">Permission</th>
                     <th className="py-3 px-4">Batch</th>
                     <th className="py-3 px-4">Tags</th>
                     <th className="py-3 px-4">Added On</th>
@@ -690,7 +723,7 @@ export function WhatsAppAutomationDashboard({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {contacts.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
                         No contacts found. Use &apos;Import Contacts&apos; to load contacts.
                       </td>
                     </tr>
@@ -703,6 +736,27 @@ export function WhatsAppAutomationDashboard({
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                             {c.source}
                           </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {c.consentSource || c.studentId ? (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                              title={
+                                c.consentAt
+                                  ? `Opt-in: ${c.consentSource || "REGISTRATION"} on ${new Date(c.consentAt).toLocaleDateString("en-IN")}`
+                                  : `Opt-in: ${c.consentSource || "REGISTRATION"}`
+                              }
+                            >
+                              ✓ {c.consentSource || "REGISTRATION"}
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                              title="No opt-in recorded — cannot receive promotions"
+                            >
+                              No opt-in
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{c.batch?.name || "—"}</td>
                         <td className="py-3 px-4">
@@ -968,10 +1022,33 @@ export function WhatsAppAutomationDashboard({
             <div className="mt-4 space-y-4">
               <p className="text-xs text-slate-500">
                 Paste columns directly from Google Sheets or Excel (Name, Phone, Email) or raw 10-digit Indian numbers.
+                Numbers that already exist are updated (new tags/batch added) — nothing is ever removed, and an opted-out
+                contact is never turned back on.
               </p>
 
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Where did the permission (opt-in) come from? *
+                </label>
+                <select
+                  value={importConsentSource}
+                  onChange={(e) => setImportConsentSource(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                >
+                  <option value="REGISTRATION">Registration form</option>
+                  <option value="ENQUIRY">Enquiry</option>
+                  <option value="EVENT_FORM">Event form</option>
+                  <option value="WEBSITE">Website</option>
+                  <option value="IMPORT">Imported list (general)</option>
+                  <option value="OTHER">Other</option>
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Meta requires permission before messaging. This is recorded with today&apos;s date against each new contact.
+                </p>
+              </div>
+
               <textarea
-                rows={8}
+                rows={7}
                 placeholder={`Example format:\nRahul Sharma, 9876543210, rahul@example.com\nAnanya Verma, 9811223344\n+919988776655`}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
@@ -986,16 +1063,16 @@ export function WhatsAppAutomationDashboard({
                   </div>
                   <div className="grid grid-cols-4 gap-2 text-center text-xs">
                     <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
-                      <span className="block text-[10px] text-slate-400">Total Rows</span>
-                      <span className="font-bold">{importDryRunResult.totalRows}</span>
-                    </div>
-                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
-                      <span className="block text-[10px] text-emerald-500">New Valid</span>
+                      <span className="block text-[10px] text-emerald-500">New</span>
                       <span className="font-bold text-emerald-600">{importDryRunResult.newCount}</span>
                     </div>
                     <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
-                      <span className="block text-[10px] text-amber-500">Duplicates (Skipped)</span>
-                      <span className="font-bold text-amber-600">{importDryRunResult.duplicateCount}</span>
+                      <span className="block text-[10px] text-blue-500">Existing (updated)</span>
+                      <span className="font-bold text-blue-600">{importDryRunResult.updateCount}</span>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
+                      <span className="block text-[10px] text-slate-400">Unchanged</span>
+                      <span className="font-bold text-slate-500">{importDryRunResult.existingUnchanged}</span>
                     </div>
                     <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
                       <span className="block text-[10px] text-rose-500">Invalid</span>
@@ -1017,18 +1094,63 @@ export function WhatsAppAutomationDashboard({
                   type="button"
                   disabled={importing || !csvText.trim()}
                   onClick={() => handleParseAndPreviewImport(true)}
-                  className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl disabled:opacity-50"
                 >
-                  Preview & Validate
+                  Preview &amp; Validate
                 </button>
                 <button
                   type="button"
                   disabled={importing || !csvText.trim()}
                   onClick={() => handleParseAndPreviewImport(false)}
-                  className="px-5 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
+                  className="px-5 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm disabled:opacity-50"
                 >
                   {importing ? "Importing..." : "Confirm & Import Contacts"}
                 </button>
+              </div>
+
+              {/* OR — import from existing students */}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div className="font-bold text-xs text-slate-900 dark:text-white">Or: import from existing students</div>
+                <p className="text-[10px] text-slate-400">
+                  A registered student counts as opted-in (permission = Registration). Existing numbers are linked to the
+                  student and nothing is removed.
+                </p>
+
+                {studentImportResult && (
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
+                      <span className="block text-[10px] text-slate-400">Students w/ phone</span>
+                      <span className="font-bold">{studentImportResult.validPhones}</span>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
+                      <span className="block text-[10px] text-emerald-500">New contacts</span>
+                      <span className="font-bold text-emerald-600">{studentImportResult.newCount}</span>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg">
+                      <span className="block text-[10px] text-blue-500">Linked/updated</span>
+                      <span className="font-bold text-blue-600">{studentImportResult.linkUpdateCount}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={studentImporting}
+                    onClick={() => handleImportStudents(true)}
+                    className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl disabled:opacity-50"
+                  >
+                    Preview students
+                  </button>
+                  <button
+                    type="button"
+                    disabled={studentImporting}
+                    onClick={() => handleImportStudents(false)}
+                    className="px-5 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm disabled:opacity-50"
+                  >
+                    {studentImporting ? "Importing..." : "Import students as contacts"}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
