@@ -10,6 +10,15 @@ export interface WhatsAppSendParams {
   templateParams?: Record<string, string | number>;
   bodyText: string;
   mediaUrl?: string;
+  /** Header media kind when mediaUrl is set on a template (defaults to image). */
+  headerFormat?: "IMAGE" | "VIDEO" | "DOCUMENT";
+  /**
+   * Phase 5 click-tracking: the per-recipient suffix appended to a template's
+   * dynamic URL button (the button is defined in Meta as ".../r/{{1}}").
+   */
+  buttonUrlSuffix?: string;
+  /** Index of the URL button to fill (defaults to 0). */
+  buttonIndex?: number;
   /** A file sent with the message (template DOCUMENT header, or a plain document message). */
   document?: { url: string; filename: string };
   idempotencyKey: string;

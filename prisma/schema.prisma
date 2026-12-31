@@ -7755,6 +7755,12 @@ model WhatsAppAutomationSetting {
   apiKey                  String?
   apiSecret               String?
   phoneNumberId           String?
+  // Phase 2: admin-editable per-message billing rate (in paise, so no float
+  // rounding) + GST %. Used only to SHOW an honest cost estimate before Send;
+  // these are not a number baked into code.
+  marketingRatePaise      Int      @default(80)
+  utilityRatePaise        Int      @default(15)
+  gstPercent              Int      @default(18)
   updatedById             String?
   updatedAt               DateTime @updatedAt
 
@@ -7777,6 +7783,17 @@ model WhatsAppCampaign {
   description     String?
   templateName    String
   templateParams  Json?
+  // Phase 2 campaign-builder fields (all additive / optional).
+  campaignType     String?               // TEST_SERIES | EVENT | CLASS_SCHEDULE | OFFER | NOTICE
+  channels         String[]              @default(["WHATSAPP"]) // WHATSAPP | EMAIL | SMS
+  messageText      String?               // composed body (preview / email / sms copy)
+  mediaUrl         String?               // header image URL
+  buttonText       String?               // e.g. "Register now"
+  buttonUrl        String?               // destination the tracked link redirects to
+  templateLanguage String?               @default("en")
+  targetClass      String?               // optional class filter
+  pastedNumbers    String?               // raw pasted/CSV numbers (newline/comma separated)
+  ratePaiseSnapshot Int?                 // per-message rate shown at Send time
   status          WhatsAppCampaignStatus @default(DRAFT)
   targetBatchId   String?
   targetTags      String[]               @default([])
@@ -7822,6 +7839,34 @@ model WhatsAppCampaignRecipient {
   @@index([campaignId, status])
   @@index([contactId])
   @@map("whatsapp_campaign_recipients")
+}
+
+// Phase 2: a locally-synced copy of the real approved templates read from Meta.
+// Replaces the hard-coded template names. Send stays disabled unless status is
+// APPROVED. category is kept honest (promotions = MARKETING).
+model WhatsAppTemplate {
+  id              String   @id @default(cuid())
+  metaId          String?  @unique            // Meta's template id
+  name            String
+  language        String   @default("en")
+  category        String   @default("MARKETING") // MARKETING | UTILITY | AUTHENTICATION
+  status          String   @default("PENDING")   // APPROVED | PENDING | REJECTED | PAUSED | DISABLED
+  qualityScore    String?                        // GREEN | YELLOW | RED | UNKNOWN
+  headerFormat    String?                        // NONE | TEXT | IMAGE | VIDEO | DOCUMENT
+  bodyText        String?                        // extracted body text (for preview)
+  footerText      String?
+  variableCount   Int      @default(0)           // number of {{n}} body variables
+  buttonsJson     Json?                          // raw buttons component
+  components      Json?                          // full raw components from Meta
+  rejectionReason String?
+  syncedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([name, language])
+  @@index([status])
+  @@index([category])
+  @@map("whatsapp_templates")
 }
 
 enum WhatsAppInboundStatus {
