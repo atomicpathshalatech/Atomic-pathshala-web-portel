@@ -7670,6 +7670,11 @@ model WhatsAppContact {
   studentId       String?
   batchId         String?
   customAttributes Json?
+  // Phase 3: where the opt-in came from + when. Meta requires permission before
+  // we message someone for promotions. A contact "has permission" when
+  // consentSource is set OR it is linked to a student (registration = consent).
+  consentSource   String?               // REGISTRATION | ENQUIRY | EVENT_FORM | WEBSITE | IMPORT | MANUAL | OTHER
+  consentAt       DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 

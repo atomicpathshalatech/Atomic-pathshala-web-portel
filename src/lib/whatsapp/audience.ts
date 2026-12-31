@@ -59,13 +59,20 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
     hasContactFilter || isEveryone
       ? await prisma.whatsAppContact.findMany({
           where: contactWhere,
-          select: { name: true, phone: true, cleanPhone: true, status: true },
+          select: {
+            name: true,
+            phone: true,
+            cleanPhone: true,
+            status: true,
+            consentSource: true,
+            studentId: true,
+          },
         })
       : [];
 
   const byPhone = new Map<
     string,
-    { name: string; phone: string; status: string; fromContact: boolean }
+    { name: string; phone: string; status: string; fromContact: boolean; permission: boolean }
   >();
   let duplicate = 0;
 
@@ -76,7 +83,9 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
       duplicate++;
       continue;
     }
-    byPhone.set(key, { name: c.name, phone: c.phone, status: c.status, fromContact: true });
+    // Permission = an explicit consent record OR a linked student (registration).
+    const permission = Boolean(c.consentSource) || Boolean(c.studentId);
+    byPhone.set(key, { name: c.name, phone: c.phone, status: c.status, fromContact: true, permission });
   }
 
   let invalid = 0;
@@ -90,16 +99,19 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
       duplicate++;
       continue;
     }
+    // A pasted number not already a contact has no stored opt-in.
     byPhone.set(s.cleanPhone, {
       name: "",
       phone: s.formattedE164,
       status: "ACTIVE",
       fromContact: false,
+      permission: false,
     });
   }
 
   let valid = 0;
   let optedOut = 0;
+  let noPermission = 0;
   const sample: { name: string; phone: string }[] = [];
   for (const [, v] of byPhone) {
     if (v.status === "OPTED_OUT") {
@@ -107,6 +119,11 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
       continue;
     }
     if (v.status === "INVALID") continue;
+    if (!v.permission) {
+      // Stays in the list, but cannot receive promotions (Meta needs opt-in).
+      noPermission++;
+      continue;
+    }
     valid++;
     if (sample.length < 8) sample.push({ name: v.name || maskPhone(v.phone), phone: maskPhone(v.phone) });
   }
@@ -116,8 +133,8 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
     duplicate,
     optedOut,
     invalid,
-    noPermission: 0,
-    permissionTracked: false,
+    noPermission,
+    permissionTracked: true,
     totalDeliverable: valid,
     isEveryone,
     sample,

@@ -678,8 +678,8 @@ export function CampaignBuilder({ batches, classes, canManage, currentUserName, 
                 <Badge color="gray">{counts.duplicate} duplicate</Badge>
                 <Badge color="amber">{counts.optedOut} opted-out</Badge>
                 {counts.invalid > 0 && <Badge color="red">{counts.invalid} invalid</Badge>}
-                <Badge color="gray">
-                  {counts.permissionTracked ? `${counts.noPermission} no-permission` : "no-permission: — (Phase 3)"}
+                <Badge color={counts.noPermission > 0 ? "amber" : "gray"}>
+                  {counts.noPermission} no opt-in (excluded)
                 </Badge>
               </>
             ) : (
