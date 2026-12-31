@@ -789,79 +789,24 @@ export function WhatsAppAutomationDashboard({
           </div>
 
           <div className="space-y-4 divide-y divide-slate-100 dark:divide-slate-800">
-            {/* 10 PM Digest Setting */}
-            <div className="pt-4 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Next-Day Student Class Digest (10:00 PM IST)</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Sends ONE consolidated WhatsApp message per student listing all tomorrow&apos;s classes with timings, faculty & YouTube links.
+            {/* Phase 1: the per-feature automation switches (digest, teacher
+               reminder, reschedule alert, doubt confirmation/reminder) have
+               been removed. They no longer do anything on their own — nothing
+               goes out unless a staff member presses Send. */}
+            <div className="pt-4">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 p-4">
+                <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                  Automatic sending is OFF
+                </h3>
+                <p className="text-xs text-amber-800/90 dark:text-amber-300/90 mt-1 leading-relaxed">
+                  WhatsApp messages and promotional / notification SMS now go out
+                  <strong> only when a staff member presses Send</strong> on a campaign
+                  or a direct message. The next-day class digest, teacher &amp; doubt
+                  reminders, and class reschedule / cancel alerts are no longer sent
+                  automatically. In-app notifications, email and login OTP are
+                  unaffected.
                 </p>
               </div>
-              <input
-                type="checkbox"
-                checked={settings.digestEnabled}
-                onChange={(e) => setSettings({ ...settings, digestEnabled: e.target.checked })}
-                className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-              />
-            </div>
-
-            {/* Teacher Reminder Setting */}
-            <div className="pt-4 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Teacher Class Reminder</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Automated alert to teacher before class with batch name, start time and YouTube link.
-                </p>
-                <div className="flex items-center gap-3 mt-2">
-                  <span className="text-xs text-slate-600 dark:text-slate-400">Reminder Timing:</span>
-                  <select
-                    value={settings.teacherReminderMinutes}
-                    onChange={(e) => setSettings({ ...settings, teacherReminderMinutes: parseInt(e.target.value, 10) })}
-                    className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
-                  >
-                    <option value={15}>15 Minutes Before Class</option>
-                    <option value={30}>30 Minutes Before Class (Default)</option>
-                  </select>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.teacherReminderEnabled}
-                onChange={(e) => setSettings({ ...settings, teacherReminderEnabled: e.target.checked })}
-                className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-              />
-            </div>
-
-            {/* Reschedule Alert */}
-            <div className="pt-4 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Class Rescheduled Instant Alert</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Dispatches immediate WhatsApp alert to all enrolled students with old time, new time and YouTube link when timing changes.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.rescheduleAlertEnabled}
-                onChange={(e) => setSettings({ ...settings, rescheduleAlertEnabled: e.target.checked })}
-                className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-              />
-            </div>
-
-            {/* Doubt Booking & Reminder */}
-            <div className="pt-4 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Doubt Session Booking & 1-Hour Reminder</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Sends instant confirmation upon slot booking + automatic reminder 60 minutes before doubt session begins.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.doubtConfirmationEnabled}
-                onChange={(e) => setSettings({ ...settings, doubtConfirmationEnabled: e.target.checked })}
-                className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
-              />
             </div>
 
             {/* Provider Configuration */}

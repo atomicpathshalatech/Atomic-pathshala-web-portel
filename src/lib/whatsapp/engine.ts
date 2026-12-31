@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { WhatsAppMessageType, WhatsAppQueueStatus } from "@prisma/client";
 import { sendWhatsAppMessage, sanitizeIndianPhoneNumber } from "./provider";
 import { getWhatsAppSettings } from "./settings";
+import { evaluateSend, readAuthorization, type SendAuthorization } from "@/lib/messaging/send-gate";
 
 export interface QueueMessageOptions {
   recipientPhone: string;
@@ -13,6 +14,8 @@ export interface QueueMessageOptions {
   idempotencyKey: string;
   scheduledFor?: Date;
   metadata?: Record<string, any> | null;
+  /** Proof a staff member pressed Send. Absent => blocked & recorded SKIPPED. */
+  sendAuthorization?: SendAuthorization | null;
 }
 
 /**
@@ -32,18 +35,50 @@ export async function queueWhatsAppMessage(options: QueueMessageOptions) {
       return { queueItem: existing, isNew: false };
     }
 
+    // HUMAN-SEND GATE at enqueue time. Without a staff Send authorization the
+    // message is never queued as PENDING; instead we store a SKIPPED row as an
+    // audit trail, which the worker will never dispatch.
+    const gate = await evaluateSend(options.sendAuthorization);
+    const baseData = {
+      recipientPhone: targetPhone,
+      recipientName: options.recipientName || null,
+      messageType: options.messageType,
+      templateName: options.templateName || null,
+      templateData: options.templateData || undefined,
+      bodyText: options.bodyText,
+      idempotencyKey: options.idempotencyKey,
+      scheduledFor: options.scheduledFor || new Date(),
+    };
+
+    if (!gate.allowed) {
+      const skippedItem = await prisma.whatsAppMessageQueue.create({
+        data: {
+          ...baseData,
+          status: WhatsAppQueueStatus.SKIPPED,
+          errorMessage: gate.message || gate.reason,
+          metadata: options.metadata || undefined,
+        },
+      });
+      return { queueItem: skippedItem, isNew: true, skipped: true as const };
+    }
+
     const queueItem = await prisma.whatsAppMessageQueue.create({
       data: {
-        recipientPhone: targetPhone,
-        recipientName: options.recipientName || null,
-        messageType: options.messageType,
-        templateName: options.templateName || null,
-        templateData: options.templateData || undefined,
-        bodyText: options.bodyText,
-        idempotencyKey: options.idempotencyKey,
-        scheduledFor: options.scheduledFor || new Date(),
+        ...baseData,
         status: WhatsAppQueueStatus.PENDING,
-        metadata: options.metadata || undefined,
+        // Persist the authorization so the worker can re-verify at dispatch.
+        metadata: {
+          ...(options.metadata || {}),
+          sendAuthorization: options.sendAuthorization
+            ? {
+                pressedByUserId: options.sendAuthorization.pressedByUserId,
+                pressedAt:
+                  options.sendAuthorization.pressedAt instanceof Date
+                    ? options.sendAuthorization.pressedAt.toISOString()
+                    : options.sendAuthorization.pressedAt,
+              }
+            : null,
+        } as Record<string, any>,
       },
     });
 
@@ -132,7 +167,23 @@ export async function processWhatsAppQueue(batchSize: number = 25) {
         bodyText: item.bodyText,
         idempotencyKey: item.idempotencyKey,
         metadata: item.metadata as any,
+        // Re-verify at dispatch: rows queued before this deploy (and any
+        // automatic row) carry no authorization and are blocked here, so they
+        // never go out even though they sit in the queue as PENDING.
+        sendAuthorization: readAuthorization(item.metadata),
       });
+
+      // Blocked by the human-send gate — mark SKIPPED, never retry.
+      if (result.skipped || result.status === "SKIPPED") {
+        await prisma.whatsAppMessageQueue.update({
+          where: { id: item.id },
+          data: {
+            status: WhatsAppQueueStatus.SKIPPED,
+            errorMessage: result.error || "Blocked by human-send gate",
+          },
+        });
+        continue;
+      }
 
       if (result.success) {
         await prisma.whatsAppMessageQueue.update({

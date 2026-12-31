@@ -6,6 +6,7 @@ import { dispatchEmail } from "@/lib/email/dispatch";
 import { getAppBaseUrl } from "@/lib/email/app-url";
 import { uploadFile } from "@/lib/storage";
 import { sendWhatsAppMessage, sanitizeIndianPhoneNumber } from "@/lib/whatsapp/provider";
+import type { SendAuthorization } from "@/lib/messaging/send-gate-core";
 import { cardHtml, loadCard } from "./data";
 import { idCardEmail, idCardWhatsApp, type IdCardEmailMode } from "./email";
 import { openCardPrinter } from "./pdf";
@@ -96,7 +97,8 @@ async function sendOneWhatsApp(
   p: PendingIdCard,
   msg: { text: string; params: Record<string, string> },
   template: string | null,
-  document?: { url: string; filename: string }
+  document?: { url: string; filename: string },
+  authorization?: SendAuthorization | null
 ): Promise<{ ok: boolean; error?: string }> {
   const optedOut = await prisma.whatsAppContact
     .findUnique({ where: { phone: p.to }, select: { status: true } })
@@ -128,11 +130,14 @@ async function sendOneWhatsApp(
     bodyText: msg.text,
     document,
     idempotencyKey: p.key,
+    sendAuthorization: authorization,
   });
   await prisma.whatsAppMessageQueue.update({
     where: { id: row.id },
     data: res.success
       ? { status: "SENT", sentAt: new Date(), errorMessage: null, providerResponse: res.rawResponse ?? undefined }
+      : res.skipped
+      ? { status: "SKIPPED", errorMessage: res.error ?? "Blocked by human-send gate" }
       : { status: "FAILED", failedAt: new Date(), errorMessage: res.error ?? "Send failed", providerResponse: res.rawResponse ?? undefined },
   });
   return { ok: res.success, error: res.error };
@@ -148,7 +153,14 @@ async function sendOneWhatsApp(
 export async function sendIdCards(
   kind: Kind,
   channel: IdCardChannel,
-  opts: { limit: number; deadlineMs: number; registeredBefore?: Date; skip?: string[] }
+  opts: {
+    limit: number;
+    deadlineMs: number;
+    registeredBefore?: Date;
+    skip?: string[];
+    /** Staff Send authorization. The cron passes none => WhatsApp is blocked. */
+    authorization?: SendAuthorization | null;
+  }
 ): Promise<IdCardSendResult> {
   const started = Date.now();
   const skipSet = new Set(opts.skip ?? []);
@@ -203,7 +215,7 @@ export async function sendIdCards(
           const url = await uploadFile({ key: `id-cards/wa/${randomBytes(16).toString("hex")}.pdf`, body: pdf.content, contentType: "application/pdf" });
           document = { url, filename: pdf.filename };
         }
-        const res = await sendOneWhatsApp(p, idCardWhatsApp({ mode: p.mode, kind, name: p.name, baseUrl }), p.mode === "card" ? templates.card : templates.nophoto, document);
+        const res = await sendOneWhatsApp(p, idCardWhatsApp({ mode: p.mode, kind, name: p.name, baseUrl }), p.mode === "card" ? templates.card : templates.nophoto, document, opts.authorization);
         ok = res.ok;
         if (!ok) result.lastError = res.error;
         await new Promise((r) => setTimeout(r, 300));

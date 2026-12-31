@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { getBirthdaySubjectById } from "@/lib/birthday/subject-lookup";
 import { sendBirthdayWish } from "@/lib/birthday/send";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 import { prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
     const outcome = await sendBirthdayWish(subject, {
       triggerType: input.testPhone ? "MANUAL" : input.force ? "FORCE" : "MANUAL",
       testPhone: input.testPhone,
+      // Admin pressed Send — authorize this WhatsApp wish through the gate.
+      authorization: authorizationFor(session.user.id),
     });
 
     if (outcome.status === "FAILED") return apiError(`Send failed: ${outcome.reason}`, 502);

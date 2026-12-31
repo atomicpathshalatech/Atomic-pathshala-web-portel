@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { sendMail } from "@/lib/mail";
 import { sendSms } from "@/lib/sms";
 import type { NotificationChannel } from "@prisma/client";
+import { evaluateSend, type SendAuthorization } from "@/lib/messaging/send-gate";
 
 export type WhatsAppPayload = {
   toPhone: string;
@@ -15,7 +16,18 @@ export type WhatsAppPayload = {
  * Dispatch message via WhatsApp Business API / Webhook.
  * Configurable via WHATSAPP_API_URL / WHATSAPP_API_TOKEN or logs gracefully.
  */
-export async function sendWhatsAppMessage(payload: WhatsAppPayload): Promise<{ success: boolean; id?: string }> {
+export async function sendWhatsAppMessage(
+  payload: WhatsAppPayload,
+  authorization?: SendAuthorization | null
+): Promise<{ success: boolean; id?: string }> {
+  // HUMAN-SEND GATE: this (legacy) sender also refuses to send unless a staff
+  // member pressed Send. dispatchNotification and the birthday job call it.
+  const gate = await evaluateSend(authorization);
+  if (!gate.allowed) {
+    console.warn(`[WA_NOTIFY_BLOCKED] ${gate.reason}`);
+    return { success: false };
+  }
+
   const apiUrl = process.env.WHATSAPP_API_URL;
   const token = process.env.WHATSAPP_API_TOKEN;
 
@@ -62,6 +74,11 @@ export type DispatchOptions = {
   title: string;
   body: string;
   channel?: NotificationChannel | "ALL_CHANNELS";
+  /**
+   * Staff Send authorization. In-app and email always dispatch; WhatsApp and
+   * the SMS fallback only go out when this is present (human-send gate).
+   */
+  authorization?: SendAuthorization | null;
 };
 
 /**
@@ -72,6 +89,7 @@ export async function dispatchNotification({
   title,
   body,
   channel = "IN_APP",
+  authorization,
 }: DispatchOptions) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -100,10 +118,13 @@ export async function dispatchNotification({
   // 2. WhatsApp Dispatch
   let waSuccess = false;
   if (channelsToSend.includes("WHATSAPP") && user.phone) {
-    const waRes = await sendWhatsAppMessage({
-      toPhone: user.phone,
-      body: `🔔 *${title}*\n\n${body}\n\n— *Atomic Pathshala*`,
-    });
+    const waRes = await sendWhatsAppMessage(
+      {
+        toPhone: user.phone,
+        body: `🔔 *${title}*\n\n${body}\n\n— *Atomic Pathshala*`,
+      },
+      authorization
+    );
     waSuccess = waRes.success;
   }
 
@@ -137,12 +158,19 @@ export async function dispatchNotification({
     }).catch((err) => console.error("[dispatchNotification] email error:", err));
   }
 
-  // 4. SMS Fallback if WhatsApp was requested but phone failed or unconfigured
+  // 4. SMS Fallback if WhatsApp was requested but phone failed or unconfigured.
+  //    This is a notification SMS, so it passes the human-send gate too (login
+  //    OTP uses a different path and is never gated here).
   if (channelsToSend.includes("WHATSAPP") && !waSuccess && user.phone) {
-    await sendSms({
-      to: user.phone,
-      text: `Atomic Pathshala: ${title} - ${body}`,
-    }).catch((err) => console.error("[dispatchNotification] SMS fallback error:", err));
+    const smsGate = await evaluateSend(authorization);
+    if (smsGate.allowed) {
+      await sendSms({
+        to: user.phone,
+        text: `Atomic Pathshala: ${title} - ${body}`,
+      }).catch((err) => console.error("[dispatchNotification] SMS fallback error:", err));
+    } else {
+      console.warn(`[dispatchNotification] SMS fallback blocked: ${smsGate.reason}`);
+    }
   }
 }
 

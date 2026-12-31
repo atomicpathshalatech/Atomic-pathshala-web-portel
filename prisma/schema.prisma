@@ -7737,15 +7737,19 @@ model WhatsAppMessageQueue {
 }
 
 model WhatsAppAutomationSetting {
+  // Phase 1: every automation flag now defaults to OFF. Automatic sending is
+  // disabled entirely — the human-send gate (lib/messaging/send-gate) is the
+  // real control; these flags are kept only for backward compatibility and no
+  // longer switch anything on by themselves.
   id                      String   @id @default("singleton")
-  digestEnabled           Boolean  @default(true)
+  digestEnabled           Boolean  @default(false)
   digestSendTime          String   @default("22:00")
-  teacherReminderEnabled  Boolean  @default(true)
+  teacherReminderEnabled  Boolean  @default(false)
   teacherReminderMinutes  Int      @default(30)
-  rescheduleAlertEnabled  Boolean  @default(true)
-  cancelAlertEnabled      Boolean  @default(true)
-  doubtConfirmationEnabled Boolean @default(true)
-  doubtReminderEnabled    Boolean  @default(true)
+  rescheduleAlertEnabled  Boolean  @default(false)
+  cancelAlertEnabled      Boolean  @default(false)
+  doubtConfirmationEnabled Boolean @default(false)
+  doubtReminderEnabled    Boolean  @default(false)
   doubtReminderMinutes    Int      @default(60)
   provider                String   @default("INTERAKT")
   apiKey                  String?

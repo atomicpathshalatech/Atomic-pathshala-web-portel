@@ -1,3 +1,5 @@
+import type { SendAuthorization } from "@/lib/messaging/send-gate-core";
+
 export type WhatsAppProviderType = "MOCK" | "INTERAKT" | "GUPSHUP" | "META" | "AISENSY";
 
 export interface WhatsAppSendParams {
@@ -12,6 +14,12 @@ export interface WhatsAppSendParams {
   document?: { url: string; filename: string };
   idempotencyKey: string;
   metadata?: Record<string, any>;
+  /**
+   * Proof that a staff member pressed Send. Required for anything to actually
+   * go out — the human-send gate blocks a send without it. Automatic triggers
+   * leave this undefined, so they are blocked and marked SKIPPED.
+   */
+  sendAuthorization?: SendAuthorization | null;
 }
 
 export interface WhatsAppSendResult {
@@ -21,6 +29,8 @@ export interface WhatsAppSendResult {
   provider: WhatsAppProviderType;
   error?: string;
   rawResponse?: any;
+  /** True when the human-send gate blocked this send (not a delivery failure). */
+  skipped?: boolean;
 }
 
 export interface WhatsAppAutomationSettingsData {

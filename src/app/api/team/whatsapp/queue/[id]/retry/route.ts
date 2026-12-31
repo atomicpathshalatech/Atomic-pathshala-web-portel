@@ -6,6 +6,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { sendWhatsAppMessage } from "@/lib/whatsapp/provider";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 import { WhatsAppQueueStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       return apiError("Message not found in queue", 404);
     }
 
+    // Staff clicked Retry — this is a human-authorized send.
     const result = await sendWhatsAppMessage({
       to: item.recipientPhone,
       recipientName: item.recipientName || undefined,
@@ -32,6 +34,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       bodyText: item.bodyText,
       idempotencyKey: `${item.idempotencyKey}:retry:${Date.now()}`,
       metadata: item.metadata as any,
+      sendAuthorization: authorizationFor(session.user.id),
     });
 
     if (result.success) {

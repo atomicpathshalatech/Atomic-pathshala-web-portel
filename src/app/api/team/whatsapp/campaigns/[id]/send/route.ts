@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { WhatsAppMessageType, WhatsAppQueueStatus } from "@prisma/client";
 import { queueWhatsAppMessage } from "@/lib/whatsapp/engine";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,11 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
 
     let queuedCount = 0;
 
+    // This endpoint IS the human pressing Send. Stamp every queued message with
+    // the staff member's id and the press time so the human-send gate lets them
+    // through (campaigns are the authorized path).
+    const authorization = authorizationFor(session.user.id);
+
     for (const contact of contacts) {
       const idempotencyKey = `campaign:${campaign.id}:contact:${contact.id}`;
 
@@ -66,6 +72,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
         templateData: campaign.templateParams as any,
         bodyText: `Broadcast from campaign ${campaign.name}`,
         idempotencyKey,
+        sendAuthorization: authorization,
         metadata: {
           campaignId: campaign.id,
           contactId: contact.id,

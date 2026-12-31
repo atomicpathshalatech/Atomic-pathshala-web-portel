@@ -1,6 +1,7 @@
 import { WhatsAppSendParams, WhatsAppSendResult, WhatsAppProviderType } from "./types";
 import { getWhatsAppSettings } from "./settings";
 import { buildMetaGraphUrl, maskSecret } from "./config";
+import { evaluateSend } from "@/lib/messaging/send-gate";
 
 const TEMPLATE_LANG_RE = /^[a-z]{2,3}(?:_[A-Z]{2})?$/;
 
@@ -107,6 +108,20 @@ export function sanitizeIndianPhoneNumber(phone: string): { isValid: boolean; cl
 export async function sendWhatsAppMessage(params: WhatsAppSendParams): Promise<WhatsAppSendResult> {
   const settings = await getWhatsAppSettings();
   const provider = settings.provider || "INTERAKT";
+
+  // HUMAN-SEND GATE: nothing leaves this function — not even a MOCK dispatch —
+  // unless a staff member pressed Send (fail-closed on unreadable settings).
+  const gate = await evaluateSend(params.sendAuthorization);
+  if (!gate.allowed) {
+    console.warn(`[WHATSAPP_SEND_BLOCKED] ${gate.reason}`);
+    return {
+      success: false,
+      status: "SKIPPED",
+      skipped: true,
+      provider,
+      error: gate.message || gate.reason,
+    };
+  }
 
   const { isValid, formattedE164 } = sanitizeIndianPhoneNumber(params.to);
   if (!isValid && !params.to.startsWith("+")) {

@@ -8,6 +8,8 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "test:whatsapp-gate": "node --import tsx --test tests/whatsapp/send-gate.test.ts",
     "typecheck": "node --max-old-space-size=4096 node_modules/typescript/lib/tsc.js --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

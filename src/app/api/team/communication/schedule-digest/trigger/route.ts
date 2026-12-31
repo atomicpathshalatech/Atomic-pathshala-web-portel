@@ -8,6 +8,7 @@ import { sendMail } from "@/lib/mail";
 import { sendSms } from "@/lib/sms";
 import { queueWhatsAppMessage, processWhatsAppQueue } from "@/lib/whatsapp/engine";
 import { sanitizeIndianPhoneNumber } from "@/lib/whatsapp/provider";
+import { authorizationFor, evaluateSend } from "@/lib/messaging/send-gate";
 import { WhatsAppMessageType } from "@prisma/client";
 import {
   sendTomorrowClassSchedules,
@@ -46,6 +47,9 @@ export async function POST(req: NextRequest) {
     const channels = body.channels || { email: true, whatsapp: true, sms: true };
 
     const referenceDate = dateStr ? new Date(dateStr) : new Date();
+
+    // A staff member is pressing this trigger — authorize the sends it makes.
+    const authorization = authorizationFor(session.user.id);
 
     // 1. ACTION: SEND TEST TO CURRENT STAFF MEMBER
     if (action === "send_test") {
@@ -139,6 +143,7 @@ export async function POST(req: NextRequest) {
             messageType: WhatsAppMessageType.STUDENT_CLASS_DIGEST,
             bodyText: waText,
             idempotencyKey: `test-schedule-wa:${user.id}:${Date.now()}`,
+            sendAuthorization: authorization,
           });
           await processWhatsAppQueue(5).catch(() => {});
           testResults.whatsapp = { queued: true, queueItem: qRes.queueItem };
@@ -147,14 +152,20 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Test SMS
+      // Test SMS (notification SMS — passes the human-send gate because a
+      // staff member triggered it)
       if (channels.sms === true && user.phone) {
-        const smsText = generateScheduleSmsText(testDigest);
-        const smsRes = await sendSms({
-          to: user.phone,
-          text: smsText,
-        });
-        testResults.sms = smsRes;
+        const smsGate = await evaluateSend(authorization);
+        if (smsGate.allowed) {
+          const smsText = generateScheduleSmsText(testDigest);
+          const smsRes = await sendSms({
+            to: user.phone,
+            text: smsText,
+          });
+          testResults.sms = smsRes;
+        } else {
+          testResults.sms = { delivered: false, reason: smsGate.reason };
+        }
       }
 
       return NextResponse.json({
@@ -172,6 +183,7 @@ export async function POST(req: NextRequest) {
       filterBatchId: batchId,
       force,
       channels,
+      authorization,
     });
 
     return NextResponse.json({

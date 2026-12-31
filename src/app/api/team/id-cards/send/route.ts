@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { canManageCards } from "@/lib/id-card/admin";
 import { idCardWhatsAppTemplates, pendingIdCards, sendIdCards } from "@/lib/id-card/mailer";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,13 @@ export async function POST(request: NextRequest) {
     const input = schema.parse(await request.json());
     if (!(await canManageCards(session.user.id, input.kind))) return apiError("You do not have permission to send these ID cards.", 403);
 
-    const result = await sendIdCards(input.kind, input.channel, { limit: 12, deadlineMs: 40_000, skip: input.skip });
+    const result = await sendIdCards(input.kind, input.channel, {
+      limit: 12,
+      deadlineMs: 40_000,
+      skip: input.skip,
+      // Staff pressed Send — authorize the WhatsApp card delivery through the gate.
+      authorization: authorizationFor(session.user.id),
+    });
     if (result.cards + result.reminders > 0) {
       await prisma.auditLog
         .create({

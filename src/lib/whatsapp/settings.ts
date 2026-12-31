@@ -4,15 +4,17 @@ import { WhatsAppAutomationSettingsData, WhatsAppProviderType } from "./types";
 
 function getDefaultSettings(): WhatsAppAutomationSettingsData {
   const envCfg = getWhatsAppEnvConfig();
+  // Phase 1: automation defaults are OFF. The human-send gate is the real
+  // control; these defaults never switch automatic sending on.
   return {
-    digestEnabled: true,
+    digestEnabled: false,
     digestSendTime: "22:00",
-    teacherReminderEnabled: true,
+    teacherReminderEnabled: false,
     teacherReminderMinutes: 30,
-    rescheduleAlertEnabled: true,
-    cancelAlertEnabled: true,
-    doubtConfirmationEnabled: true,
-    doubtReminderEnabled: true,
+    rescheduleAlertEnabled: false,
+    cancelAlertEnabled: false,
+    doubtConfirmationEnabled: false,
+    doubtReminderEnabled: false,
     doubtReminderMinutes: 60,
     provider: envCfg.provider,
     apiKey: envCfg.accessToken,
@@ -61,14 +63,14 @@ export async function updateWhatsAppSettings(
     where: { id: "singleton" },
     create: {
       id: "singleton",
-      digestEnabled: data.digestEnabled ?? true,
+      digestEnabled: data.digestEnabled ?? false,
       digestSendTime: data.digestSendTime ?? "22:00",
-      teacherReminderEnabled: data.teacherReminderEnabled ?? true,
+      teacherReminderEnabled: data.teacherReminderEnabled ?? false,
       teacherReminderMinutes: data.teacherReminderMinutes ?? 30,
-      rescheduleAlertEnabled: data.rescheduleAlertEnabled ?? true,
-      cancelAlertEnabled: data.cancelAlertEnabled ?? true,
-      doubtConfirmationEnabled: data.doubtConfirmationEnabled ?? true,
-      doubtReminderEnabled: data.doubtReminderEnabled ?? true,
+      rescheduleAlertEnabled: data.rescheduleAlertEnabled ?? false,
+      cancelAlertEnabled: data.cancelAlertEnabled ?? false,
+      doubtConfirmationEnabled: data.doubtConfirmationEnabled ?? false,
+      doubtReminderEnabled: data.doubtReminderEnabled ?? false,
       doubtReminderMinutes: data.doubtReminderMinutes ?? 60,
       provider: data.provider ?? "INTERAKT",
       apiKey: data.apiKey,

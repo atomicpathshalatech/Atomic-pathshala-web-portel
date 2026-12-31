@@ -8,6 +8,7 @@ import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { prisma } from "@/lib/db";
 import { sanitizeIndianPhoneNumber, sendWhatsAppMessage } from "@/lib/whatsapp/provider";
 import { queueWhatsAppMessage } from "@/lib/whatsapp/engine";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 import { WhatsAppMessageType } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +108,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Staff pressed Send on this single message — authorize it.
+    const authorization = authorizationFor(session.user.id);
+
     const idempotencyKey = `direct:${session.user.id}:${sanitized.cleanPhone}:${Date.now()}`;
     const { queueItem } = await queueWhatsAppMessage({
       recipientPhone: sanitized.formattedE164,
@@ -116,6 +120,7 @@ export async function POST(request: NextRequest) {
       templateData: personalizedParams || null,
       bodyText: personalizedBody,
       idempotencyKey,
+      sendAuthorization: authorization,
       metadata: { triggeredBy: session.user.id, studentId: parsed.studentId || null },
     });
 
@@ -128,6 +133,7 @@ export async function POST(request: NextRequest) {
         templateParams: personalizedParams,
         bodyText: personalizedBody,
         idempotencyKey,
+        sendAuthorization: authorization,
       });
 
       await prisma.whatsAppMessageQueue.update({
