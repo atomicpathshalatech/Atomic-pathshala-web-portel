@@ -509,8 +509,24 @@ function renderResidualLatexInText(raw: string, bulleted = false): string {
     return escapeHtmlAllowSubSup(text).replace(/\n/g, "<br/>");
   }
 
-  // Regex to identify inline math chunks without swallowing surrounding prose words
-  const mathPattern = /(\\[a-zA-Z]+(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)?\}|\[[^\[\]]*\]|\^[a-zA-Z0-9{}()+\-]+|_[a-zA-Z0-9{}()+\-]+)*|\b[a-zA-Z0-9]+\^[0-9a-zA-Z{}()+\-]+|\b[a-zA-Z0-9]+_[0-9a-zA-Z{}()+\-]+)/g;
+  // Regex to identify inline math chunks without swallowing surrounding prose words.
+  // A "run" starts at a clearly-mathematical atom and extends across operators or
+  // further math atoms, so undelimited formulas like "K=[A]^{3/2} [B]^{-1} [C]^{1/2}",
+  // "(x+1)^{2}" and "[Fe(CN)_{6}]^{4-}" render — while a bare "(A)" or "[A]" in prose
+  // (no power/subscript) is NOT treated as math and stays as text.
+  const braced = "\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}"; // {..}, one nesting level
+  const supsub = "(?:[\\^_](?:" + braced + "|[A-Za-z0-9+\\-]))"; // ^{..}/_{..} or ^x/_x
+  const cmd = "\\\\[a-zA-Z]+(?:" + braced + ")*" + supsub + "*"; // \frac{a}{b}, \vec{a}, \alpha
+  const bracketBase = "[A-Za-z0-9]*(?:\\[[^\\[\\]]*\\]|\\([^()]*\\))"; // K[A], (x+1), [Fe(CN)_6]
+  // "strong" = unmistakably math: a command, OR a bracket base carrying a power, OR a word with a power.
+  const strong = "(?:" + cmd + "|" + bracketBase + supsub + "+|[A-Za-z0-9]+" + supsub + "+)";
+  // After an operator, the next piece may be a plain number/variable (e.g. "+2as", "=y").
+  const tailAtom = "(?:" + strong + "|[0-9][A-Za-z0-9]*|[A-Za-z])";
+  const run =
+    "(?:[A-Za-z0-9]+\\s*=\\s*)?" + // optional "K=", "Rate =" lead-in
+    strong +
+    "(?:(?:\\s*[=+\\-*/]\\s*" + tailAtom + ")|(?:\\s*" + strong + "))*";
+  const mathPattern = new RegExp(run, "g");
 
   let result = "";
   let lastIdx = 0;
@@ -713,6 +729,21 @@ function pipeTablesToTokens(text: string, tables: string[]): string {
 
 const TABLE_RE = /\$\$\s*\\begin\{(array|tabular)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}([\s\S]*?)\\end\{\1\}\s*\$\$|\$\s*\\begin\{(array|tabular)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}([\s\S]*?)\\end\{\4\}\s*\$/g;
 const TABLE_TOKEN = (i: number) => `\u0000FXTABLE${i}\u0000`;
+
+/**
+ * True when the rendered HTML still shows raw LaTeX in its VISIBLE text —
+ * an unrendered `^{`, `_{`, or a `\command` that KaTeX could not turn into
+ * output. KaTeX's hidden `<annotation>` (the original TeX) is ignored, so a
+ * correctly rendered formula returns false. Used by the editor preview to show
+ * an honest "Rendered" vs "Check formula" badge (Problem 1).
+ */
+export function hasUnrenderedLatex(renderedHtml: string): boolean {
+  if (!renderedHtml) return false;
+  const visible = renderedHtml
+    .replace(/<annotation[^>]*>[\s\S]*?<\/annotation>/g, "")
+    .replace(/<[^>]+>/g, "");
+  return /\^\s*\{|_\s*\{|\\[a-zA-Z]+/.test(visible);
+}
 
 export function renderFormulaContent(input: string): string {
   if (!input) return "";
