@@ -36,6 +36,7 @@ import { GenerationProgressModal } from "./GenerationProgressModal";
 import { ProviderHealthBadge } from "./ProviderHealthBadge";
 import { GeneratedQuestionCard, GeneratedQuestionItem } from "./GeneratedQuestionCard";
 import { GenerationHistoryView } from "./GenerationHistoryView";
+import { apiErrorMessage } from "@/lib/api/client-error";
 
 type ActiveTab = "PDF" | "AI";
 type ViewMode = "STUDIO" | "HISTORY";
@@ -205,7 +206,7 @@ export function AiQuestionStudio() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Failed to register custom topic.");
+        throw new Error(apiErrorMessage(json) || "Failed to register custom topic.");
       }
 
       toast.success(`Custom topic "${newTopic}" registered into memory.`);
@@ -292,7 +293,7 @@ export function AiQuestionStudio() {
 
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Failed to initiate generation.");
+        throw new Error(apiErrorMessage(json) || "Failed to initiate generation.");
       }
 
       const { batchId, batchCode: newBatchCode, totalRequested } = json.data;
@@ -343,7 +344,13 @@ export function AiQuestionStudio() {
           if (batch.status === "COMPLETED") {
             toast.success(`Batch ${batch.batchCode} completed successfully!`);
           } else {
-            toast.warning(`Batch ${batch.batchCode} finished with warnings.`);
+            // Problem 4: show the real reason the batch failed, not a vague "warnings".
+            const reason = typeof batch.errorDetails === "string" ? batch.errorDetails.trim() : "";
+            toast.error(
+              reason
+                ? `Batch ${batch.batchCode} failed: ${reason}`
+                : `Batch ${batch.batchCode} failed. Please try again.`
+            );
           }
 
           // Populate generated questions deck
@@ -401,7 +408,7 @@ export function AiQuestionStudio() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Failed to save to draft.");
+        throw new Error(apiErrorMessage(json) || "Failed to save to draft.");
       }
 
       setGeneratedQuestions((prev) =>
@@ -440,7 +447,7 @@ export function AiQuestionStudio() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Bulk save operation failed.");
+        throw new Error(apiErrorMessage(json) || "Bulk save operation failed.");
       }
 
       const savedCount = json.data?.savedCount || targetIds.length;
@@ -471,7 +478,7 @@ export function AiQuestionStudio() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Regeneration failed.");
+        throw new Error(apiErrorMessage(json) || "Regeneration failed.");
       }
 
       const updatedQuestion = json.data?.question;
@@ -498,7 +505,7 @@ export function AiQuestionStudio() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Failed to save edits.");
+        throw new Error(apiErrorMessage(json) || "Failed to save edits.");
       }
 
       setGeneratedQuestions((prev) =>
@@ -545,7 +552,7 @@ export function AiQuestionStudio() {
       const res = await fetch(`/api/team/ai-questions/questions/${id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || "Failed to delete question.");
+        throw new Error(apiErrorMessage(json) || "Failed to delete question.");
       }
       setGeneratedQuestions((prev) => prev.filter((q) => q.id !== id));
       setSelectedQuestionIds((prev) => prev.filter((x) => x !== id));

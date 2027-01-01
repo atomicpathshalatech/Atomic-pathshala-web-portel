@@ -3,6 +3,7 @@
 import React, { useState, useRef } from "react";
 import { Upload, Image as ImageIcon, X, AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { apiErrorMessage } from "@/lib/api/client-error";
 
 /** One uploaded source image in a multimodal generation session. */
 export interface AiImageItem {
@@ -39,7 +40,7 @@ export function ImageUploadStep({ images, onImagesChange }: Props) {
     const res = await fetch("/api/team/ai-questions/upload-image", { method: "POST", body: fd });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.success) {
-      toast.error(`${file.name}: ${json?.error?.message || "upload failed"}`);
+      toast.error(`${file.name}: ${apiErrorMessage(json) || "upload failed"}`);
       return null;
     }
     return {

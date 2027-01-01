@@ -174,7 +174,9 @@ export async function POST(request: NextRequest) {
       let metadataResult = null;
       try {
         metadataResult = await generateAndPersistQuestionMetadata({
-          questionId: typeof payload.questionId === "string" ? payload.questionId : undefined,
+          // Sync only fills the editor — classify metadata but do NOT persist it
+          // (no questionId). Nothing reaches the DB until the teacher saves (Problem 3).
+          questionId: undefined,
           statement: translationResult.statementEn || translationResult.statementHi || "",
           options: translationResult.optionsEn,
           subjectHint: payload.subject,
@@ -188,60 +190,12 @@ export async function POST(request: NextRequest) {
         partialWarnings.push(`Metadata classification skipped: ${metaErr?.message || "AI unavailable"}`);
       }
 
-      let persisted = Boolean(metadataResult?.persisted);
-      if (typeof payload.questionId === "string" && payload.questionId.trim()) {
-        const qId = payload.questionId.trim();
-        await prisma.$transaction(async (tx) => {
-          const existing = await tx.question.findUnique({ where: { id: qId }, select: { id: true } });
-          if (!existing) return;
-
-          if (solutionEn) {
-            await tx.question.update({
-              where: { id: qId },
-              data: { solution: solutionEn },
-            });
-          }
-
-          if (translationResult.statementEn) {
-            await tx.questionTranslation.upsert({
-              where: { questionId_language: { questionId: qId, language: "ENGLISH" } },
-              create: {
-                questionId: qId,
-                language: "ENGLISH",
-                statement: translationResult.statementEn,
-                options: translationResult.optionsEn,
-                correctOptionIds: Array.isArray(payload.correctAnswer) ? payload.correctAnswer : [payload.correctAnswer || "A"],
-                solution: solutionEn || null,
-              },
-              update: {
-                statement: translationResult.statementEn,
-                options: translationResult.optionsEn,
-                ...(solutionEn ? { solution: solutionEn } : {}),
-              },
-            });
-          }
-
-          if (translationResult.statementHi) {
-            await tx.questionTranslation.upsert({
-              where: { questionId_language: { questionId: qId, language: "HINDI" } },
-              create: {
-                questionId: qId,
-                language: "HINDI",
-                statement: translationResult.statementHi,
-                options: translationResult.optionsHi,
-                correctOptionIds: Array.isArray(payload.correctAnswer) ? payload.correctAnswer : [payload.correctAnswer || "A"],
-                solution: solutionHi || null,
-              },
-              update: {
-                statement: translationResult.statementHi,
-                options: translationResult.optionsHi,
-                ...(solutionHi ? { solution: solutionHi } : {}),
-              },
-            });
-          }
-          persisted = true;
-        });
-      }
+      // Problem 3: Sync (check_translation) must ONLY fill the editor. It no
+      // longer writes the statement, options, answer or solution to the DB —
+      // that used to happen before the teacher saved, could overwrite a locked
+      // test, and left the old answer key in place so answer and solution
+      // disagreed. The teacher's explicit Save (engine route) is the only write.
+      const persisted = false;
 
       return apiSuccess({
         result: {
@@ -346,8 +300,9 @@ export async function POST(request: NextRequest) {
         const msg = geminiErr?.message || String(geminiErr);
         console.warn(`[Questions AI Route] Gemini solution generation error (${durationMs}ms): ${msg}. Engaging academic fallback...`);
 
-        // Fallback: Generate structured academic solution template
-        const fallbackAns = correctAnswer || "A";
+        // Fallback: structured academic template. This is a FAILED generation,
+        // not a verified solution — never default the answer to "A" (Problem 2).
+        const fallbackAns = correctAnswer || "";
         const fallbackOutput = validateAcademicSolution({
           subject,
           statementEn: statementEn || statementHi,
@@ -367,7 +322,8 @@ export async function POST(request: NextRequest) {
             recommendedAnswer: fallbackOutput.recommendedAnswer,
             answerMismatch: false,
             isFallback: true,
-            fallbackNotice: "Generated using Academic Template Engine due to upstream AI rate limit.",
+            solutionFailed: true,
+            fallbackNotice: "AI solution generation failed (upstream rate limit) — this is an unverified template, not a finished solution. Please write/verify the solution manually.",
           },
         });
       }

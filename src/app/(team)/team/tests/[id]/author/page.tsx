@@ -78,7 +78,7 @@ export default async function TestAuthorPage({ params }: { params: { id: string 
       const trHi = q.translations.find((t) => t.language === "HINDI");
       const optEn = (trEn?.options as any) || {};
       const optHi = (trHi?.options as any) || {};
-      const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "A";
+      const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "";
 
       // Prefer 1-based sq.order when valid & unoccupied; otherwise fall back to next free slot
       // so 0-indexed legacy rows never collide with order=1 or silently disappear.

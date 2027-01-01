@@ -195,11 +195,13 @@ export function UnifiedQuestionEditor({
     D: rawOptHi.D || initialQuestion?.optionDHi || "",
   };
 
+  // No silent "A": a question with no verified answer starts unselected, and
+  // handleSaveQuestion blocks save-for-review until the teacher picks one (Problem 2).
   const initialCorrect =
     translationEn?.correctOptionIds?.[0] ||
     translationHi?.correctOptionIds?.[0] ||
     initialQuestion?.correctOption ||
-    "A";
+    "";
 
   // 1. MANDATORY METADATA STATES (At the top of the interface)
   const [subject, setSubject] = useState<string>(initialQuestion?.subject || "Biology");
@@ -721,7 +723,7 @@ export function UnifiedQuestionEditor({
           statementHi: extracted.statementHi || "",
           optionsEn: extracted.optionsEn || { A: optionAEn, B: optionBEn, C: optionCEn, D: optionDEn },
           optionsHi: extracted.optionsHi || { A: optionAHi, B: optionBHi, C: optionCHi, D: optionDHi },
-          correctAnswer: extracted.correctAnswer || [correctOption || "A"],
+          correctAnswer: extracted.correctAnswer || (correctOption ? [correctOption] : []),
           solutionEn: extracted.solutionEn || "",
           solutionHi: extracted.solutionHi || "",
           subject: extracted.subject || subject || "Biology",

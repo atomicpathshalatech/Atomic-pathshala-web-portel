@@ -11,6 +11,7 @@ import { testQuestionsAddSchema } from "@/lib/validation/test";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { testLockedReason } from "@/lib/tests/scheduled-publish";
 import { hasValidQuestionStatement, resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
+import { bilingualKeysConflict } from "@/lib/questions/answer-consistency";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           { questionCode: { in: input.questionIds } },
         ],
       },
-      include: { translations: { select: { language: true, statement: true, options: true } } },
+      include: { translations: { select: { language: true, statement: true, options: true, correctOptionIds: true } } },
     });
     const foundIds = new Set(candidates.map((q) => q.id));
     const foundCodes = new Set(candidates.map((q) => q.questionCode).filter(Boolean));
@@ -66,16 +67,26 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     // A test holds each question once — in any section.
     // Under the test's lock, transactional insertion with testId ensures DB uniqueness.
-    const { duplicateDetailsList, alreadyAdded, missingStatement, toAdd } = await withTestLock(prisma, params.id, async (tx) => {
+    const { duplicateDetailsList, alreadyAdded, missingStatement, answerKeyMismatch, toAdd } = await withTestLock(prisma, params.id, async (tx) => {
       const held = await testContents(tx, params.id);
       const duplicateDetailsList: DuplicateDetailPayload[] = [];
       const alreadyAdded: string[] = [];
       const missingStatement: string[] = [];
+      const answerKeyMismatch: string[] = [];
       const toAdd: typeof candidates = [];
 
       for (const q of candidates) {
         if (!hasValidQuestionStatement(q.translations)) {
           missingStatement.push(q.questionCode || q.id);
+          continue;
+        }
+        // Problem 3: the English and Hindi correct-answer keys must agree before a
+        // question enters a test — scoring reads English first, so a divergent
+        // key would mark one language's students on the wrong option.
+        const enT = q.translations.find((t) => (t.language || "").toUpperCase().startsWith("EN"));
+        const hiT = q.translations.find((t) => (t.language || "").toUpperCase().startsWith("HI"));
+        if (bilingualKeysConflict(enT?.correctOptionIds, hiT?.correctOptionIds)) {
+          answerKeyMismatch.push(q.questionCode || q.id);
           continue;
         }
         const { primaryTrans } = resolveTestQuestionTranslations(q.translations);
@@ -144,7 +155,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         });
       }
 
-      return { duplicateDetailsList, alreadyAdded, missingStatement, toAdd };
+      return { duplicateDetailsList, alreadyAdded, missingStatement, answerKeyMismatch, toAdd };
     });
 
     if (toAdd.length > 0) {
@@ -169,11 +180,19 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       );
     }
 
-    if (toAdd.length === 0 && missingStatement.length > 0 && duplicateDetailsList.length === 0) {
+    if (toAdd.length === 0 && missingStatement.length > 0 && duplicateDetailsList.length === 0 && answerKeyMismatch.length === 0) {
       return apiError(
         `Cannot assign question(s) without a valid statement: ${missingStatement.join(", ")}`,
         422,
         { missingStatement }
+      );
+    }
+
+    if (toAdd.length === 0 && answerKeyMismatch.length > 0 && duplicateDetailsList.length === 0) {
+      return apiError(
+        `Cannot add question(s) whose English and Hindi correct answers differ — fix the answer key first: ${answerKeyMismatch.join(", ")}`,
+        422,
+        { details: { answerKeyMismatch } }
       );
     }
 
@@ -182,6 +201,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       rejected: {
         missing,
         missingStatement,
+        answerKeyMismatch,
         notVerified: [],
         alreadyAdded,
         duplicates: duplicateDetailsList,

@@ -255,7 +255,7 @@ export function DualColumnQuestionStudio({
       const trHi = question.translations?.find((t: any) => t.language === "HINDI");
       const optEn = (trEn?.options as any) || {};
       const optHi = (trHi?.options as any) || {};
-      const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "A";
+      const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "";
 
       setQuestionsMap((prev) => ({
         ...prev,

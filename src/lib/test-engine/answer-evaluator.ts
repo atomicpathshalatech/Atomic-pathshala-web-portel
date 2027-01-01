@@ -105,6 +105,28 @@ export function extractCorrectOptionKeys(question: QuestionWithTranslations): st
 }
 
 /**
+ * First raw scalar of an answer value, WITHOUT mapping digits to option letters.
+ * Used for INTEGER/NUMERIC comparison so "0"/"1"/"3.0" stay numbers.
+ */
+function firstScalar(raw: unknown): string {
+  if (Array.isArray(raw)) return String(raw[0] ?? "").trim();
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (t.startsWith("[") && t.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(t);
+        if (Array.isArray(parsed)) return String(parsed[0] ?? "").trim();
+      } catch {
+        // not JSON — fall through
+      }
+    }
+    return t;
+  }
+  if (raw === null || raw === undefined) return "";
+  return String(raw).trim();
+}
+
+/**
  * Robustly evaluates whether the student's selected answer matches the teacher's correct answer.
  */
 export function isAnswerCorrect(
@@ -112,23 +134,27 @@ export function isAnswerCorrect(
   selectedRaw: unknown,
   questionType?: string
 ): boolean {
+  // INTEGER / NUMERIC are compared as NUMBERS on the RAW values — BEFORE option
+  // normalization, which would otherwise map digits to option letters
+  // ("0"->"A", "3"->"C") and corrupt the comparison (Problem 3). So e.g.
+  // correct 0 vs student 1 is wrong, and correct 3 vs student "3.0" is right.
+  if (questionType === "INTEGER" || questionType === "NUMERIC") {
+    const sStr = firstScalar(selectedRaw);
+    const cStr = firstScalar(correctRaw);
+    if (!sStr || !cStr) return false;
+    const sVal = Number(sStr);
+    const cVal = Number(cStr);
+    if (Number.isFinite(sVal) && Number.isFinite(cVal)) {
+      return Math.abs(sVal - cVal) < 1e-9;
+    }
+    return sStr.toLowerCase() === cStr.toLowerCase();
+  }
+
   const selectedKeys = parseOptionIds(selectedRaw);
   if (selectedKeys.length === 0) return false;
 
   const correctKeys = parseOptionIds(correctRaw);
   if (correctKeys.length === 0) return false;
-
-  // If INTEGER / NUMERIC question type
-  if (questionType === "INTEGER" || questionType === "NUMERIC") {
-    const sStr = selectedKeys[0] || "";
-    const cStr = correctKeys[0] || "";
-    const sVal = parseFloat(sStr);
-    const cVal = parseFloat(cStr);
-    if (!isNaN(sVal) && !isNaN(cVal)) {
-      return Math.abs(sVal - cVal) < 0.0001;
-    }
-    return sStr.toLowerCase() === cStr.toLowerCase();
-  }
 
   // Single or multiple correct MCQ
   if (correctKeys.length !== selectedKeys.length) return false;

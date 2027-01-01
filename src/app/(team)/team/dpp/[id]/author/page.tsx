@@ -43,7 +43,7 @@ export default async function DppAuthorPage({ params }: { params: { id: string }
     const trHi = q.translations.find((t) => t.language === "HINDI");
     const optEn = (trEn?.options as any) || {};
     const optHi = (trHi?.options as any) || {};
-    const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "A";
+    const correct = (trEn?.correctOptionIds as any)?.[0] || (trHi?.correctOptionIds as any)?.[0] || "";
 
     initialQuestions.push({
       id: q.id,

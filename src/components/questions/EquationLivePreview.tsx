@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import "katex/dist/katex.min.css";
-import { renderFormulaContent } from "@/lib/test-portal/formula";
+import { renderFormulaContent, hasUnrenderedLatex } from "@/lib/test-portal/formula";
 
 interface EquationLivePreviewProps {
   content: string;
@@ -33,6 +33,10 @@ export function EquationLivePreview({
     }
   }, [content]);
 
+  // Honest badge: "Rendered" only when nothing raw (^{, _{, \cmd) is left in the
+  // visible output; otherwise tell the teacher to check the formula (Problem 1).
+  const rendered = useMemo(() => !hasUnrenderedLatex(html), [html]);
+
   // Render preview if there is content
   const hasMathOrFormula = useMemo(() => {
     if (!content || !content.trim()) return false;
@@ -56,8 +60,14 @@ export function EquationLivePreview({
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-500" />
           {label} (Live Preview)
         </span>
-        <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-          Rendered
+        <span
+          className={`text-[9px] px-1.5 py-0.5 rounded-md border font-bold ${
+            rendered
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+              : "bg-amber-50 text-amber-700 border-amber-300"
+          }`}
+        >
+          {rendered ? "Rendered" : "Check formula"}
         </span>
       </div>
 

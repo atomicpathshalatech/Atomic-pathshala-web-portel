@@ -65,9 +65,12 @@ export async function POST(request: NextRequest) {
       slotNumber,
     } = body;
 
+    // Drafts may be saved without an answer; never silently default to "A" (Problem 2).
     const resolvedCorrect = Array.isArray(correctAnswer)
-      ? correctAnswer.map((c: any) => String(c).toUpperCase())
-      : [String(correctAnswer || "A").toUpperCase()];
+      ? correctAnswer.map((c: any) => String(c).toUpperCase()).filter(Boolean)
+      : correctAnswer
+      ? [String(correctAnswer).toUpperCase()]
+      : [];
 
     const optEn = optionsEn || {};
     const optHi = optionsHi || {};

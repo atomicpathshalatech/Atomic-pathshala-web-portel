@@ -5,7 +5,7 @@ import { requirePermission, UnauthorizedError } from "@/lib/rbac/guard";
 import { PERMISSIONS } from "@/lib/rbac/permissions";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { prisma } from "@/lib/db";
-import { startGenerationJob } from "@/lib/ai-question-engine/job-runner";
+import { startGenerationJob, recoverStaleBatch } from "@/lib/ai-question-engine/job-runner";
 import { GenerationLanguage, NeetDifficulty } from "@/lib/ai-question-engine/types";
 
 // F-11: generous server-side limits on this expensive LLM endpoint. Sized for
@@ -25,6 +25,15 @@ export async function POST(request: NextRequest) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new UnauthorizedError();
     await requirePermission(session.user.id, PERMISSIONS.QUESTION_CREATE);
+
+    // Problem 4: recover THIS user's cut-off (stale) PROCESSING batches before
+    // counting running ones — otherwise a batch whose background job died blocks
+    // the teacher with a 429 forever, until someone opens that batch's job page.
+    const processing = await prisma.aiGenerationBatch.findMany({
+      where: { createdById: session.user.id, status: "PROCESSING" },
+      select: { id: true, status: true, updatedAt: true },
+    });
+    await Promise.all(processing.map((b) => recoverStaleBatch(b).catch(() => false)));
 
     // F-11: rate limit before doing any expensive work.
     const since = new Date(Date.now() - 60_000);

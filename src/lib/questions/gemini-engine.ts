@@ -4,6 +4,7 @@ import { geminiKeyManager, CostEstimateResult } from "@/lib/ai/gemini-key-manage
 import { GEMINI_TEXT_MODELS, classifyGeminiFailure, usableModels, isQuotaError, isQuotaOut, markQuotaOut, markModelBusy } from "@/lib/ai/gemini-models";
 import { hedge, rotated } from "@/lib/ai/hedge";
 import { validateAcademicSolution } from "@/lib/questions/academic-solution-validator";
+import { reconcileExtractedAnswer } from "@/lib/questions/answer-consistency";
 import {
   buildUnifiedSolutionPrompt,
   parseUnifiedSolutionResponse,
@@ -30,7 +31,16 @@ export interface ExtractedQuestionData {
     D: string;
     [key: string]: string;
   };
+  /** Empty when the answer could not be verified (Problem 2: never silently defaults to "A"). */
   correctAnswer: string[];
+  /** True only when the AI's answer and its own written solution agree. */
+  answerVerified?: boolean;
+  /** True when the AI's answer and its solution name different options — answer left empty, teacher must decide. */
+  answerMismatch?: boolean;
+  /** The letter the AI stated (before reconciliation), for the teacher to see. */
+  aiSuggestedAnswer?: string[];
+  /** The letter the written solution concludes (before reconciliation), for the teacher to see. */
+  solutionAnswer?: string[];
   solutionEn: string;
   solutionHi: string;
   hasFigure: boolean;
@@ -278,12 +288,15 @@ YOUR TASK (ALL-IN-ONE INGESTION IN A SINGLE RESPONSE):
      * If the image contains both: Extract both versions with 1:1 option alignment (Option 1 ↔ A, Option 2 ↔ B, etc.).
      * A translation must say exactly what the printed question says — no added names, formulas or hints — and keep every [FIGURE] marker in the same place.
    - Standard LaTeX notation $...$ for all inline math, equations, symbols, fractions, powers, and chemical formulas (e.g. $\\text{H}_2\\text{SO}_4$, $\\text{Ca}^{2+}$).
+   - WRAP OPTION MATH IN $...$ TOO: every option's formula must be inside $...$ exactly like the statement. e.g. an option printed "K=[A]^{1/2} [B]^{1/2} [C]^{-1}" must be written "$K=[A]^{1/2} [B]^{1/2} [C]^{-1}$". Never leave a power, subscript or fraction like ^{1/2} outside $...$.
     - EXACT TRANSCRIPTION (MOST IMPORTANT): copy the question and every option exactly as printed — same words, same order, same numbers and symbols. NEVER add a name, formula, explanation or any word that is not printed. Example: if the image shows a drawn ring structure with "The total degree of unsaturation of the following hydrocarbon is:", the statement is exactly that sentence followed by [FIGURE] — do NOT write "naphthalene" or "C10H8".
     - DRAWINGS ARE NEVER TURNED INTO TEXT: any drawn chemical structure (skeletal / ring / line-angle / Fischer / Newman / wedge-dash), reaction scheme drawing, diagram, graph, circuit, apparatus or picture is cropped from the image by the system. Put the marker [FIGURE] exactly where the drawing sits — in the statement, or as the option's text if that option is a drawing — in BOTH languages, and list each drawing in "figures" as {"place":"STATEMENT"|"A"|"B"|"C"|"D","box":[ymin,xmin,ymax,xmax]} with box normalized 0–1000 on the image, covering the whole drawing with its own atom/axis labels but not the surrounding text or the option label like (A).
     - Formulas that are TYPED as text in the image (e.g. H2SO4, CH3-CH2-OH, [Fe(CN)6]4-) are written in LaTeX inside $...$.
 
-2. SCIENTIFICALLY VERIFIED CORRECT ANSWER:
-   - Identify visibly marked answer or deduce the 100% scientifically correct option ("A", "B", "C", or "D"). Put in "correctAnswer": ["A"].
+2. SCIENTIFICALLY VERIFIED CORRECT ANSWER (decide this ONLY AFTER writing the full solution in step 3):
+   - First work the question out in the solution (step 3). Then state the option your own working proves correct in "correctAnswer" (e.g. ["C"]). The solution's final "Answer:" line and "correctAnswer" MUST name the same option.
+   - If the image has a visibly marked/printed answer key, report that letter.
+   - If you are NOT scientifically certain, leave "correctAnswer" as [] — do NOT guess and do NOT default to "A". An unverified answer must be left empty for the teacher to decide.
 
 3. ${SOLUTION_FORMAT_RULES}
 
@@ -296,9 +309,9 @@ RETURN STRICT JSON SCHEMA:
   "statementHi": "Hindi question statement with Devanagari and LaTeX math",
   "optionsEn": { "A": "...", "B": "...", "C": "...", "D": "..." },
   "optionsHi": { "A": "...", "B": "...", "C": "...", "D": "..." },
-  "correctAnswer": ["A"],
   "solutionEn": "${SOLUTION_EXAMPLE_EN}",
   "solutionHi": "${SOLUTION_EXAMPLE_HI}",
+  "correctAnswer": [],
   "hasFigure": false,
   "figureCaption": "",
   "figures": [],
@@ -361,7 +374,7 @@ RETURN STRICT JSON SCHEMA:
         C: parsed.optionsHi?.C || "",
         D: parsed.optionsHi?.D || "",
       },
-      correctAnswer: Array.isArray(parsed.correctAnswer) ? parsed.correctAnswer : [parsed.correctAnswer || "A"],
+      ...reconcileExtractedAnswer(parsed.correctAnswer, parsed.solutionEn || parsed.solutionHi, parsed.optionsEn),
       solutionEn: formatSolutionSpacing(parsed.solutionEn || ""),
       solutionHi: formatSolutionSpacing(parsed.solutionHi || ""),
       hasFigure: Boolean(parsed.hasFigure) || (Array.isArray(parsed.figures) && parsed.figures.length > 0),
@@ -432,8 +445,9 @@ YOUR TASK (ALL-IN-ONE INGESTION IN A SINGLE RESPONSE):
    - Convert math and equations to standard LaTeX ($...$).
    - CHEMICAL STRUCTURES & BRANCHING: Preserve exact carbon chain connectivity and branch attachment points. Use KaTeX $\\text{NC}-\\underset{\\begin{subarray}{c}|\\\\[-1pt]\\text{CHO}\\end{subarray}}{\\overset{\\begin{subarray}{c}\\text{CH}_3\\\\[-1pt]|\\end{subarray}}{\\text{C}}}-\\text{CH}_2-\\text{CH}_2-\\text{COOH}$ or clean monospace alignment.
 
-2. DEDUCE CORRECT ANSWER:
-   - Identify or deduce the 100% scientifically correct option in "correctAnswer": ["A"].
+2. DEDUCE CORRECT ANSWER (decide this ONLY AFTER writing the full solution in step 3):
+   - First work the question out in the solution (step 3). Then state the option your own working proves correct in "correctAnswer" (e.g. ["C"]). The solution's final "Answer:" line and "correctAnswer" MUST name the same option.
+   - If you are NOT scientifically certain, leave "correctAnswer" as [] — do NOT guess and do NOT default to "A". An unverified answer must be left empty for the teacher to decide.
 
 3. ${SOLUTION_FORMAT_RULES}
 
@@ -450,9 +464,9 @@ RETURN STRICT JSON SCHEMA:
   "statementHi": "...",
   "optionsEn": { "A": "...", "B": "...", "C": "...", "D": "..." },
   "optionsHi": { "A": "...", "B": "...", "C": "...", "D": "..." },
-  "correctAnswer": ["A"],
   "solutionEn": "${SOLUTION_EXAMPLE_EN}",
   "solutionHi": "${SOLUTION_EXAMPLE_HI}",
+  "correctAnswer": [],
   "subject": "Biology",
   "chapter": "Cell: The Unit of Life",
   "topic": "Cell Organelles",
@@ -487,7 +501,7 @@ RETURN STRICT JSON SCHEMA:
         C: parsed.optionsHi?.C || "",
         D: parsed.optionsHi?.D || "",
       },
-      correctAnswer: Array.isArray(parsed.correctAnswer) ? parsed.correctAnswer : [parsed.correctAnswer || "A"],
+      ...reconcileExtractedAnswer(parsed.correctAnswer, parsed.solutionEn || parsed.solutionHi, parsed.optionsEn),
       solutionEn: formatSolutionSpacing(parsed.solutionEn || ""),
       solutionHi: formatSolutionSpacing(parsed.solutionHi || ""),
       hasFigure: false,
@@ -588,7 +602,8 @@ export async function generateSubjectAwareSolution({
     sourceModule,
   });
 
-  const recommended = (v2.correct_option || correctAnswer || "A").toUpperCase();
+  // Never default to "A": an empty recommendedAnswer means the solver could not verify one.
+  const recommended = (v2.correct_option || correctAnswer || "").toUpperCase();
   const userAns = (userSelectedAnswer || "").toUpperCase();
   const hasMismatch = Boolean(userAns && v2.correct_option && userAns !== recommended);
 
@@ -761,7 +776,7 @@ export async function generateExpandedSolution(payload: any): Promise<any> {
     statementHi: payload.statementHi || "",
     optionsEn: payload.optionsEn || payload.options || {},
     optionsHi: payload.optionsHi || {},
-    correctAnswer: payload.correctAnswer || "A",
+    correctAnswer: payload.correctAnswer || "",
   });
 }
 
