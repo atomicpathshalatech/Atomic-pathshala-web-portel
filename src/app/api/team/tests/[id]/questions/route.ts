@@ -192,7 +192,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       return apiError(
         `Cannot add question(s) whose English and Hindi correct answers differ — fix the answer key first: ${answerKeyMismatch.join(", ")}`,
         422,
-        { answerKeyMismatch }
+        { details: { answerKeyMismatch } }
       );
     }
 

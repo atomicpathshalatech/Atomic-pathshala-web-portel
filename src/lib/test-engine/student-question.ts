@@ -52,11 +52,15 @@ export type StudentExamQuestion = {
  * Whitelists a built exam-room question to the student-safe fields only. Any
  * `correctOptionIds`, `solution`, or other field is dropped — the student's
  * device never receives the answer or solution before results are out.
+ *
+ * Generic over the caller's object so the projected value keeps the caller's
+ * type (the render paths already build exactly the student-safe shape); the
+ * runtime copy still includes ONLY the whitelisted keys.
  */
-export function pickStudentExamQuestion(q: Record<string, unknown>): StudentExamQuestion {
+export function pickStudentExamQuestion<T extends Record<string, unknown>>(q: T): T {
   const out: Record<string, unknown> = {};
   for (const key of STUDENT_QUESTION_FIELDS) {
     out[key] = q[key];
   }
-  return out as StudentExamQuestion;
+  return out as T;
 }
