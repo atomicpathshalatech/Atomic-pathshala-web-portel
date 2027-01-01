@@ -1,0 +1,220 @@
+{
+  "generatedAt": "2027-01-01T17:52:33.990Z",
+  "folder": "bseb-2023",
+  "totalPapers": 5,
+  "reconciledPapers": 4,
+  "incompletePapers": [
+    "mathematics-121.json"
+  ],
+  "papers": [
+    {
+      "file": "biology-119.json",
+      "filename": "biology_2023.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2023,
+      "examination": "INTERMEDIATE EXAMINATION - 2023 (ANNUAL)",
+      "subject": "Biology",
+      "subjectCode": "119",
+      "language": "hindi",
+      "totalPrintedPages": 21,
+      "pagesProvidedInScan": 21,
+      "declaredQuestions": 96,
+      "extractedQuestions": 96,
+      "missingQuestions": [],
+      "flaggedQuestions": 0,
+      "diagramsDetected": 0,
+      "answerKeyAvailable": false,
+      "reconciled": true,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6
+        }
+      ]
+    },
+    {
+      "file": "chemistry-118.json",
+      "filename": "chemistry_2023.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2023,
+      "examination": "INTERMEDIATE EXAMINATION-2023 (ANNUAL)",
+      "subject": "Chemistry (Elective)",
+      "subjectCode": "118",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 32,
+      "declaredQuestions": 96,
+      "extractedQuestions": 96,
+      "missingQuestions": [],
+      "flaggedQuestions": 1,
+      "diagramsDetected": 1,
+      "answerKeyAvailable": false,
+      "reconciled": true,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6
+        }
+      ]
+    },
+    {
+      "file": "english-105.json",
+      "filename": "english_2023.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2023,
+      "examination": "INTERMEDIATE EXAMINATION - 2023 (ANNUAL)",
+      "subject": "English",
+      "subjectCode": "105",
+      "language": "english",
+      "totalPrintedPages": 31,
+      "pagesProvidedInScan": 31,
+      "declaredQuestions": 107,
+      "extractedQuestions": 107,
+      "missingQuestions": [],
+      "flaggedQuestions": 0,
+      "diagramsDetected": 0,
+      "answerKeyAvailable": false,
+      "reconciled": true,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 100,
+          "extracted": 100
+        },
+        {
+          "code": "SECTION_B",
+          "declared": 7,
+          "extracted": 7
+        }
+      ]
+    },
+    {
+      "file": "hindi-106.json",
+      "filename": "hindi_2023.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2023,
+      "examination": "INTERMEDIATE EXAMINATION - 2023 (ANNUAL)",
+      "subject": "Hindi",
+      "subjectCode": "106",
+      "language": "hindi",
+      "totalPrintedPages": 29,
+      "pagesProvidedInScan": 29,
+      "declaredQuestions": 106,
+      "extractedQuestions": 106,
+      "missingQuestions": [],
+      "flaggedQuestions": 0,
+      "diagramsDetected": 0,
+      "answerKeyAvailable": false,
+      "reconciled": true,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 100,
+          "extracted": 100
+        },
+        {
+          "code": "SECTION_B",
+          "declared": 6,
+          "extracted": 6
+        }
+      ]
+    },
+    {
+      "file": "mathematics-121.json",
+      "filename": "mathematics_2023.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2023,
+      "examination": "INTERMEDIATE EXAMINATION-2023 (ANNUAL)",
+      "subject": "Mathematics (Elective)",
+      "subjectCode": "121/327",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 33,
+      "declaredQuestions": 138,
+      "extractedQuestions": 100,
+      "missingQuestions": [
+        "SECTION_B_SHORT:Q1",
+        "SECTION_B_SHORT:Q2",
+        "SECTION_B_SHORT:Q3",
+        "SECTION_B_SHORT:Q4",
+        "SECTION_B_SHORT:Q5",
+        "SECTION_B_SHORT:Q6",
+        "SECTION_B_SHORT:Q7",
+        "SECTION_B_SHORT:Q8",
+        "SECTION_B_SHORT:Q9",
+        "SECTION_B_SHORT:Q10",
+        "SECTION_B_SHORT:Q11",
+        "SECTION_B_SHORT:Q12",
+        "SECTION_B_SHORT:Q13",
+        "SECTION_B_SHORT:Q14",
+        "SECTION_B_SHORT:Q15",
+        "SECTION_B_SHORT:Q16",
+        "SECTION_B_SHORT:Q17",
+        "SECTION_B_SHORT:Q18",
+        "SECTION_B_SHORT:Q19",
+        "SECTION_B_SHORT:Q20",
+        "SECTION_B_SHORT:Q21",
+        "SECTION_B_SHORT:Q22",
+        "SECTION_B_SHORT:Q23",
+        "SECTION_B_SHORT:Q24",
+        "SECTION_B_SHORT:Q25",
+        "SECTION_B_SHORT:Q26",
+        "SECTION_B_SHORT:Q27",
+        "SECTION_B_SHORT:Q28",
+        "SECTION_B_SHORT:Q29",
+        "SECTION_B_SHORT:Q30",
+        "SECTION_B_LONG:Q31",
+        "SECTION_B_LONG:Q32",
+        "SECTION_B_LONG:Q33",
+        "SECTION_B_LONG:Q34",
+        "SECTION_B_LONG:Q35",
+        "SECTION_B_LONG:Q36",
+        "SECTION_B_LONG:Q37",
+        "SECTION_B_LONG:Q38"
+      ],
+      "flaggedQuestions": 1,
+      "diagramsDetected": 0,
+      "answerKeyAvailable": false,
+      "reconciled": false,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 100,
+          "extracted": 100
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 30,
+          "extracted": 0
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 8,
+          "extracted": 0
+        }
+      ]
+    }
+  ]
+}
