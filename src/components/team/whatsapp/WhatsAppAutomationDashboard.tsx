@@ -4,6 +4,8 @@ import React, { useState, useEffect } from "react";
 import { TomorrowScheduleAutomationCard } from "./TomorrowScheduleAutomationCard";
 import { CampaignBuilder } from "./CampaignBuilder";
 import { RateSettingsCard } from "./RateSettingsCard";
+import { LinkClicksView } from "./LinkClicksView";
+import { ConnectionChecklistCard } from "./ConnectionChecklistCard";
 import {
   MessageSquare,
   Users,
@@ -43,7 +45,7 @@ export function WhatsAppAutomationDashboard({
   currentUserName = null,
   currentUserPhone = null,
 }: WhatsAppAutomationDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"overview" | "new-campaign" | "schedule-digest" | "contacts" | "campaigns" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "new-campaign" | "schedule-digest" | "contacts" | "campaigns" | "link-clicks" | "settings">("overview");
   const [settings, setSettings] = useState(initialSettings);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -517,6 +519,16 @@ export function WhatsAppAutomationDashboard({
           >
             Campaigns
           </button>
+          <button
+            onClick={() => setActiveTab("link-clicks")}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              activeTab === "link-clicks"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            Link clicks
+          </button>
           {canManage && (
             <button
               onClick={() => setActiveTab("settings")}
@@ -942,9 +954,14 @@ export function WhatsAppAutomationDashboard({
         </div>
       )}
 
+      {/* Phase 6: "Clicked a link" CRM view */}
+      {activeTab === "link-clicks" && <LinkClicksView />}
+
       {/* TAB 4: AUTOMATION SETTINGS */}
       {activeTab === "settings" && canManage && (
         <form onSubmit={handleSaveSettings} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6 max-w-4xl">
+          {/* Phase 8: live connection checklist (Meta status, env-vs-DB, masked) */}
+          <ConnectionChecklistCard />
           <RateSettingsCard />
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">Central Automation Triggers & Schedule</h2>

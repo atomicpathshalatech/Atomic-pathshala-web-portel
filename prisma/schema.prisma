@@ -7852,16 +7852,47 @@ model WhatsAppCampaignRecipient {
   sentAt          DateTime?
   deliveredAt     DateTime?
   errorMessage    String?
+  // Phase 5: per-recipient click tracking. trackingToken is an unguessable
+  // random id; the tracked link is /r/<trackingToken>. No phone/name in the link.
+  trackingToken   String?             @unique
+  firstClickAt    DateTime?
+  lastClickAt     DateTime?
+  clickCount      Int                 @default(0)
+  // Phase 6: the CRM lead this recipient was matched to on first real click
+  // (scalar id only — no FK, so it stays additive and data-safe).
+  leadId          String?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   campaign        WhatsAppCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   contact         WhatsAppContact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  linkClicks      WhatsAppLinkClick[]
 
   @@unique([campaignId, phone])
   @@index([campaignId, status])
   @@index([contactId])
+  @@index([leadId])
   @@map("whatsapp_campaign_recipients")
+}
+
+// Phase 5 — one row per real (non-bot) click on a tracked link. First/last/count
+// are rolled up onto the recipient; these rows keep the detail for the timeline
+// and for filtering out bots, link previews and email scanners.
+model WhatsAppLinkClick {
+  id           String                    @id @default(cuid())
+  recipientId  String
+  campaignId   String
+  clickedAt    DateTime                  @default(now())
+  userAgent    String?
+  ipHash       String?
+  isBot        Boolean                   @default(false)
+
+  recipient    WhatsAppCampaignRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId])
+  @@index([campaignId])
+  @@index([clickedAt])
+  @@map("whatsapp_link_clicks")
 }
 
 // Phase 2: a locally-synced copy of the real approved templates read from Meta.
@@ -8686,6 +8717,7 @@ enum CRMActivityType {
   WHATSAPP_RECEIVED
   EMAIL_SENT
   SMS_SENT
+  LINK_CLICKED
   PAYMENT_LINK_SENT
   PAYMENT_RECEIVED
   ADMISSION_CREATED
