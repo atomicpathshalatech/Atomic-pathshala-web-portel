@@ -7,6 +7,11 @@ import {
   CRMFollowUpType,
 } from "@prisma/client";
 import { normalizePhoneNumber, generateLeadCode } from "./crm-service";
+import {
+  isPaymentDestination,
+  nextPriorityForClick,
+  clickScoreDelta,
+} from "./click-scoring";
 
 /**
  * Phase 6 — turn a tracked-link click into a CRM lead + timeline entry.
@@ -28,34 +33,16 @@ export interface CampaignClickInput {
   destination: string;
 }
 
-const PRIORITY_RANK: Record<string, number> = {
-  [CRMLeadPriority.COLD]: 1,
-  [CRMLeadPriority.WARM]: 2,
-  [CRMLeadPriority.HOT]: 3,
-};
-
-/** A payment / checkout / enrol destination means buying intent → HOT. */
-function isPaymentDestination(url: string): boolean {
-  return /checkout|payment|\/pay\b|\bpay\b|buy|enroll|enrol|subscribe|razorpay|cashfree|admission/i.test(
-    url
-  );
-}
-
 /** WhatsApp click → WHATSAPP source; email/SMS have no dedicated enum → OTHER. */
 function sourceForChannels(channels: string[]): CRMLeadSource {
   if (channels?.includes("WHATSAPP")) return CRMLeadSource.WHATSAPP;
   return CRMLeadSource.OTHER;
 }
 
-/** Only ever raise priority, never lower it. */
-function raisePriority(current: CRMLeadPriority, target: CRMLeadPriority): CRMLeadPriority {
-  return (PRIORITY_RANK[target] ?? 0) > (PRIORITY_RANK[current] ?? 0) ? target : current;
-}
-
 export async function handleCampaignClick(input: CampaignClickInput): Promise<{ leadId: string } | null> {
   const { cleanPhone, phone } = normalizePhoneNumber(input.phone);
   const payment = isPaymentDestination(input.destination);
-  const scoreDelta = payment ? 20 : 10;
+  const scoreDelta = clickScoreDelta(payment);
   const channelSource = sourceForChannels(input.channels);
   const followUpTitle = `Call — opened "${input.campaignName}"`;
   const activityTitle = `Link sent to ${input.name || phone} was opened`;
@@ -90,10 +77,7 @@ export async function handleCampaignClick(input: CampaignClickInput): Promise<{ 
     });
     lead = created;
   } else {
-    const nextPriority = raisePriority(
-      lead.priority,
-      payment ? CRMLeadPriority.HOT : CRMLeadPriority.WARM
-    );
+    const nextPriority = nextPriorityForClick(lead.priority, payment) as CRMLeadPriority;
     const tags = Array.from(new Set([...(lead.tags || []), input.campaignName]));
     await prisma.cRMLead.update({
       where: { id: lead.id },

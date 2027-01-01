@@ -3,6 +3,7 @@ import { buildMetaGraphUrl, getWhatsAppEnvConfig, maskSecret } from "./config";
 import { getWhatsAppSettings } from "./settings";
 import { listStoredTemplates } from "./meta-templates";
 import { getPromotionalSmsStatus } from "./sms-status";
+import { computeCost } from "./cost-core";
 import type { WhatsAppAutomationSettingsData } from "./types";
 
 /**
@@ -275,18 +276,6 @@ export function estimateCampaignCost(
   settings: WhatsAppAutomationSettingsData
 ): CostEstimate {
   const ratePaise = category === "UTILITY" ? settings.utilityRatePaise : settings.marketingRatePaise;
-  const basePaise = Math.max(0, Math.round(count)) * ratePaise;
-  const gstPercent = settings.gstPercent ?? 18;
-  const gstPaise = Math.round((basePaise * gstPercent) / 100);
-  const totalPaise = basePaise + gstPaise;
-  return {
-    count,
-    category,
-    ratePaise,
-    basePaise,
-    gstPercent,
-    gstPaise,
-    totalPaise,
-    totalRupees: totalPaise / 100,
-  };
+  const c = computeCost(count, ratePaise, settings.gstPercent ?? 18);
+  return { ...c, category };
 }

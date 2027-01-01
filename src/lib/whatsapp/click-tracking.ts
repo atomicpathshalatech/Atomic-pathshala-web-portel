@@ -2,6 +2,10 @@ import "server-only";
 import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { getAppBaseUrl } from "@/lib/email/app-url";
+import { generateTrackingToken, trackedLink, isBotUserAgent } from "./click-core";
+
+// Re-export the pure helpers so existing importers keep working.
+export { generateTrackingToken, isBotUserAgent };
 
 /**
  * Phase 5 — click tracking.
@@ -11,28 +15,14 @@ import { getAppBaseUrl } from "@/lib/email/app-url";
  * the token up, records the click, and redirects to the destination stored on
  * the CAMPAIGN (never a destination read from the URL). A forwarded link can be
  * tapped by someone else, so we say "link sent to X was opened", not "X clicked".
+ *
+ * The pure helpers (token, bot detection, link building) live in ./click-core
+ * so they can be unit-tested without prisma.
  */
-
-/** Unguessable, URL-safe token (~24 chars). */
-export function generateTrackingToken(): string {
-  return crypto.randomBytes(18).toString("base64url");
-}
 
 /** The tracked link for a token, used in email/SMS and as the WhatsApp button suffix base. */
 export function trackedLinkForToken(token: string): string {
-  return `${getAppBaseUrl()}/r/${token}`;
-}
-
-/**
- * Bots, link previews and in-app scanners open the link without a human tapping
- * it. We still record the row (isBot=true) but never count it or touch the CRM.
- */
-const BOT_UA_RE =
-  /bot|crawler|spider|crawling|facebookexternalhit|facebot|whatsapp|telegrambot|slackbot|slack-imgproxy|discordbot|twitterbot|linkedinbot|embedly|quora link preview|pinterest|redditbot|applebot|googlebot|bingbot|yandex|baiduspider|duckduckbot|curl|wget|python-requests|python-urllib|go-http-client|headlesschrome|phantomjs|preview|scanner|proofpoint|barracuda|mimecast|microsoft office|ms-office|outlook/i;
-
-export function isBotUserAgent(ua: string | null | undefined): boolean {
-  if (!ua) return true; // no UA at all is almost always an automated fetch
-  return BOT_UA_RE.test(ua);
+  return trackedLink(getAppBaseUrl(), token);
 }
 
 function hashIp(ip: string | null | undefined): string | null {
