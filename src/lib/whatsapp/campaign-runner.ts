@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { WhatsAppMessageType, WhatsAppQueueStatus } from "@prisma/client";
 import { queueWhatsAppMessage } from "./engine";
 import type { SendAuthorization } from "@/lib/messaging/send-gate";
+import { generateTrackingToken, trackedLinkForToken } from "./click-tracking";
 
 /**
  * Phase 4 — reliable delivery.
@@ -21,6 +22,11 @@ type CampaignRow = {
   templateName: string;
   templateParams: unknown;
   messageText: string | null;
+  mediaUrl: string | null;
+  buttonUrl: string | null;
+  buttonText: string | null;
+  templateLanguage: string | null;
+  channels: string[];
   targetBatchId: string | null;
   targetTags: string[];
   enqueueCursor: string | null;
@@ -61,6 +67,11 @@ export async function materializeCampaignChunk(
       templateName: true,
       templateParams: true,
       messageText: true,
+      mediaUrl: true,
+      buttonUrl: true,
+      buttonText: true,
+      templateLanguage: true,
+      channels: true,
       targetBatchId: true,
       targetTags: true,
       enqueueCursor: true,
@@ -103,19 +114,41 @@ export async function materializeCampaignChunk(
     return { enqueued: 0, done: true };
   }
 
+  const hasButton = Boolean(campaign.buttonUrl && campaign.buttonUrl.trim());
+
   let enqueued = 0;
   for (const contact of contacts) {
     const idempotencyKey = `campaign:${campaign.id}:contact:${contact.id}`;
+    // Phase 5: a per-recipient unguessable token. The tracked link is
+    // <base>/r/<token>; on WhatsApp the token is the dynamic suffix of the
+    // template's URL button, in email/SMS it is the whole link.
+    const token = generateTrackingToken();
+    const trackedLink = trackedLinkForToken(token);
+
+    // The queue stores the plain body (used for MOCK / non-template / caption).
+    // Append the tracked link so even a plain-text send carries it.
+    let bodyText = campaign.messageText || `Broadcast from campaign ${campaign.name}`;
+    if (hasButton) bodyText = `${bodyText}\n\n${campaign.buttonText || "Open"}: ${trackedLink}`;
+
     const queueRes = await queueWhatsAppMessage({
       recipientPhone: contact.phone,
       recipientName: contact.name,
       messageType: WhatsAppMessageType.CAMPAIGN_BROADCAST,
       templateName: campaign.templateName,
       templateData: (campaign.templateParams as Record<string, unknown>) || null,
-      bodyText: campaign.messageText || `Broadcast from campaign ${campaign.name}`,
+      bodyText,
       idempotencyKey,
       sendAuthorization: authorization,
-      metadata: { campaignId: campaign.id, contactId: contact.id },
+      // Phase 5: the media header + tracked button suffix travel in metadata so
+      // the dispatcher can pass them to the provider (they are NOT body params).
+      metadata: {
+        campaignId: campaign.id,
+        contactId: contact.id,
+        mediaUrl: campaign.mediaUrl || undefined,
+        headerFormat: campaign.mediaUrl ? "IMAGE" : undefined,
+        buttonUrlSuffix: hasButton ? token : undefined,
+        templateLang: campaign.templateLanguage || undefined,
+      },
     });
 
     await prisma.whatsAppCampaignRecipient.upsert({
@@ -126,6 +159,7 @@ export async function materializeCampaignChunk(
         contactId: contact.id,
         phone: contact.phone,
         name: contact.name,
+        trackingToken: token,
         queueMessageId: queueRes?.queueItem?.id || null,
         status: WhatsAppQueueStatus.PENDING,
       },

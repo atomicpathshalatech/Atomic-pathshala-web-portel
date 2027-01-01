@@ -1,6 +1,9 @@
 import "server-only";
-import { buildMetaGraphUrl, getWhatsAppEnvConfig } from "./config";
+import { buildMetaGraphUrl, getWhatsAppEnvConfig, maskSecret } from "./config";
 import { getWhatsAppSettings } from "./settings";
+import { listStoredTemplates } from "./meta-templates";
+import { getPromotionalSmsStatus } from "./sms-status";
+import { computeCost } from "./cost-core";
 import type { WhatsAppAutomationSettingsData } from "./types";
 
 /**
@@ -99,6 +102,162 @@ export async function getConnectionInfo(): Promise<ConnectionInfo> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Phase 8 — live connection checklist for the Settings tab.
+// Each item says whether it is OK, what the value is, and what to do if red.
+// Token/secret values are always masked; env-vs-db source is shown (point 18).
+// ---------------------------------------------------------------------------
+
+export interface ChecklistItem {
+  key: string;
+  label: string;
+  ok: boolean | null; // null = informational / not applicable
+  value: string | null;
+  source?: "database" | "env" | null;
+  hint: string | null; // what to do when red
+}
+
+export interface ConnectionChecklist {
+  provider: string;
+  configured: boolean;
+  items: ChecklistItem[];
+  generatedAt: string;
+}
+
+export async function getConnectionChecklist(): Promise<ConnectionChecklist> {
+  const env = getWhatsAppEnvConfig();
+  const settings = await getWhatsAppSettings();
+  const info = await getConnectionInfo();
+  const sms = getPromotionalSmsStatus();
+  const { tokenSource, phoneIdSource } = resolveSources(settings, env);
+
+  const items: ChecklistItem[] = [];
+
+  // 1. Provider / number connected
+  items.push({
+    key: "provider",
+    label: "Provider & number",
+    ok: info.configured,
+    value: info.configured
+      ? `${info.provider}${info.displayPhone ? ` · ${info.displayPhone}` : ""}`
+      : info.provider,
+    hint: info.configured ? null : info.note || "Connect the WhatsApp number in Meta and set the env vars.",
+  });
+
+  // 2. Sender name + approval — what the student actually sees
+  items.push({
+    key: "senderName",
+    label: "Sender name (what students see)",
+    ok: info.senderName ? true : info.configured ? false : null,
+    value: info.senderName || info.displayPhone || null,
+    hint: info.senderName
+      ? null
+      : "Meta has not approved a display name yet — students will see the phone number. Submit a display name in WhatsApp Manager.",
+  });
+
+  // 3. Quality rating
+  items.push({
+    key: "quality",
+    label: "Quality rating",
+    ok: info.qualityRating ? info.qualityRating === "GREEN" : null,
+    value: info.qualityRating,
+    hint:
+      info.qualityRating && info.qualityRating !== "GREEN"
+        ? "Quality is not GREEN — reduce promotional volume and avoid content users block/report."
+        : null,
+  });
+
+  // 4. Daily messaging limit
+  items.push({
+    key: "dailyLimit",
+    label: "Today's messaging limit (Meta tier)",
+    ok: info.dailyLimit != null ? true : null,
+    value: info.messagingLimitTier
+      ? `${info.messagingLimitTier}${info.dailyLimit ? ` (~${info.dailyLimit}/day)` : ""}`
+      : null,
+    hint: null,
+  });
+
+  // 5. Templates
+  let approved = 0;
+  let totalTemplates = 0;
+  try {
+    const all = await listStoredTemplates();
+    totalTemplates = all.length;
+    approved = all.filter((t: { status: string }) => t.status === "APPROVED").length;
+  } catch {
+    /* ignore */
+  }
+  items.push({
+    key: "templates",
+    label: "Approved templates",
+    ok: approved > 0 ? true : totalTemplates > 0 ? false : null,
+    value: totalTemplates > 0 ? `${approved} approved of ${totalTemplates}` : "none synced",
+    hint:
+      approved === 0
+        ? "No approved templates. Sync from Meta, or create and get a template approved before sending."
+        : null,
+  });
+
+  // 6. Webhook (delivery/read receipts + inbound STOP)
+  items.push({
+    key: "webhook",
+    label: "Webhook configured",
+    ok: Boolean(env.webhookVerifyToken && env.appSecret),
+    value: env.webhookVerifyToken ? "verify token set" : "missing",
+    hint:
+      env.webhookVerifyToken && env.appSecret
+        ? null
+        : "Set WHATSAPP_WEBHOOK_VERIFY_TOKEN and WHATSAPP_APP_SECRET, and point Meta's webhook at /api/whatsapp/webhook, so delivery/read and STOP replies are received.",
+  });
+
+  // 7. Access token — masked, with its source
+  items.push({
+    key: "token",
+    label: "Access token",
+    ok: tokenSource != null,
+    value: tokenSource === "database" ? maskSecret(settings.apiKey) : maskSecret(env.accessToken),
+    source: tokenSource,
+    hint:
+      tokenSource === "database"
+        ? "A token saved in the database is overriding the Vercel env var. Clear the DB value to use the env token."
+        : tokenSource
+          ? null
+          : "No access token found in the database or the environment.",
+  });
+
+  // 8. Phone number id — with its source
+  items.push({
+    key: "phoneId",
+    label: "Phone number ID",
+    ok: phoneIdSource != null,
+    value: phoneIdSource === "database" ? maskSecret(settings.phoneNumberId) : maskSecret(env.phoneNumberId),
+    source: phoneIdSource,
+    hint:
+      phoneIdSource === "database"
+        ? "A phone number id saved in the database is overriding the env var. Clear the DB value to use the env one."
+        : phoneIdSource
+          ? null
+          : "No phone number id found in the database or the environment.",
+  });
+
+  // 9. Promotional SMS (honest — not set up if DLT missing)
+  items.push({
+    key: "sms",
+    label: "Promotional SMS (DLT)",
+    ok: sms.configured,
+    value: sms.configured ? sms.provider : "Not set up",
+    hint: sms.reason,
+  });
+
+  return {
+    provider: info.provider,
+    configured: info.configured,
+    items,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 export interface CostEstimate {
   count: number;
   category: "MARKETING" | "UTILITY";
@@ -117,18 +276,6 @@ export function estimateCampaignCost(
   settings: WhatsAppAutomationSettingsData
 ): CostEstimate {
   const ratePaise = category === "UTILITY" ? settings.utilityRatePaise : settings.marketingRatePaise;
-  const basePaise = Math.max(0, Math.round(count)) * ratePaise;
-  const gstPercent = settings.gstPercent ?? 18;
-  const gstPaise = Math.round((basePaise * gstPercent) / 100);
-  const totalPaise = basePaise + gstPaise;
-  return {
-    count,
-    category,
-    ratePaise,
-    basePaise,
-    gstPercent,
-    gstPaise,
-    totalPaise,
-    totalRupees: totalPaise / 100,
-  };
+  const c = computeCost(count, ratePaise, settings.gstPercent ?? 18);
+  return { ...c, category };
 }

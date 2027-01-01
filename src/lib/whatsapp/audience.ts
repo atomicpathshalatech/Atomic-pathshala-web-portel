@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { sanitizeIndianPhoneNumber } from "./provider";
+import { hasPermission, classifyRecipient } from "./audience-core";
 
 /**
  * Phase 2 — resolve a campaign audience from the builder's selectors and report
@@ -84,7 +85,7 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
       continue;
     }
     // Permission = an explicit consent record OR a linked student (registration).
-    const permission = Boolean(c.consentSource) || Boolean(c.studentId);
+    const permission = hasPermission(c);
     byPhone.set(key, { name: c.name, phone: c.phone, status: c.status, fromContact: true, permission });
   }
 
@@ -114,12 +115,13 @@ export async function computeAudience(spec: AudienceSpec): Promise<AudienceCount
   let noPermission = 0;
   const sample: { name: string; phone: string }[] = [];
   for (const [, v] of byPhone) {
-    if (v.status === "OPTED_OUT") {
+    const cls = classifyRecipient(v);
+    if (cls === "optedOut") {
       optedOut++;
       continue;
     }
-    if (v.status === "INVALID") continue;
-    if (!v.permission) {
+    if (cls === "invalid") continue;
+    if (cls === "noPermission") {
       // Stays in the list, but cannot receive promotions (Meta needs opt-in).
       noPermission++;
       continue;

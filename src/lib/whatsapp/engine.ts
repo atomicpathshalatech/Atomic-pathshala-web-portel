@@ -256,6 +256,9 @@ export async function processWhatsAppQueue(batchSize: number = 25) {
       continue;
     }
 
+    // Phase 5: the campaign image header + tracked button suffix ride in
+    // metadata (they are not body params). Thread them to the provider.
+    const md = (item.metadata as Record<string, any> | null) || {};
     try {
       const result = await sendWhatsAppMessage({
         to: item.recipientPhone,
@@ -263,6 +266,10 @@ export async function processWhatsAppQueue(batchSize: number = 25) {
         templateName: item.templateName || undefined,
         templateParams: item.templateData as any,
         bodyText: item.bodyText,
+        mediaUrl: md.mediaUrl || undefined,
+        headerFormat: md.headerFormat || undefined,
+        buttonUrlSuffix: md.buttonUrlSuffix || undefined,
+        templateLang: md.templateLang || undefined,
         idempotencyKey: item.idempotencyKey,
         metadata: item.metadata as any,
         // Re-verify at dispatch: rows queued before this deploy (and any
