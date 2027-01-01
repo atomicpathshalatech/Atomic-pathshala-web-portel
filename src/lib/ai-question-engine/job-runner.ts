@@ -644,16 +644,24 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
         where: { id: batchId },
         data: { progress: 42, currentStep: `Generating most-expected set (${expectedN})...` },
       });
-      const expectedSet =
-        expectedN > 0
-          ? await defaultAiProvider.generateQuestions({
-              ...baseGenParams,
-              questionTypeCounts: scaleTypeCounts(questionTypeCounts, params.totalQuestions, expectedN),
-              sourceText: pyqText || sourceText || undefined,
-              customInstruction: withExpectedGoal(params.customInstruction),
-              deadlineMs: startedAt + GENERATE_BUDGET_MS,
-            })
-          : [];
+      // Problem 4: a failed most-expected pass must NOT discard the coverage set
+      // already generated — keep what we have instead of losing the whole batch.
+      let expectedSet: RawAiGeneratedQuestion[] = [];
+      if (expectedN > 0) {
+        try {
+          expectedSet = await defaultAiProvider.generateQuestions({
+            ...baseGenParams,
+            questionTypeCounts: scaleTypeCounts(questionTypeCounts, params.totalQuestions, expectedN),
+            sourceText: pyqText || sourceText || undefined,
+            customInstruction: withExpectedGoal(params.customInstruction),
+            deadlineMs: startedAt + GENERATE_BUDGET_MS,
+          });
+        } catch (expErr) {
+          console.warn(
+            `[job-runner] most-expected pass failed, keeping the ${coverageSet.length} coverage questions: ${(expErr as Error)?.message || expErr}`
+          );
+        }
+      }
       for (const q of expectedSet) (q as any).setType = "MOST_EXPECTED";
 
       rawQuestions = [...coverageSet, ...expectedSet];
@@ -767,7 +775,11 @@ async function runGenerationJobWorker(batchId: string, params: StartJobParams, s
       const snapshot: QuestionSnapshot = {
         statement: q.statementEn || q.statementHi || "",
         options: (q.optionsEn as Record<string, string>) || {},
-        storedAnswer: Array.isArray(q.correctAnswer) ? q.correctAnswer : [String(q.correctAnswer || "A")],
+        storedAnswer: Array.isArray(q.correctAnswer)
+          ? q.correctAnswer
+          : q.correctAnswer
+          ? [String(q.correctAnswer)]
+          : [], // Problem 2/4: never validate a generated question as if the answer were "A".
         solution: q.solutionEn || q.solutionHi || "",
         subject: q.subject,
         chapter: q.chapter,
