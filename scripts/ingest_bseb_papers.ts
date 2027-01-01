@@ -306,7 +306,7 @@ async function ingestFolder(yearDir: string) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const folders = args.length > 0 ? args : ["bseb-2026", "bseb-2025", "bseb-2024"];
+  const folders = args.length > 0 ? args : ["bseb-2026", "bseb-2025", "bseb-2024", "bseb-2023", "bseb-2022"];
   for (const folder of folders) {
     await ingestFolder(folder);
   }

@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2027-01-01T17:52:33.972Z",
+  "folder": "bseb-2022",
+  "totalPapers": 1,
+  "reconciledPapers": 1,
+  "incompletePapers": [],
+  "papers": [
+    {
+      "file": "physics-117.json",
+      "filename": "physics_sentup_2022.pdf",
+      "board": "BIHAR_BOARD",
+      "year": 2022,
+      "examination": "INTERMEDIATE SENT-UP EXAMINATION - 2022",
+      "subject": "Physics (Elective)",
+      "subjectCode": "117",
+      "language": "bilingual",
+      "totalPrintedPages": 32,
+      "pagesProvidedInScan": 32,
+      "declaredQuestions": 96,
+      "extractedQuestions": 96,
+      "missingQuestions": [],
+      "flaggedQuestions": 0,
+      "diagramsDetected": 2,
+      "answerKeyAvailable": false,
+      "reconciled": true,
+      "sections": [
+        {
+          "code": "SECTION_A",
+          "declared": 70,
+          "extracted": 70
+        },
+        {
+          "code": "SECTION_B_SHORT",
+          "declared": 20,
+          "extracted": 20
+        },
+        {
+          "code": "SECTION_B_LONG",
+          "declared": 6,
+          "extracted": 6
+        }
+      ]
+    }
+  ]
+}
