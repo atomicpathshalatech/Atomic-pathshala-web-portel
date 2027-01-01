@@ -200,6 +200,19 @@ export interface ReconciledAnswer {
 }
 
 /**
+ * True when a question's English and Hindi correct-answer keys are BOTH set and
+ * name different options (Problem 3). Scoring reads English first, so such a
+ * question must not enter a test. Returns false when either side is empty
+ * (nothing to contradict).
+ */
+export function bilingualKeysConflict(enRaw: unknown, hiRaw: unknown): boolean {
+  const en = normalizeKeys(enRaw);
+  const hi = normalizeKeys(hiRaw);
+  if (!en.length || !hi.length) return false;
+  return en.length !== hi.length || !en.every((k) => hi.includes(k));
+}
+
+/**
  * Reconciles the AI's stated correct option with the option its own written
  * solution actually concludes (Problem 2). It NEVER defaults to "A": an answer
  * that cannot be verified is returned empty so the teacher must confirm one

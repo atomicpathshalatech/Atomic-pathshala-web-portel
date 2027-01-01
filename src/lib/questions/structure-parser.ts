@@ -270,7 +270,7 @@ function isSubStatementBlock(stemBefore: string, extracted: Partial<OptionMap>):
   );
 }
 
-export function stripEmbeddedOptions(
+function stripEmbeddedOptionsImpl(
   statement: string,
   existingOptions?: Record<string, string> | null
 ): SplitResult {
@@ -425,6 +425,22 @@ export function stripEmbeddedOptions(
 }
 
 /**
+ * Public entry point. A cleaner must NEVER delete a question's text: if stripping
+ * would leave an empty stem while the input had real content, the original
+ * statement is kept untouched (Problem 3).
+ */
+export function stripEmbeddedOptions(
+  statement: string,
+  existingOptions?: Record<string, string> | null
+): SplitResult {
+  const res = stripEmbeddedOptionsImpl(statement, existingOptions);
+  if (typeof statement === "string" && statement.trim() && !res.cleanStem.trim()) {
+    return { cleanStem: statement, hasRemovedEmbeddedOptions: false };
+  }
+  return res;
+}
+
+/**
  * Formats Assertion-Reason questions with bold labels and distinct paragraphs
  */
 export function formatAssertionReason(
@@ -487,7 +503,8 @@ export function normalizeQuestionStatement(
   ) {
     const res = parseAndFormatMatchColumn(statement, existingOptions);
     return {
-      cleanStatement: res.cleanStatement,
+      // Never lose the statement if match-column parsing empties it (Problem 3).
+      cleanStatement: res.cleanStatement?.trim() ? res.cleanStatement : statement,
       cleanOptions: res.extractedOptions,
       detectedType: "MATCH_COLUMN",
     };
