@@ -223,11 +223,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // No silent "A": an unverified question keeps an empty answer key (Problem 2).
     const resolvedCorrectOptionIds = Array.isArray(correctAnswer)
       ? correctAnswer
       : Array.isArray(correctOptionIds)
       ? correctOptionIds
-      : [correctAnswer || correctOptionIds || "A"];
+      : correctAnswer || correctOptionIds
+      ? [correctAnswer || correctOptionIds]
+      : [];
 
     if (!subject?.trim()) {
       return apiError("Subject is required.", 400);

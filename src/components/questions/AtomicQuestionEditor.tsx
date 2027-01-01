@@ -99,7 +99,8 @@ export function AtomicQuestionEditor({
   const translationHi = initialQuestion?.translations?.find((t: any) => t.language === "HINDI");
   const optionsEnData = translationEn?.options || {};
   const optionsHiData = translationHi?.options || {};
-  const initialCorrect = translationEn?.correctOptionIds?.[0] || translationHi?.correctOptionIds?.[0] || "A";
+  // No silent "A": unverified questions start unselected (Problem 2). Existing questions keep their stored answer.
+  const initialCorrect = translationEn?.correctOptionIds?.[0] || translationHi?.correctOptionIds?.[0] || "";
 
   // Reference Images (Permanent Source Verification)
   const [questionImagePreview, setQuestionImagePreview] = useState<string | null>(initialQuestion?.referenceImageUrl || null);

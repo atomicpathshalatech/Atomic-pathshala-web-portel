@@ -186,6 +186,56 @@ export interface ConsistencyResult {
   reason?: string;
 }
 
+export interface ReconciledAnswer {
+  /** Empty when the answer could not be verified — the caller shows "Answer not verified". */
+  correctAnswer: string[];
+  /** True only when the AI's answer and its own written solution agree. */
+  answerVerified: boolean;
+  /** True when the AI's answer and its solution name different options. */
+  answerMismatch: boolean;
+  /** The option(s) the AI stated, before reconciliation. */
+  aiSuggestedAnswer: string[];
+  /** The option(s) the written solution concludes, before reconciliation. */
+  solutionAnswer: string[];
+}
+
+/**
+ * Reconciles the AI's stated correct option with the option its own written
+ * solution actually concludes (Problem 2). It NEVER defaults to "A": an answer
+ * that cannot be verified is returned empty so the teacher must confirm one
+ * before the question is used.
+ *  - agree               -> fill, answerVerified = true
+ *  - AI letter only      -> fill the AI's letter, not independently verified
+ *  - solution names one  -> fill only when the solution explicitly/parenthetically names it
+ *  - differ / nothing    -> leave empty; answerMismatch set when they differ; both surfaced to the teacher
+ */
+export function reconcileExtractedAnswer(
+  rawAiAnswer: unknown,
+  solution: string | null | undefined,
+  options: unknown
+): ReconciledAnswer {
+  const aiKeys = normalizeKeys(rawAiAnswer);
+  const { keys: solKeys, confidence } = deriveConcludedOption(solution, options);
+  const strong = confidence === "explicit" || confidence === "parenthetical";
+  const base = { aiSuggestedAnswer: aiKeys, solutionAnswer: solKeys };
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+  if (aiKeys.length && solKeys.length) {
+    if (same(aiKeys, solKeys)) {
+      return { ...base, correctAnswer: aiKeys, answerVerified: true, answerMismatch: false };
+    }
+    // They disagree — never guess; leave empty and surface both to the teacher.
+    return { ...base, correctAnswer: [], answerVerified: false, answerMismatch: true };
+  }
+  if (aiKeys.length && !solKeys.length) {
+    return { ...base, correctAnswer: aiKeys, answerVerified: false, answerMismatch: false };
+  }
+  if (!aiKeys.length && solKeys.length && strong) {
+    return { ...base, correctAnswer: solKeys, answerVerified: false, answerMismatch: false };
+  }
+  return { ...base, correctAnswer: [], answerVerified: false, answerMismatch: false };
+}
+
 const NON_OPTION_TYPES = new Set(["INTEGER", "NUMERIC", "NUMERICAL"]);
 
 /**

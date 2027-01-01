@@ -346,8 +346,9 @@ export async function POST(request: NextRequest) {
         const msg = geminiErr?.message || String(geminiErr);
         console.warn(`[Questions AI Route] Gemini solution generation error (${durationMs}ms): ${msg}. Engaging academic fallback...`);
 
-        // Fallback: Generate structured academic solution template
-        const fallbackAns = correctAnswer || "A";
+        // Fallback: structured academic template. This is a FAILED generation,
+        // not a verified solution — never default the answer to "A" (Problem 2).
+        const fallbackAns = correctAnswer || "";
         const fallbackOutput = validateAcademicSolution({
           subject,
           statementEn: statementEn || statementHi,
@@ -367,7 +368,8 @@ export async function POST(request: NextRequest) {
             recommendedAnswer: fallbackOutput.recommendedAnswer,
             answerMismatch: false,
             isFallback: true,
-            fallbackNotice: "Generated using Academic Template Engine due to upstream AI rate limit.",
+            solutionFailed: true,
+            fallbackNotice: "AI solution generation failed (upstream rate limit) — this is an unverified template, not a finished solution. Please write/verify the solution manually.",
           },
         });
       }

@@ -13,14 +13,16 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { classifyProviderFailure, providerKeyHealth } from "@/lib/ai/provider-health";
 
+// Strongest/most-reliable first, the fast "last resort" lite models last — so
+// extraction and solving no longer START on the light model (Problem 2d).
 export const GEMINI_TEXT_MODELS = [
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-flash-lite-latest",
-  "gemini-flash-latest",
   "gemini-3.6-flash",
   "gemini-3.7-flash",
+  "gemini-flash-latest",
+  "gemini-3-flash-preview",
+  "gemini-flash-lite-latest",
   "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
 ] as const;
 
 /** A fast model for small, simple jobs (translation checks, short replies). */
