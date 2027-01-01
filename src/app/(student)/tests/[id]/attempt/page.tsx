@@ -11,6 +11,7 @@ import { ExamRunner } from "@/components/student/ExamRunner";
 import { UpcomingTestWaitingRoom } from "@/components/student/UpcomingTestWaitingRoom";
 import { publishDueTests } from "@/lib/tests/scheduled-publish";
 import { examQuestions, finalizeReattempt, reattemptAnswers, reattemptDeadlineMs } from "@/lib/test-engine/reattempts";
+import { pickStudentExamQuestion } from "@/lib/test-engine/student-question";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -194,7 +195,8 @@ export default async function TestAttemptPage({
           statement: enTrans?.statement || hiTrans?.statement,
         });
 
-    return {
+    // Whitelist to student-safe fields — never ships correctOptionIds/solution (Problem 5).
+    return pickStudentExamQuestion({
       id: q.id,
       order: sq.order,
       subject: q.subject || test.batchSchedule?.subject || "General",
@@ -212,7 +214,7 @@ export default async function TestAttemptPage({
       imageUrl: validDiagramUrl || null,
       camDrawData: (q as any).camDrawData || null,
       mySelection: answersMap.get(q.id) ?? null,
-    };
+    });
   });
 
   const user = await prisma.user.findUnique({

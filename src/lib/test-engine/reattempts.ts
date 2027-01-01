@@ -5,6 +5,7 @@ import { areResultsReleased } from "@/lib/tests/schedule-rules";
 import { resolveStudentForTest } from "@/lib/test-series/access";
 import { toLegacyQuestion } from "@/lib/questions/legacy";
 import { resolveTestQuestionTranslations } from "@/lib/questions/question-integrity";
+import { pickStudentExamQuestion } from "@/lib/test-engine/student-question";
 
 /**
  * Re-attempts: after the first attempt is submitted and results are out, a
@@ -80,7 +81,8 @@ export function examQuestions(test: ExamTest, selections: Record<string, string 
       const validDiagramUrl =
         diagramAsset?.publicUrl ||
         (q.imageUrl && !isReferenceImage && !q.imageUrl.includes("/questions/q_") ? q.imageUrl : null);
-      return {
+      // Whitelist to student-safe fields — never ships correctOptionIds/solution (Problem 5).
+      return pickStudentExamQuestion({
         id: q.id,
         order: sq.order,
         subject: s.subject || q.subject || test.batchSchedule?.subject || "General",
@@ -98,7 +100,7 @@ export function examQuestions(test: ExamTest, selections: Record<string, string 
         imageUrl: validDiagramUrl || null,
         camDrawData: (q as { camDrawData?: unknown }).camDrawData || null,
         mySelection: selections[q.id] ?? null,
-      };
+      });
     })
   );
 }
