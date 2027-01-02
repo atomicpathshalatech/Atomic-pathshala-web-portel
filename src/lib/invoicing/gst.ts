@@ -7,7 +7,7 @@ import { PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
  */
 
 export const COMPANY_GST_DETAILS = {
-  legalName: "Atomic Pathshala Education Private Limited",
+  legalName: "Atomic Pathshala",
   brandName: "Atomic Pathshala",
   gstin: process.env.COMPANY_GSTIN || "",
   pan: process.env.COMPANY_PAN || "",

@@ -24,7 +24,7 @@ export default function RefundPolicyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-black text-[#031635]">1. Overview &amp; Commitment</h2>
             <p>
-              At <b>{COMPANY_GST_DETAILS.legalName}</b> (operating as &ldquo;{COMPANY_GST_DETAILS.brandName}&rdquo;), we are committed to providing the highest standard of academic excellence for NEET UG, JEE Main, JEE Advanced, and foundation courses. We maintain transparent, fair, and clear terms regarding fees, access, and refunds.
+              At <b>{COMPANY_GST_DETAILS.brandName}</b>, we are committed to providing the highest standard of academic excellence for NEET UG, JEE Main, JEE Advanced, and foundation courses. We maintain transparent, fair, and clear terms regarding fees, access, and refunds.
             </p>
           </section>
 
