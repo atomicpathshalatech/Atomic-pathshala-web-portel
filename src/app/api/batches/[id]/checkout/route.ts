@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { createBatchCheckout } from "@/server/services/batch-order-service";
+import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
 
 /**
  * Creates an order for buying this specific batch. The price is
@@ -13,6 +14,9 @@ import { createBatchCheckout } from "@/server/services/batch-order-service";
  */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const rl = await checkRateLimit(request, "AUTH");
+    if (!rl.success) return rateLimitResponse(rl);
+
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) return apiError("Unauthorized", 401);
 

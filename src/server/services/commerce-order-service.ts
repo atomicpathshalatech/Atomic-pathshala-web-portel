@@ -368,7 +368,7 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
         where: { orderId: order.id, status: "PENDING" },
         data: {
           status: "FAILED",
-          gatewayPaymentId: input.gatewayPaymentId,
+          gatewayPaymentId: verification.gatewayPaymentId || input.gatewayPaymentId,
           failureReason: verification.failureReason,
         },
       }),
@@ -379,6 +379,19 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
     );
   }
 
+  // Tamper-check: verify paid amount matches order amount when reported by gateway
+  if (
+    verification.amount != null &&
+    Math.abs(Number(verification.amount) - Number(order.amount)) > 0.01
+  ) {
+    throw new CommerceOrderError(
+      `Paid amount (₹${verification.amount}) does not match order amount (₹${order.amount}).`,
+      "AMOUNT_MISMATCH"
+    );
+  }
+
+  const resolvedPaymentId = verification.gatewayPaymentId || input.gatewayPaymentId;
+
   // Atomic state transition
   const invoiceNumber = await generateInvoiceNumber();
 
@@ -387,7 +400,7 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
     data: {
       status: "SUCCESS",
       invoiceNumber,
-      razorpayPaymentId: provider === "RAZORPAY" ? input.gatewayPaymentId : undefined,
+      razorpayPaymentId: provider === "RAZORPAY" ? resolvedPaymentId : undefined,
       razorpaySignature: provider === "RAZORPAY" ? input.gatewaySignature : undefined,
     },
   });
@@ -407,8 +420,9 @@ export async function verifyAndActivateOrder(input: VerifyPaymentInput) {
     where: { orderId: order.id },
     data: {
       status: "SUCCESS",
-      gatewayPaymentId: input.gatewayPaymentId,
+      gatewayPaymentId: resolvedPaymentId,
       gatewaySignature: input.gatewaySignature,
+      method: verification.method || undefined,
       completedAt: new Date(),
     },
   });
@@ -536,11 +550,18 @@ export async function reconcileOrderFromWebhook(event: WebhookNormalizedEvent) {
         { razorpayOrderId: event.gatewayOrderId },
       ],
     },
+    include: { refunds: true },
   });
 
   if (!order) return null;
 
   if (event.eventType === "PAYMENT_SUCCESS") {
+    if (event.amount != null && Math.abs(Number(event.amount) - Number(order.amount)) > 0.01) {
+      throw new CommerceOrderError(
+        `Webhook amount (₹${event.amount}) does not match order amount (₹${order.amount}).`,
+        "AMOUNT_MISMATCH"
+      );
+    }
     return verifyAndActivateOrder({
       studentId: order.studentId,
       orderId: order.id,
@@ -552,13 +573,62 @@ export async function reconcileOrderFromWebhook(event: WebhookNormalizedEvent) {
   }
 
   if (event.eventType === "PAYMENT_FAILED") {
-    await prisma.batchOrder.updateMany({
-      where: { id: order.id, status: "PENDING" },
-      data: {
-        status: "FAILED",
-        failureReason: "Payment failed according to gateway webhook event",
-      },
-    });
+    await prisma.$transaction([
+      prisma.batchOrder.updateMany({
+        where: { id: order.id, status: "PENDING" },
+        data: {
+          status: "FAILED",
+          failureReason: "Payment failed according to gateway webhook event",
+        },
+      }),
+      prisma.paymentRecord.updateMany({
+        where: { orderId: order.id, status: "PENDING" },
+        data: {
+          status: "FAILED",
+          gatewayPaymentId: event.gatewayPaymentId || undefined,
+          failureReason: "Payment failed according to gateway webhook event",
+        },
+      }),
+    ]);
+    return null;
+  }
+
+  if (event.eventType === "REFUND_SUCCESS" || event.eventType === "REFUND_FAILED") {
+    const targetRefund =
+      (event.gatewayRefundId
+        ? order.refunds.find((r) => r.gatewayRefundId === event.gatewayRefundId)
+        : undefined) || order.refunds.find((r) => r.status === "PENDING");
+
+    if (targetRefund) {
+      const nextRefundStatus = event.eventType === "REFUND_SUCCESS" ? "SUCCESS" : "FAILED";
+      await prisma.batchRefund.update({
+        where: { id: targetRefund.id },
+        data: { status: nextRefundStatus },
+      });
+
+      if (nextRefundStatus === "SUCCESS") {
+        const totalSucceeded = order.refunds
+          .filter((r) => r.id === targetRefund.id || r.status === "SUCCESS")
+          .reduce((sum, r) => sum + r.amount, 0);
+        const newOrderStatus: BatchOrderStatus =
+          totalSucceeded >= order.amount - 0.01 ? "REFUNDED" : "PARTIALLY_REFUNDED";
+
+        await prisma.$transaction([
+          prisma.batchOrder.update({
+            where: { id: order.id },
+            data: { status: newOrderStatus },
+          }),
+          ...(newOrderStatus === "REFUNDED"
+            ? [
+                prisma.batchEnrollment.updateMany({
+                  where: { batchId: order.batchId, studentId: order.studentId },
+                  data: { status: "DROPPED", droppedAt: new Date() },
+                }),
+              ]
+            : []),
+        ]);
+      }
+    }
   }
 
   return null;
@@ -574,12 +644,12 @@ export type RecordRefundInput = {
 
 /**
  * Processes refund on a Batch Order:
- * 1. Checks that order was successful.
- * 2. Checks refundable balance (amount - prior successful refunds).
+ * 1. Checks that order was successful (or partially refunded).
+ * 2. Checks refundable balance (amount - prior successful/pending refunds).
  * 3. Dispatches refund via Gateway Adapter if paid online, or manual offline record.
- * 4. Records BatchRefund.
- * 5. Updates BatchOrder status to REFUNDED or PARTIALLY_REFUNDED.
- * 6. If access revocation requested, drops BatchEnrollment.
+ * 4. Records BatchRefund with actual gateway status.
+ * 5. Updates BatchOrder status to REFUNDED or PARTIALLY_REFUNDED when settled.
+ * 6. If access revocation requested on full refund, drops BatchEnrollment.
  */
 export async function recordBatchOrderRefund(input: RecordRefundInput) {
   const order = await prisma.batchOrder.findUnique({
@@ -593,15 +663,15 @@ export async function recordBatchOrderRefund(input: RecordRefundInput) {
   });
 
   if (!order) throw new CommerceOrderError("Order not found.", "ORDER_NOT_FOUND");
-  if (order.status !== "SUCCESS") {
+  if (order.status !== "SUCCESS" && order.status !== "PARTIALLY_REFUNDED") {
     throw new CommerceOrderError("Only successfully paid orders can be refunded.", "INVALID_ORDER_STATUS");
   }
 
   const priorRefunded = order.refunds
-    .filter((r) => r.status === "SUCCESS")
+    .filter((r) => r.status === "SUCCESS" || r.status === "PENDING")
     .reduce((sum, r) => sum + r.amount, 0);
 
-  const refundable = order.amount - priorRefunded;
+  const refundable = Math.round((order.amount - priorRefunded) * 100) / 100;
   if (input.amount <= 0 || input.amount > refundable) {
     throw new CommerceOrderError(
       `Refund amount of ₹${input.amount} exceeds refundable balance of ₹${refundable}.`,
@@ -613,19 +683,41 @@ export async function recordBatchOrderRefund(input: RecordRefundInput) {
   const provider = (order.gatewayProvider as GatewayProvider) || "OFFLINE";
   const adapter = paymentRegistry.getAdapter(provider);
 
+  const refundId = `REF_${order.id.slice(-8)}_${Date.now()}`;
   let gatewayRefundId: string | undefined;
-  if (provider !== "OFFLINE" && provider !== "FREE" && latestPayment?.gatewayPaymentId) {
+  let refundStatus: "SUCCESS" | "PENDING" = "SUCCESS";
+
+  if (provider !== "OFFLINE" && provider !== "FREE") {
+    const gatewayOrderId = order.gatewayOrderId || order.razorpayOrderId || latestPayment?.gatewayOrderId;
+    if (!latestPayment?.gatewayPaymentId && !gatewayOrderId) {
+      throw new CommerceOrderError(
+        "Missing gateway payment/order reference required to initiate online refund.",
+        "MISSING_GATEWAY_REFERENCE"
+      );
+    }
+
     const refundResult = await adapter.initiateRefund({
-      paymentRecordId: latestPayment.id,
-      gatewayPaymentId: latestPayment.gatewayPaymentId,
+      paymentRecordId: latestPayment?.id,
+      gatewayOrderId: gatewayOrderId || undefined,
+      gatewayPaymentId: latestPayment?.gatewayPaymentId || undefined,
+      refundId,
       amount: input.amount,
       currency: order.currency,
       reason: input.reason,
     });
+
+    if (refundResult.status === "FAILED") {
+      throw new CommerceOrderError(
+        refundResult.failureReason || "Gateway rejected the refund request.",
+        "REFUND_FAILED"
+      );
+    }
+
     gatewayRefundId = refundResult.gatewayRefundId;
+    refundStatus = refundResult.status === "PENDING" ? "PENDING" : "SUCCESS";
   }
 
-  const isFullRefund = input.amount >= refundable;
+  const isFullRefund = input.amount >= refundable - 0.01;
   const newOrderStatus: BatchOrderStatus = isFullRefund ? "REFUNDED" : "PARTIALLY_REFUNDED";
 
   const [refund] = await prisma.$transaction([
@@ -635,15 +727,19 @@ export async function recordBatchOrderRefund(input: RecordRefundInput) {
         paymentRecordId: latestPayment?.id,
         amount: input.amount,
         reason: input.reason || null,
-        status: "SUCCESS",
+        status: refundStatus,
         gatewayRefundId,
         processedById: input.processedById,
       },
     }),
-    prisma.batchOrder.update({
-      where: { id: order.id },
-      data: { status: newOrderStatus },
-    }),
+    ...(refundStatus === "SUCCESS"
+      ? [
+          prisma.batchOrder.update({
+            where: { id: order.id },
+            data: { status: newOrderStatus },
+          }),
+        ]
+      : []),
     ...(input.revokeAccess && isFullRefund
       ? [
           prisma.batchEnrollment.updateMany({
@@ -659,8 +755,11 @@ export async function recordBatchOrderRefund(input: RecordRefundInput) {
     await prisma.notification.create({
       data: {
         userId: order.student.userId,
-        title: "Refund Processed",
-        body: `A refund of ₹${input.amount.toLocaleString("en-IN")} has been processed for order ${order.orderNumber || order.id}.`,
+        title: refundStatus === "SUCCESS" ? "Refund Processed" : "Refund Initiated",
+        body:
+          refundStatus === "SUCCESS"
+            ? `A refund of ₹${input.amount.toLocaleString("en-IN")} has been processed for order ${order.orderNumber || order.id}.`
+            : `A refund of ₹${input.amount.toLocaleString("en-IN")} has been initiated for order ${order.orderNumber || order.id}. It will reflect in 5–7 business days.`,
         type: "GENERAL",
         category: "SYSTEM",
         channel: "IN_APP",

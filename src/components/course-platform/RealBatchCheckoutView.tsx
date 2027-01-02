@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 declare global {
   interface Window {
     Razorpay: any;
+    Cashfree: any;
   }
 }
 
@@ -15,6 +16,17 @@ function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return resolve(true);
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+function loadCashfreeScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Cashfree) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
@@ -57,11 +69,37 @@ export function RealBatchCheckoutView({
   const [couponError, setCouponError] = useState<string | null>(null);
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
 
-  // Verify real server state on mount
+  // Verify real server state on mount (and auto-verify if returning from Cashfree redirect ?order_id=...)
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        const params = new URLSearchParams(window.location.search);
+        const returnedOrderId = params.get("order_id");
+        if (returnedOrderId) {
+          setResult("processing");
+          const verifyRes = await fetch(`/api/batches/${batch.id}/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: "CASHFREE",
+              gatewayOrderId: returnedOrderId,
+            }),
+          });
+          const verifyBody = await verifyRes.json();
+          if (cancelled) return;
+          if (verifyRes.ok && verifyBody.data?.status === "SUCCESS") {
+            setAmountPaid(verifyBody.data.amount ?? null);
+            setResult("success");
+            router.refresh();
+            return;
+          } else if (verifyBody.error) {
+            setErrorMessage(verifyBody.error);
+            setResult("failed");
+            return;
+          }
+        }
+
         const res = await fetch(`/api/batches/${batch.id}/order-status`);
         const body = await res.json();
         if (cancelled || !res.ok) return;
@@ -78,7 +116,7 @@ export function RealBatchCheckoutView({
     return () => {
       cancelled = true;
     };
-  }, [batch.id]);
+  }, [batch.id, router]);
 
   const payableAmount = appliedCoupon ? appliedCoupon.finalPayable : batch.price;
   const isFreeEnrollment = payableAmount === 0;
@@ -151,7 +189,15 @@ export function RealBatchCheckoutView({
         throw new Error(checkoutBody.error ?? "Could not initiate checkout.");
       }
 
-      const { razorpayOrderId, amount, isFree, batchOrderId } = checkoutBody.data;
+      const {
+        razorpayOrderId,
+        gatewayProvider,
+        gatewayOrderId,
+        clientPayload,
+        amount,
+        isFree,
+        batchOrderId,
+      } = checkoutBody.data;
       setOrderId(batchOrderId);
 
       // 2. Free Batch Enrollment (₹0) - Auto verify & activate
@@ -175,7 +221,53 @@ export function RealBatchCheckoutView({
         return;
       }
 
-      // 3. Paid Online Gateway Flow
+      // 3A. Cashfree Checkout Flow
+      if (gatewayProvider === "CASHFREE") {
+        const paymentSessionId = clientPayload?.paymentSessionId;
+        const cashfreeEnv = clientPayload?.cashfreeEnv === "sandbox" ? "sandbox" : "production";
+        if (!paymentSessionId) {
+          throw new Error("Could not initialize Cashfree payment session.");
+        }
+
+        const cfLoaded = await loadCashfreeScript();
+        if (!cfLoaded || !window.Cashfree) {
+          throw new Error("Could not load Cashfree payment gateway securely. Check your network connection.");
+        }
+
+        const cashfree = window.Cashfree({ mode: cashfreeEnv });
+        const cfResult = await cashfree.checkout({
+          paymentSessionId,
+          redirectTarget: "_modal",
+        });
+
+        if (cfResult?.error) {
+          setResult("failed");
+          setErrorMessage(cfResult.error.message || "Payment was cancelled or declined.");
+          return;
+        }
+
+        // Verify payment server-side with Cashfree PG API
+        const verifyRes = await fetch(`/api/batches/${batch.id}/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "CASHFREE",
+            gatewayOrderId: gatewayOrderId || razorpayOrderId,
+          }),
+        });
+        const verifyBody = await verifyRes.json();
+        if (!verifyRes.ok || verifyBody.data?.status !== "SUCCESS") {
+          setResult("failed");
+          setErrorMessage(verifyBody.error ?? "Payment verification failed.");
+          return;
+        }
+        setAmountPaid(amount);
+        setResult("success");
+        router.refresh();
+        return;
+      }
+
+      // 3B. Razorpay Paid Online Gateway Flow
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded) {
         throw new Error("Could not load payment gateway securely. Check your network connection.");

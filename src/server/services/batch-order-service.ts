@@ -32,7 +32,10 @@ export async function createBatchCheckout(
 
     return {
       razorpayOrderId: result.gatewayOrderId,
+      gatewayProvider: result.gatewayProvider,
       gatewayOrderId: result.gatewayOrderId,
+      keyId: result.keyId,
+      clientPayload: result.clientPayload,
       amount: result.amount,
       originalAmount: result.originalAmount,
       discountAmount: result.discountAmount,
@@ -60,15 +63,27 @@ export type ActivationResult = {
  */
 export async function verifyAndActivateBatchOrder(
   studentId: string,
-  payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+  payload: {
+    provider?: GatewayProvider;
+    gatewayOrderId?: string;
+    gatewayPaymentId?: string;
+    gatewaySignature?: string;
+    razorpay_order_id?: string;
+    razorpay_payment_id?: string;
+    razorpay_signature?: string;
+  }
 ): Promise<ActivationResult> {
   try {
+    const gatewayOrderId = payload.gatewayOrderId || payload.razorpay_order_id || "";
+    const gatewayPaymentId = payload.gatewayPaymentId || payload.razorpay_payment_id || "";
+    const gatewaySignature = payload.gatewaySignature ?? payload.razorpay_signature;
+
     const res = await verifyAndActivateOrder({
       studentId,
-      gatewayOrderId: payload.razorpay_order_id,
-      gatewayPaymentId: payload.razorpay_payment_id,
-      gatewaySignature: payload.razorpay_signature,
-      provider: "RAZORPAY",
+      gatewayOrderId,
+      gatewayPaymentId,
+      gatewaySignature,
+      provider: payload.provider,
     });
 
     return {

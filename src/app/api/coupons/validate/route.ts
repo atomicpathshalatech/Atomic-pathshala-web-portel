@@ -5,9 +5,13 @@ import { prisma } from "@/lib/db";
 import { apiSuccess, apiError, handleApiError } from "@/lib/api/response";
 import { validateBatchCoupon } from "@/server/services/commerce-order-service";
 import { couponValidateSchema } from "@/lib/validation/finance";
+import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
+    const rl = await checkRateLimit(request, "AUTH");
+    if (!rl.success) return rateLimitResponse(rl);
+
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) return apiError("Unauthorized", 401);
 
