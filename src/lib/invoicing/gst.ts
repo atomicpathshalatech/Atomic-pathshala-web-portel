@@ -13,10 +13,10 @@ export const COMPANY_GST_DETAILS = {
   pan: process.env.COMPANY_PAN || "",
   sacCode: "999293",
   sacDescription: "Higher Education & Competitive Coaching Services",
-  address: "Plot 42, Knowledge Park III, Institutional Area, Greater Noida, UP - 201308, India",
+  address: "Rampur, Uttar Pradesh, India",
   supportEmail: PUBLIC_CONTACT_EMAILS.support,
-  stateCode: "07",
-  stateName: "Delhi NCR",
+  stateCode: "09",
+  stateName: "Uttar Pradesh",
 };
 
 export type GstBreakdown = {
