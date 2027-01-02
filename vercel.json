@@ -5,6 +5,10 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/payments/reconcile",
+      "schedule": "*/10 * * * *"
+    },
+    {
       "path": "/api/cron/birthday",
       "schedule": "30 3 * * *"
     },

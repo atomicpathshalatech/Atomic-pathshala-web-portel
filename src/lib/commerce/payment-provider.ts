@@ -12,6 +12,13 @@ import type {
   WebhookNormalizedEvent,
 } from "./types";
 import { razorpay, isPaymentGatewayConfigured, verifyOrderPaymentSignature, verifyWebhookSignature } from "@/lib/payments/razorpay";
+import {
+  cashfree,
+  cashfreeMode,
+  isCashfreeConfigured,
+  normalizeIndianPhone,
+  verifyCashfreeSignature,
+} from "@/lib/payments/cashfree";
 
 export class PaymentAdapterError extends Error {
   constructor(message: string, public provider: GatewayProvider, public code?: string) {
@@ -182,72 +189,112 @@ export class RazorpayAdapter implements PaymentGatewayAdapter {
 }
 
 // ----------------------------------------------------------------------------
-// 2. CASHFREE ADAPTER (Ready for Future Gateway Activation)
+// 2. CASHFREE ADAPTER
 // ----------------------------------------------------------------------------
+/** How long one Cashfree checkout stays open. */
+export const CASHFREE_ORDER_MINUTES = 30;
+
 export class CashfreeAdapter implements PaymentGatewayAdapter {
   readonly provider: GatewayProvider = "CASHFREE";
 
   isConfigured(): boolean {
-    return Boolean(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY);
+    return isCashfreeConfigured();
   }
 
   async createOrder(params: CreateGatewayOrderParams): Promise<GatewayOrderResult> {
-    if (!this.isConfigured()) {
-      throw new PaymentAdapterError(
-        "Cashfree gateway credentials (CASHFREE_APP_ID, CASHFREE_SECRET_KEY) are not configured.",
-        this.provider
-      );
+    const phone = normalizeIndianPhone(params.customer.phone);
+    if (!phone) throw new PaymentAdapterError("A valid 10-digit mobile number is required.", this.provider, "PHONE_REQUIRED");
+    const appUrl = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "https://ap.atomicpathshala.in").replace(/\/+$/, "");
+    const https = appUrl.startsWith("https://");
+    try {
+      const order = await cashfree.createOrder({
+        order_id: params.orderId,
+        order_amount: Math.round(params.amount * 100) / 100,
+        order_currency: params.currency || "INR",
+        order_expiry_time: (params.expiresAt ?? new Date(Date.now() + CASHFREE_ORDER_MINUTES * 60_000)).toISOString(),
+        order_note: `Atomic Pathshala ${params.orderNumber}`,
+        customer_details: {
+          customer_id: params.customer.id,
+          customer_name: params.customer.name?.slice(0, 100) || undefined,
+          customer_email: params.customer.email || undefined,
+          customer_phone: phone,
+        },
+        // Cashfree only accepts https addresses here (a local test run has none).
+        order_meta: https
+          ? {
+              return_url: `${appUrl}/checkout/${params.notes?.batchId ?? ""}?payment=return`,
+              notify_url: `${appUrl}/api/webhooks/cashfree`,
+            }
+          : undefined,
+        order_tags: { orderNumber: params.orderNumber, batchId: params.notes?.batchId ?? "" },
+      });
+      return {
+        gatewayProvider: this.provider,
+        gatewayOrderId: order.order_id,
+        amount: params.amount,
+        currency: params.currency || "INR",
+        clientPayload: { paymentSessionId: order.payment_session_id, mode: cashfreeMode() },
+      };
+    } catch (err: any) {
+      throw new PaymentAdapterError(err?.message || "Failed to create Cashfree order", this.provider, err?.code);
     }
-    // Future Cashfree PG API call: /pg/orders
-    throw new PaymentAdapterError("Cashfree adapter live integration is awaiting gateway activation credentials.", this.provider);
   }
 
+  /** Cashfree has no browser-side signature: the only proof of payment is asking Cashfree itself. */
   async verifyPayment(params: VerifyPaymentParams): Promise<GatewayVerificationResult> {
-    if (!this.isConfigured()) {
-      throw new PaymentAdapterError("Cashfree gateway credentials are not configured.", this.provider);
-    }
+    const order = await cashfree.getOrder(params.gatewayOrderId);
+    const payments = await cashfree.getPayments(params.gatewayOrderId);
+    const paid = payments.find((p) => p.payment_status === "SUCCESS");
+    const success = order.order_status === "PAID" && Boolean(paid);
     return {
-      success: false,
-      gatewayPaymentId: params.gatewayPaymentId,
+      success,
+      gatewayPaymentId: paid ? String(paid.cf_payment_id) : params.gatewayPaymentId,
       gatewayOrderId: params.gatewayOrderId,
-      status: "FAILED",
-      failureReason: "Cashfree verification requires live credentials.",
+      amount: order.order_amount,
+      status: success ? "SUCCESS" : "PENDING",
+      failureReason: success ? undefined : "Cashfree has not confirmed this payment yet.",
     };
   }
 
-  async initiateRefund(_params: InitiateRefundParams): Promise<GatewayRefundResult> {
-    if (!this.isConfigured()) {
-      throw new PaymentAdapterError("Cashfree credentials are not configured.", this.provider);
+  async initiateRefund(params: InitiateRefundParams): Promise<GatewayRefundResult> {
+    if (!params.gatewayOrderId || !params.refundId) {
+      throw new PaymentAdapterError("Order and refund id are required for a Cashfree refund.", this.provider);
     }
-    throw new PaymentAdapterError("Cashfree refund requires live credentials.", this.provider);
+    const refund = await cashfree.createRefund(params.gatewayOrderId, {
+      refund_id: params.refundId,
+      refund_amount: params.amount,
+      refund_note: (params.reason || "Course fee refund").padEnd(3, ".").slice(0, 100),
+      refund_speed: "STANDARD",
+    });
+    return {
+      gatewayRefundId: String(refund.cf_refund_id),
+      status: refundState(refund.refund_status),
+      amount: refund.refund_amount,
+      failureReason: refund.status_description ?? undefined,
+    };
   }
 
-  verifyWebhookSignature(rawBody: string, signature: string): boolean {
-    const secret = process.env.CASHFREE_SECRET_KEY;
-    if (!secret || !signature) return false;
-    const computed = crypto.createHmac("sha256", secret).update(rawBody).digest("base64");
-    return safeTimingCompare(computed, signature);
+  verifyWebhookSignature(rawBody: string, signature: string, headers?: Record<string, any>): boolean {
+    return verifyCashfreeSignature(rawBody, signature, headers?.["x-webhook-timestamp"]);
   }
 
-  parseWebhookEvent(rawBody: string): WebhookNormalizedEvent | null {
+  parseWebhookEvent(rawBody: string, headers?: Record<string, any>): WebhookNormalizedEvent | null {
     try {
       const payload = JSON.parse(rawBody);
-      const type = payload?.type || "";
+      const type = String(payload?.type || "");
+      const refund = payload?.data?.refund;
       let eventType: WebhookNormalizedEvent["eventType"] = "OTHER";
-      if (type === "PAYMENT_SUCCESS_WEBHOOK") eventType = "PAYMENT_SUCCESS";
-      else if (type === "PAYMENT_FAILED_WEBHOOK") eventType = "PAYMENT_FAILED";
-      else if (type === "REFUND_SUCCESS_WEBHOOK") eventType = "REFUND_SUCCESS";
-
-      const orderId = payload?.data?.order?.order_id;
-      const paymentId = payload?.data?.payment?.cf_payment_id ? String(payload.data.payment.cf_payment_id) : undefined;
-      const eventId = payload?.event_time ? `${type}_${orderId}_${payload.event_time}` : `${type}_${Date.now()}`;
+      if (type.startsWith("PAYMENT_SUCCESS")) eventType = "PAYMENT_SUCCESS";
+      else if (type.startsWith("PAYMENT_FAILED") || type.startsWith("PAYMENT_USER_DROPPED")) eventType = "PAYMENT_FAILED";
+      else if (refund) eventType = refundState(refund.refund_status) === "FAILED" ? "REFUND_FAILED" : "REFUND_SUCCESS";
 
       return {
         provider: this.provider,
-        eventId,
+        // The same event resent by Cashfree keeps its key / body, so it is recognised.
+        eventId: headers?.["x-idempotency-key"] || crypto.createHash("sha256").update(rawBody).digest("hex"),
         eventType,
-        gatewayOrderId: orderId,
-        gatewayPaymentId: paymentId,
+        gatewayOrderId: payload?.data?.order?.order_id ?? refund?.order_id,
+        gatewayPaymentId: payload?.data?.payment?.cf_payment_id ? String(payload.data.payment.cf_payment_id) : undefined,
         amount: payload?.data?.order?.order_amount,
         rawPayload: payload,
       };
@@ -255,6 +302,11 @@ export class CashfreeAdapter implements PaymentGatewayAdapter {
       return null;
     }
   }
+}
+
+export function refundState(status: string): "SUCCESS" | "PENDING" | "FAILED" {
+  if (status === "SUCCESS") return "SUCCESS";
+  return status === "CANCELLED" || status === "REJECTED" || status === "FAILED" ? "FAILED" : "PENDING";
 }
 
 // ----------------------------------------------------------------------------
@@ -458,7 +510,7 @@ class PaymentProviderRegistry {
     if (envProvider && this.adapters.has(envProvider)) {
       return envProvider;
     }
-    return "RAZORPAY";
+    return isCashfreeConfigured() && !isPaymentGatewayConfigured() ? "CASHFREE" : "RAZORPAY";
   }
 
   listAvailableProviders(): { provider: GatewayProvider; isConfigured: boolean }[] {

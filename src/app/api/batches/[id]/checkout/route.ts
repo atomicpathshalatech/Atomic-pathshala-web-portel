@@ -20,16 +20,18 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!student) return apiError("No student record for this account", 404);
 
     let couponCode: string | undefined;
-    let gatewayProvider: any;
+    let phone: string | undefined;
     try {
       const body = await request.json();
       couponCode = body?.couponCode?.trim() || undefined;
-      gatewayProvider = body?.gatewayProvider || undefined;
+      // The payment gateway is never taken from the request: a caller naming
+      // "OFFLINE" would otherwise get the batch without paying.
+      phone = typeof body?.phone === "string" ? body.phone.slice(0, 20) : undefined;
     } catch {
       // Body is optional
     }
 
-    const result = await createBatchCheckout(student.id, params.id, couponCode, gatewayProvider);
+    const result = await createBatchCheckout(student.id, params.id, couponCode, phone);
 
     // CRM signal: a real checkout/payment-intent was created for this batch.
     try {

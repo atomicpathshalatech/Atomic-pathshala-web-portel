@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { CheckoutView } from "@/components/course-platform/CheckoutView";
 import { RealBatchCheckoutView } from "@/components/course-platform/RealBatchCheckoutView";
 import { NotInApp } from "@/components/common/NotInApp";
+import { normalizeIndianPhone } from "@/lib/payments/cashfree";
+import { RECEIPT_ISSUER } from "@/lib/invoicing/gst";
 import { SAMPLE_COURSES } from "@/components/course-platform/sample-courses";
 
 export const metadata: Metadata = {
@@ -142,6 +144,8 @@ export default async function CheckoutPage({ params }: { params: { courseSlug: s
           batch={sellableBatch}
           studentName={student.user.name ?? "Student"}
           studentEmail={student.user.email ?? ""}
+          studentPhone={normalizeIndianPhone(student.user.phone)}
+          gstRegistered={Boolean(RECEIPT_ISSUER.gstin)}
         />
       </NotInApp>
     );

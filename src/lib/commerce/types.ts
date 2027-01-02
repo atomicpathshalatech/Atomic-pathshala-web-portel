@@ -15,6 +15,7 @@ export type CreateGatewayOrderParams = {
   currency: string;
   customer: CommerceCustomer;
   notes?: Record<string, string>;
+  expiresAt?: Date;
 };
 
 export type GatewayOrderResult = {
@@ -47,6 +48,9 @@ export type GatewayVerificationResult = {
 export type InitiateRefundParams = {
   paymentRecordId?: string;
   gatewayPaymentId?: string;
+  gatewayOrderId?: string;
+  /** Our own refund row id: sending it twice can never refund twice. */
+  refundId?: string;
   amount: number;
   currency: string;
   reason?: string;

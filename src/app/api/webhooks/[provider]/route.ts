@@ -28,7 +28,7 @@ export async function POST(
   if (provider === "RAZORPAY") {
     signature = request.headers.get("x-razorpay-signature");
   } else if (provider === "CASHFREE") {
-    signature = request.headers.get("x-webhook-signature") || request.headers.get("x-cashfree-signature");
+    signature = request.headers.get("x-webhook-signature");
   } else if (provider === "PAYU") {
     signature = request.headers.get("signature") || request.headers.get("hash");
   }
@@ -42,6 +42,12 @@ export async function POST(
 
   if (!result.success && result.statusCode === 400) {
     return NextResponse.json({ success: false, error: result.error }, { status: 400 });
+  }
+
+  // Cashfree sends the message again after an error status, so a payment is not
+  // missed because of a short database problem here.
+  if (!result.success && provider === "CASHFREE") {
+    return NextResponse.json({ success: false }, { status: 500 });
   }
 
   return NextResponse.json({
