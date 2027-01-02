@@ -46,7 +46,9 @@ export type GatewayVerificationResult = {
 
 export type InitiateRefundParams = {
   paymentRecordId?: string;
+  gatewayOrderId?: string;
   gatewayPaymentId?: string;
+  refundId?: string;
   amount: number;
   currency: string;
   reason?: string;
@@ -65,6 +67,7 @@ export type WebhookNormalizedEvent = {
   eventType: "PAYMENT_SUCCESS" | "PAYMENT_FAILED" | "REFUND_SUCCESS" | "REFUND_FAILED" | "OTHER";
   gatewayOrderId?: string;
   gatewayPaymentId?: string;
+  gatewayRefundId?: string;
   amount?: number;
   rawPayload: any;
 };
