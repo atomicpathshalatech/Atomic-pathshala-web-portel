@@ -1,3 +1,5 @@
+import type { SendAuthorization } from "@/lib/messaging/send-gate-core";
+
 export type WhatsAppProviderType = "MOCK" | "INTERAKT" | "GUPSHUP" | "META" | "AISENSY";
 
 export interface WhatsAppSendParams {
@@ -8,10 +10,25 @@ export interface WhatsAppSendParams {
   templateParams?: Record<string, string | number>;
   bodyText: string;
   mediaUrl?: string;
+  /** Header media kind when mediaUrl is set on a template (defaults to image). */
+  headerFormat?: "IMAGE" | "VIDEO" | "DOCUMENT";
+  /**
+   * Phase 5 click-tracking: the per-recipient suffix appended to a template's
+   * dynamic URL button (the button is defined in Meta as ".../r/{{1}}").
+   */
+  buttonUrlSuffix?: string;
+  /** Index of the URL button to fill (defaults to 0). */
+  buttonIndex?: number;
   /** A file sent with the message (template DOCUMENT header, or a plain document message). */
   document?: { url: string; filename: string };
   idempotencyKey: string;
   metadata?: Record<string, any>;
+  /**
+   * Proof that a staff member pressed Send. Required for anything to actually
+   * go out — the human-send gate blocks a send without it. Automatic triggers
+   * leave this undefined, so they are blocked and marked SKIPPED.
+   */
+  sendAuthorization?: SendAuthorization | null;
 }
 
 export interface WhatsAppSendResult {
@@ -21,6 +38,8 @@ export interface WhatsAppSendResult {
   provider: WhatsAppProviderType;
   error?: string;
   rawResponse?: any;
+  /** True when the human-send gate blocked this send (not a delivery failure). */
+  skipped?: boolean;
 }
 
 export interface WhatsAppAutomationSettingsData {
@@ -37,6 +56,13 @@ export interface WhatsAppAutomationSettingsData {
   apiKey?: string | null;
   apiSecret?: string | null;
   phoneNumberId?: string | null;
+  // Phase 2: admin-editable billing rate (paise) + GST %, for honest cost estimates.
+  marketingRatePaise: number;
+  utilityRatePaise: number;
+  gstPercent: number;
+  // Phase 4: delivery throttles.
+  dailyMessageLimit: number;
+  perSecondLimit: number;
 }
 
 export interface StudentTomorrowClassItem {

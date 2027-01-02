@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processWhatsAppQueue } from "@/lib/whatsapp/engine";
+import { materializeRunningCampaigns } from "@/lib/whatsapp/campaign-runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,10 +18,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // 1. Continue building any large campaign's recipient list in chunks
+    //    (so a 10,000-row Send never times out a single web request).
+    const enqueued = await materializeRunningCampaigns();
+    // 2. Dispatch due messages (lock + lease, daily cap, pacing).
     const queueResult = await processWhatsAppQueue(50);
 
     return NextResponse.json({
       success: true,
+      enqueued,
       queue: queueResult,
       timestamp: new Date().toISOString(),
     });

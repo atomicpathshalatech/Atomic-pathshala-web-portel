@@ -4,6 +4,7 @@ import { sendWhatsAppMessage } from "@/lib/notifications/whatsapp";
 import { pickBirthdayTemplate, pickBirthdayCreative } from "./templates";
 import { getTodaySpecial, todaySpecialTargets } from "./today-special";
 import type { BirthdaySubject } from "./subjects";
+import type { SendAuthorization } from "@/lib/messaging/send-gate-core";
 
 const MAX_ATTEMPTS = 3;
 
@@ -24,7 +25,12 @@ export type BirthdaySendOutcome =
  */
 export async function sendBirthdayWish(
   subject: BirthdaySubject,
-  options: { triggerType?: "AUTOMATIC" | "MANUAL" | "FORCE"; testPhone?: string } = {}
+  options: {
+    triggerType?: "AUTOMATIC" | "MANUAL" | "FORCE";
+    testPhone?: string;
+    /** Staff Send authorization. The AUTOMATIC cron passes none => blocked. */
+    authorization?: SendAuthorization | null;
+  } = {}
 ): Promise<BirthdaySendOutcome> {
   const year = new Date().getFullYear();
   const triggerType = options.triggerType ?? "AUTOMATIC";
@@ -104,7 +110,11 @@ export async function sendBirthdayWish(
       body += `\n\n${creative.imageUrl}`; // WhatsApp text API here — image URL appended as a link; a media-capable send is a follow-up once a real WhatsApp Business API is connected.
     }
 
-    const result = await sendWithRetry(isTest ? options.testPhone! : subject.whatsappNumber!, body);
+    const result = await sendWithRetry(
+      isTest ? options.testPhone! : subject.whatsappNumber!,
+      body,
+      options.authorization
+    );
 
     if (!isTest) {
       await prisma.birthdaySendLog.update({
@@ -139,10 +149,11 @@ export async function sendBirthdayWish(
 
 async function sendWithRetry(
   phone: string,
-  body: string
+  body: string,
+  authorization?: SendAuthorization | null
 ): Promise<{ success: boolean; id?: string; attempts: number }> {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const result = await sendWhatsAppMessage({ toPhone: phone, body });
+    const result = await sendWhatsAppMessage({ toPhone: phone, body }, authorization);
     if (result.success) return { success: true, id: result.id, attempts: attempt };
     if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, 1000 * attempt));
   }

@@ -7670,6 +7670,11 @@ model WhatsAppContact {
   studentId       String?
   batchId         String?
   customAttributes Json?
+  // Phase 3: where the opt-in came from + when. Meta requires permission before
+  // we message someone for promotions. A contact "has permission" when
+  // consentSource is set OR it is linked to a student (registration = consent).
+  consentSource   String?               // REGISTRATION | ENQUIRY | EVENT_FORM | WEBSITE | IMPORT | MANUAL | OTHER
+  consentAt       DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
@@ -7727,30 +7732,50 @@ model WhatsAppMessageQueue {
   errorMessage    String?
   providerResponse Json?
   metadata        Json?
+  // Phase 4: a claimed row holds a lease. The worker only re-claims a
+  // PROCESSING row once its lease has expired (a crashed worker), so a healthy
+  // in-flight row is never picked up twice (no double send).
+  leaseUntil      DateTime?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   @@index([status, scheduledFor])
+  @@index([status, leaseUntil])
   @@index([recipientPhone])
   @@index([messageType])
   @@map("whatsapp_message_queue")
 }
 
 model WhatsAppAutomationSetting {
+  // Phase 1: every automation flag now defaults to OFF. Automatic sending is
+  // disabled entirely — the human-send gate (lib/messaging/send-gate) is the
+  // real control; these flags are kept only for backward compatibility and no
+  // longer switch anything on by themselves.
   id                      String   @id @default("singleton")
-  digestEnabled           Boolean  @default(true)
+  digestEnabled           Boolean  @default(false)
   digestSendTime          String   @default("22:00")
-  teacherReminderEnabled  Boolean  @default(true)
+  teacherReminderEnabled  Boolean  @default(false)
   teacherReminderMinutes  Int      @default(30)
-  rescheduleAlertEnabled  Boolean  @default(true)
-  cancelAlertEnabled      Boolean  @default(true)
-  doubtConfirmationEnabled Boolean @default(true)
-  doubtReminderEnabled    Boolean  @default(true)
+  rescheduleAlertEnabled  Boolean  @default(false)
+  cancelAlertEnabled      Boolean  @default(false)
+  doubtConfirmationEnabled Boolean @default(false)
+  doubtReminderEnabled    Boolean  @default(false)
   doubtReminderMinutes    Int      @default(60)
   provider                String   @default("INTERAKT")
   apiKey                  String?
   apiSecret               String?
   phoneNumberId           String?
+  // Phase 2: admin-editable per-message billing rate (in paise, so no float
+  // rounding) + GST %. Used only to SHOW an honest cost estimate before Send;
+  // these are not a number baked into code.
+  marketingRatePaise      Int      @default(80)
+  utilityRatePaise        Int      @default(15)
+  gstPercent              Int      @default(18)
+  // Phase 4: delivery throttles. dailyMessageLimit caps how many messages the
+  // worker sends per IST day (Meta's per-account cap); leftover waits for the
+  // next day. perSecondLimit paces dispatch under the per-number rate.
+  dailyMessageLimit       Int      @default(1000)
+  perSecondLimit          Int      @default(10)
   updatedById             String?
   updatedAt               DateTime @updatedAt
 
@@ -7773,7 +7798,26 @@ model WhatsAppCampaign {
   description     String?
   templateName    String
   templateParams  Json?
+  // Phase 2 campaign-builder fields (all additive / optional).
+  campaignType     String?               // TEST_SERIES | EVENT | CLASS_SCHEDULE | OFFER | NOTICE
+  channels         String[]              @default(["WHATSAPP"]) // WHATSAPP | EMAIL | SMS
+  messageText      String?               // composed body (preview / email / sms copy)
+  mediaUrl         String?               // header image URL
+  buttonText       String?               // e.g. "Register now"
+  buttonUrl        String?               // destination the tracked link redirects to
+  templateLanguage String?               @default("en")
+  targetClass      String?               // optional class filter
+  pastedNumbers    String?               // raw pasted/CSV numbers (newline/comma separated)
+  ratePaiseSnapshot Int?                 // per-message rate shown at Send time
   status          WhatsAppCampaignStatus @default(DRAFT)
+  // Phase 4: reliable background delivery. startedById = who pressed Send (the
+  // human-send authorization for every chunk). enqueueCursor/enqueueComplete
+  // let the worker build a big recipient list in chunks without timing out.
+  // pausedReason records why a campaign auto-paused (e.g. high failure rate).
+  startedById     String?
+  enqueueCursor   String?
+  enqueueComplete Boolean                @default(true)
+  pausedReason    String?
   targetBatchId   String?
   targetTags      String[]               @default([])
   totalAudience   Int                    @default(0)
@@ -7808,16 +7852,75 @@ model WhatsAppCampaignRecipient {
   sentAt          DateTime?
   deliveredAt     DateTime?
   errorMessage    String?
+  // Phase 5: per-recipient click tracking. trackingToken is an unguessable
+  // random id; the tracked link is /r/<trackingToken>. No phone/name in the link.
+  trackingToken   String?             @unique
+  firstClickAt    DateTime?
+  lastClickAt     DateTime?
+  clickCount      Int                 @default(0)
+  // Phase 6: the CRM lead this recipient was matched to on first real click
+  // (scalar id only — no FK, so it stays additive and data-safe).
+  leadId          String?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   campaign        WhatsAppCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   contact         WhatsAppContact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  linkClicks      WhatsAppLinkClick[]
 
   @@unique([campaignId, phone])
   @@index([campaignId, status])
   @@index([contactId])
+  @@index([leadId])
   @@map("whatsapp_campaign_recipients")
+}
+
+// Phase 5 — one row per real (non-bot) click on a tracked link. First/last/count
+// are rolled up onto the recipient; these rows keep the detail for the timeline
+// and for filtering out bots, link previews and email scanners.
+model WhatsAppLinkClick {
+  id           String                    @id @default(cuid())
+  recipientId  String
+  campaignId   String
+  clickedAt    DateTime                  @default(now())
+  userAgent    String?
+  ipHash       String?
+  isBot        Boolean                   @default(false)
+
+  recipient    WhatsAppCampaignRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId])
+  @@index([campaignId])
+  @@index([clickedAt])
+  @@map("whatsapp_link_clicks")
+}
+
+// Phase 2: a locally-synced copy of the real approved templates read from Meta.
+// Replaces the hard-coded template names. Send stays disabled unless status is
+// APPROVED. category is kept honest (promotions = MARKETING).
+model WhatsAppTemplate {
+  id              String   @id @default(cuid())
+  metaId          String?  @unique            // Meta's template id
+  name            String
+  language        String   @default("en")
+  category        String   @default("MARKETING") // MARKETING | UTILITY | AUTHENTICATION
+  status          String   @default("PENDING")   // APPROVED | PENDING | REJECTED | PAUSED | DISABLED
+  qualityScore    String?                        // GREEN | YELLOW | RED | UNKNOWN
+  headerFormat    String?                        // NONE | TEXT | IMAGE | VIDEO | DOCUMENT
+  bodyText        String?                        // extracted body text (for preview)
+  footerText      String?
+  variableCount   Int      @default(0)           // number of {{n}} body variables
+  buttonsJson     Json?                          // raw buttons component
+  components      Json?                          // full raw components from Meta
+  rejectionReason String?
+  syncedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([name, language])
+  @@index([status])
+  @@index([category])
+  @@map("whatsapp_templates")
 }
 
 enum WhatsAppInboundStatus {
@@ -8614,6 +8717,7 @@ enum CRMActivityType {
   WHATSAPP_RECEIVED
   EMAIL_SENT
   SMS_SENT
+  LINK_CLICKED
   PAYMENT_LINK_SENT
   PAYMENT_RECEIVED
   ADMISSION_CREATED

@@ -45,20 +45,8 @@
       "schedule": "10 5 * * *"
     },
     {
-      "path": "/api/cron/whatsapp/digest",
-      "schedule": "30 16 * * *"
-    },
-    {
       "path": "/api/cron/whatsapp/queue-worker",
       "schedule": "*/2 * * * *"
-    },
-    {
-      "path": "/api/cron/whatsapp/reminders",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/whatsapp/doubt-reminders",
-      "schedule": "*/10 * * * *"
     },
     {
       "path": "/api/cron/lecture-sheet",

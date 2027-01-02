@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { sendMail } from "@/lib/mail";
 import { sendSms } from "@/lib/sms";
+import { evaluateSend, type SendAuthorization } from "@/lib/messaging/send-gate";
 import { queueWhatsAppMessage, processWhatsAppQueue } from "@/lib/whatsapp/engine";
 import { sanitizeIndianPhoneNumber } from "@/lib/whatsapp/provider";
 import { getWhatsAppSettings } from "@/lib/whatsapp/settings";
@@ -576,10 +577,19 @@ export async function sendTomorrowClassSchedules(options?: {
     whatsapp?: boolean;
     sms?: boolean;
   };
+  /** Staff Send authorization. Absent (the cron) => WhatsApp/SMS are blocked. */
+  authorization?: SendAuthorization | null;
 }): Promise<ScheduleDispatchResult> {
   const emailEnabled = options?.channels?.email !== false;
   const whatsappEnabled = options?.channels?.whatsapp !== false;
   const smsEnabled = options?.channels?.sms !== false;
+
+  // Human-send gate. WhatsApp is gated at enqueue (we pass the authorization
+  // to queueWhatsAppMessage); the notification-SMS fallback is gated here.
+  // Evaluated once for the whole run. Email is never gated.
+  const smsGate = smsEnabled
+    ? await evaluateSend(options?.authorization)
+    : { allowed: false as const };
 
   const { digests, schedules, dateFormatted, dateKey, targetDayLabel } = await buildTomorrowStudentDigests({
     referenceDate: options?.referenceDate,
@@ -708,6 +718,7 @@ export async function sendTomorrowClassSchedules(options?: {
             messageType: WhatsAppMessageType.STUDENT_CLASS_DIGEST,
             bodyText: waText,
             idempotencyKey: waIdempotencyKey,
+            sendAuthorization: options?.authorization,
             metadata: {
               studentId: digest.studentId,
               dateKey: digest.dateKey,
@@ -727,8 +738,8 @@ export async function sendTomorrowClassSchedules(options?: {
       }
     }
 
-    // 4. SMS / TEXT MESSAGE CHANNEL (Fallback)
-    if (smsEnabled && digest.phone && (!whatsAppSuccess || whatsAppStatus === "FAILED")) {
+    // 4. SMS / TEXT MESSAGE CHANNEL (Fallback) — notification SMS, gated.
+    if (smsEnabled && smsGate.allowed && digest.phone && (!whatsAppSuccess || whatsAppStatus === "FAILED")) {
       const smsText = generateScheduleSmsText(digest);
       try {
         const smsRes = await sendSms({

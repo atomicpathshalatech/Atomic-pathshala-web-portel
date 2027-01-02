@@ -8,6 +8,7 @@ import { apiError, apiSuccess, handleApiError } from "@/lib/api/response";
 import { prisma } from "@/lib/db";
 import { sanitizeIndianPhoneNumber, sendWhatsAppMessage } from "@/lib/whatsapp/provider";
 import { queueWhatsAppMessage } from "@/lib/whatsapp/engine";
+import { authorizationFor } from "@/lib/messaging/send-gate";
 import { WhatsAppMessageType } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,10 @@ const sendDirectSchema = z.object({
   templateLang: z.string().trim().optional(),
   templateParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   bodyText: z.string().trim().min(1),
+  mediaUrl: z.string().url().optional(),
+  headerFormat: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).optional(),
+  buttonUrlSuffix: z.string().trim().optional(),
+  buttonIndex: z.number().int().min(0).max(9).optional(),
   previewOnly: z.boolean().optional(),
   dispatchNow: z.boolean().optional(),
 });
@@ -107,6 +112,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Staff pressed Send on this single message — authorize it.
+    const authorization = authorizationFor(session.user.id);
+
     const idempotencyKey = `direct:${session.user.id}:${sanitized.cleanPhone}:${Date.now()}`;
     const { queueItem } = await queueWhatsAppMessage({
       recipientPhone: sanitized.formattedE164,
@@ -116,6 +124,7 @@ export async function POST(request: NextRequest) {
       templateData: personalizedParams || null,
       bodyText: personalizedBody,
       idempotencyKey,
+      sendAuthorization: authorization,
       metadata: { triggeredBy: session.user.id, studentId: parsed.studentId || null },
     });
 
@@ -127,7 +136,12 @@ export async function POST(request: NextRequest) {
         templateLang: parsed.templateLang || undefined,
         templateParams: personalizedParams,
         bodyText: personalizedBody,
+        mediaUrl: parsed.mediaUrl || undefined,
+        headerFormat: parsed.headerFormat || undefined,
+        buttonUrlSuffix: parsed.buttonUrlSuffix || undefined,
+        buttonIndex: parsed.buttonIndex,
         idempotencyKey,
+        sendAuthorization: authorization,
       });
 
       await prisma.whatsAppMessageQueue.update({

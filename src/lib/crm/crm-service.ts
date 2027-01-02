@@ -977,7 +977,7 @@ export async function trackLiveStudentActivity(params: {
       where: {
         OR: [
           params.studentId ? { studentId: params.studentId } : undefined,
-          params.phone ? { cleanPhone: normalizePhoneNumber(params.phone) } : undefined,
+          params.phone ? { cleanPhone: normalizePhoneNumber(params.phone).cleanPhone } : undefined,
           params.phone ? { phone: params.phone } : undefined,
           params.email ? { email: params.email } : undefined,
         ].filter(Boolean) as any,

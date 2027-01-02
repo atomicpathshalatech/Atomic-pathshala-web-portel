@@ -4,20 +4,27 @@ import { WhatsAppAutomationSettingsData, WhatsAppProviderType } from "./types";
 
 function getDefaultSettings(): WhatsAppAutomationSettingsData {
   const envCfg = getWhatsAppEnvConfig();
+  // Phase 1: automation defaults are OFF. The human-send gate is the real
+  // control; these defaults never switch automatic sending on.
   return {
-    digestEnabled: true,
+    digestEnabled: false,
     digestSendTime: "22:00",
-    teacherReminderEnabled: true,
+    teacherReminderEnabled: false,
     teacherReminderMinutes: 30,
-    rescheduleAlertEnabled: true,
-    cancelAlertEnabled: true,
-    doubtConfirmationEnabled: true,
-    doubtReminderEnabled: true,
+    rescheduleAlertEnabled: false,
+    cancelAlertEnabled: false,
+    doubtConfirmationEnabled: false,
+    doubtReminderEnabled: false,
     doubtReminderMinutes: 60,
     provider: envCfg.provider,
     apiKey: envCfg.accessToken,
     apiSecret: envCfg.appSecret,
     phoneNumberId: envCfg.phoneNumberId,
+    marketingRatePaise: 80,
+    utilityRatePaise: 15,
+    gstPercent: 18,
+    dailyMessageLimit: 1000,
+    perSecondLimit: 10,
   };
 }
 
@@ -46,6 +53,11 @@ export async function getWhatsAppSettings(): Promise<WhatsAppAutomationSettingsD
       apiKey: settings.apiKey || defaults.apiKey,
       apiSecret: settings.apiSecret || defaults.apiSecret,
       phoneNumberId: settings.phoneNumberId || defaults.phoneNumberId,
+      marketingRatePaise: settings.marketingRatePaise ?? defaults.marketingRatePaise,
+      utilityRatePaise: settings.utilityRatePaise ?? defaults.utilityRatePaise,
+      gstPercent: settings.gstPercent ?? defaults.gstPercent,
+      dailyMessageLimit: settings.dailyMessageLimit ?? defaults.dailyMessageLimit,
+      perSecondLimit: settings.perSecondLimit ?? defaults.perSecondLimit,
     };
   } catch (error) {
     console.warn("[WHATSAPP_SETTINGS_FETCH_ERROR]", error);
@@ -61,19 +73,24 @@ export async function updateWhatsAppSettings(
     where: { id: "singleton" },
     create: {
       id: "singleton",
-      digestEnabled: data.digestEnabled ?? true,
+      digestEnabled: data.digestEnabled ?? false,
       digestSendTime: data.digestSendTime ?? "22:00",
-      teacherReminderEnabled: data.teacherReminderEnabled ?? true,
+      teacherReminderEnabled: data.teacherReminderEnabled ?? false,
       teacherReminderMinutes: data.teacherReminderMinutes ?? 30,
-      rescheduleAlertEnabled: data.rescheduleAlertEnabled ?? true,
-      cancelAlertEnabled: data.cancelAlertEnabled ?? true,
-      doubtConfirmationEnabled: data.doubtConfirmationEnabled ?? true,
-      doubtReminderEnabled: data.doubtReminderEnabled ?? true,
+      rescheduleAlertEnabled: data.rescheduleAlertEnabled ?? false,
+      cancelAlertEnabled: data.cancelAlertEnabled ?? false,
+      doubtConfirmationEnabled: data.doubtConfirmationEnabled ?? false,
+      doubtReminderEnabled: data.doubtReminderEnabled ?? false,
       doubtReminderMinutes: data.doubtReminderMinutes ?? 60,
       provider: data.provider ?? "INTERAKT",
       apiKey: data.apiKey,
       apiSecret: data.apiSecret,
       phoneNumberId: data.phoneNumberId,
+      marketingRatePaise: data.marketingRatePaise ?? 80,
+      utilityRatePaise: data.utilityRatePaise ?? 15,
+      gstPercent: data.gstPercent ?? 18,
+      dailyMessageLimit: data.dailyMessageLimit ?? 1000,
+      perSecondLimit: data.perSecondLimit ?? 10,
       updatedById: userId,
     },
     update: {
@@ -90,6 +107,11 @@ export async function updateWhatsAppSettings(
       ...(data.apiKey !== undefined && { apiKey: data.apiKey }),
       ...(data.apiSecret !== undefined && { apiSecret: data.apiSecret }),
       ...(data.phoneNumberId ? { phoneNumberId: data.phoneNumberId } : {}),
+      ...(data.marketingRatePaise !== undefined && { marketingRatePaise: data.marketingRatePaise }),
+      ...(data.utilityRatePaise !== undefined && { utilityRatePaise: data.utilityRatePaise }),
+      ...(data.gstPercent !== undefined && { gstPercent: data.gstPercent }),
+      ...(data.dailyMessageLimit !== undefined && { dailyMessageLimit: data.dailyMessageLimit }),
+      ...(data.perSecondLimit !== undefined && { perSecondLimit: data.perSecondLimit }),
       updatedById: userId,
     },
   });
@@ -108,5 +130,10 @@ export async function updateWhatsAppSettings(
     apiKey: updated.apiKey,
     apiSecret: updated.apiSecret,
     phoneNumberId: updated.phoneNumberId,
+    marketingRatePaise: updated.marketingRatePaise,
+    utilityRatePaise: updated.utilityRatePaise,
+    gstPercent: updated.gstPercent,
+    dailyMessageLimit: updated.dailyMessageLimit,
+    perSecondLimit: updated.perSecondLimit,
   };
 }
