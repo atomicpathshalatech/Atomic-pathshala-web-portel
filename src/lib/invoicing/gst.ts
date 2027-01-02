@@ -19,6 +19,18 @@ export const COMPANY_GST_DETAILS = {
   stateName: "Delhi NCR",
 };
 
+/**
+ * Who issues a course receipt. Only confirmed details are printed: without a
+ * GSTIN the paper is a plain receipt — showing GST before registration is
+ * active would be wrong.
+ */
+export const RECEIPT_ISSUER = {
+  name: process.env.COMPANY_LEGAL_NAME?.trim() || COMPANY_GST_DETAILS.brandName,
+  address: process.env.COMPANY_ADDRESS?.trim() || "",
+  gstin: COMPANY_GST_DETAILS.gstin.trim(),
+  pan: COMPANY_GST_DETAILS.pan.trim(),
+};
+
 export type GstBreakdown = {
   grossAmount: number;
   taxableAmount: number;

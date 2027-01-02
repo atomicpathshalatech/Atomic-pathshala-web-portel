@@ -4,12 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { requireStudentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { PrintInvoiceButton } from "@/components/student/PrintInvoiceButton";
-import { COMPANY_GST_DETAILS, calculateGstBreakdown } from "@/lib/invoicing/gst";
+import { COMPANY_GST_DETAILS, RECEIPT_ISSUER, calculateGstBreakdown } from "@/lib/invoicing/gst";
 import { CONTACT_LINKS, PUBLIC_CONTACT_EMAILS } from "@/lib/contact";
 import QRCode from "qrcode";
 
 export const metadata: Metadata = {
-  title: "Tax Invoice & Fee Receipt — Atomic Pathshala",
+  title: "Fee Receipt — Atomic Pathshala",
 };
 
 export default async function BatchOrderReceiptPage({ params }: { params: { orderId: string } }) {
@@ -21,7 +21,8 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
       batch: true,
       student: { include: { user: true } },
       coupon: { select: { code: true, value: true, type: true } },
-      refunds: { where: { status: "SUCCESS" } },
+      refunds: { where: { status: { not: "FAILED" } } },
+      paymentRecords: { where: { status: "SUCCESS" }, take: 1 },
     },
   });
 
@@ -29,10 +30,14 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
     notFound();
   }
 
-  if (order.status !== "SUCCESS" || !order.invoiceNumber) {
+  const wasPaid = ["SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"].includes(order.status);
+  if (!wasPaid || !order.invoiceNumber) {
     redirect("/subscription/billing");
   }
 
+  const hasGst = Boolean(RECEIPT_ISSUER.gstin);
+  const payment = order.paymentRecords[0];
+  const paidAt = payment?.completedAt ?? order.createdAt;
   const refundedAmount = order.refunds.reduce((sum, r) => sum + r.amount, 0);
   const gst = calculateGstBreakdown(order.amount, null);
   const totalTax = Math.round((gst.cgstAmount + gst.sgstAmount + gst.igstAmount) * 100) / 100;
@@ -42,8 +47,8 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
     orderNumber: order.orderNumber,
     studentId: order.student.studentIdCode,
     amount: order.amount,
-    date: order.createdAt.toISOString(),
-    gstin: COMPANY_GST_DETAILS.gstin,
+    date: paidAt.toISOString(),
+    ...(hasGst ? { gstin: RECEIPT_ISSUER.gstin } : {}),
   });
 
   let qrCodeDataUrl = "";
@@ -77,16 +82,20 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
               </span>
             </div>
             <p className="text-xs font-bold text-primary uppercase tracking-wider mt-1">
-              Course Fee Tax Invoice &amp; Receipt
+              {hasGst ? "Course Fee Tax Invoice & Receipt" : "Course Fee Receipt"}
             </p>
             <p className="text-xs text-slate-500 max-w-sm mt-2 leading-relaxed">
-              {COMPANY_GST_DETAILS.legalName}
-              <br />
-              {COMPANY_GST_DETAILS.address}
+              {RECEIPT_ISSUER.name}
+              {RECEIPT_ISSUER.address && (
+                <>
+                  <br />
+                  {RECEIPT_ISSUER.address}
+                </>
+              )}
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 mt-2 font-mono">
-              <span><b>GSTIN:</b> {COMPANY_GST_DETAILS.gstin}</span>
-              <span><b>PAN:</b> {COMPANY_GST_DETAILS.pan}</span>
+              {hasGst && <span><b>GSTIN:</b> {RECEIPT_ISSUER.gstin}</span>}
+              {RECEIPT_ISSUER.pan && <span><b>PAN:</b> {RECEIPT_ISSUER.pan}</span>}
             </div>
           </div>
 
@@ -100,7 +109,7 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
               />
             )}
             <div>
-              <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">Invoice Number</p>
+              <p className="text-xs text-slate-500 uppercase font-bold tracking-wider">{hasGst ? "Invoice Number" : "Receipt Number"}</p>
               <p className="font-mono text-sm font-black text-[#031635]">{order.invoiceNumber}</p>
               {order.orderNumber && (
                 <p className="text-[11px] text-slate-500 font-mono mt-0.5">Order: {order.orderNumber}</p>
@@ -124,19 +133,29 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
             <p className="text-[11px] text-slate-400 uppercase font-black tracking-wider">Payment Details</p>
             <p className="text-slate-600">
               <b>Date:</b>{" "}
-              {order.createdAt.toLocaleDateString("en-IN", {
+              {paidAt.toLocaleDateString("en-IN", {
+                timeZone: "Asia/Kolkata",
                 day: "2-digit",
                 month: "short",
                 year: "numeric",
               })}
             </p>
             <p className="text-slate-600">
-              <b>Method:</b> {order.gatewayProvider || "ONLINE"}
+              <b>Method:</b> {payment?.method || order.gatewayProvider || "ONLINE"}
             </p>
-            <p className="text-slate-600">
-              <b>Place of Supply:</b> {COMPANY_GST_DETAILS.stateName} ({COMPANY_GST_DETAILS.stateCode})
+            {payment?.gatewayPaymentId && order.amount > 0 && (
+              <p className="text-slate-600 break-all">
+                <b>Payment ID:</b> {payment.gatewayPaymentId}
+              </p>
+            )}
+            {hasGst && (
+              <p className="text-slate-600">
+                <b>Place of Supply:</b> State code {RECEIPT_ISSUER.gstin.slice(0, 2)}
+              </p>
+            )}
+            <p className={`font-bold ${order.status === "SUCCESS" ? "text-emerald-700" : "text-rose-600"}`}>
+              Status: {order.status === "SUCCESS" ? "PAID" : order.status === "REFUNDED" ? "PAID, THEN REFUNDED" : "PAID, PARTLY REFUNDED"}
             </p>
-            <p className="text-emerald-700 font-bold">Status: PAID / CONFIRMED</p>
           </div>
         </div>
 
@@ -146,9 +165,9 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
             <thead>
               <tr className="border-b border-slate-200 text-slate-500 uppercase font-bold text-[10px]">
                 <th className="py-2.5">Item Description</th>
-                <th className="py-2.5">SAC Code</th>
-                <th className="py-2.5 text-right">Taxable Value</th>
-                <th className="py-2.5 text-right">GST ({gst.isInterState ? "IGST 18%" : "CGST 9% + SGST 9%"})</th>
+                {hasGst && <th className="py-2.5">SAC Code</th>}
+                {hasGst && <th className="py-2.5 text-right">Taxable Value</th>}
+                {hasGst && <th className="py-2.5 text-right">GST ({gst.isInterState ? "IGST 18%" : "CGST 9% + SGST 9%"})</th>}
                 <th className="py-2.5 text-right">Total Amount</th>
               </tr>
             </thead>
@@ -163,9 +182,13 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
                     </span>
                   )}
                 </td>
-                <td className="py-4 font-mono text-slate-500">{COMPANY_GST_DETAILS.sacCode}</td>
-                <td className="py-4 text-right font-mono">₹{gst.taxableAmount.toLocaleString("en-IN")}</td>
-                <td className="py-4 text-right font-mono">₹{totalTax.toLocaleString("en-IN")}</td>
+                {hasGst && (
+                  <>
+                    <td className="py-4 font-mono text-slate-500">{COMPANY_GST_DETAILS.sacCode}</td>
+                    <td className="py-4 text-right font-mono">₹{gst.taxableAmount.toLocaleString("en-IN")}</td>
+                    <td className="py-4 text-right font-mono">₹{totalTax.toLocaleString("en-IN")}</td>
+                  </>
+                )}
                 <td className="py-4 text-right font-mono font-bold text-[#031635]">
                   ₹{order.amount.toLocaleString("en-IN")}
                 </td>
@@ -188,6 +211,8 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
                   <span className="font-mono">-₹{order.discountAmount.toLocaleString("en-IN")}</span>
                 </div>
               ) : null}
+              {hasGst && (
+                <>
               <div className="flex justify-between text-slate-500">
                 <span>Taxable Value:</span>
                 <span className="font-mono">₹{gst.taxableAmount.toLocaleString("en-IN")}</span>
@@ -196,13 +221,15 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
                 <span>Total GST (18%):</span>
                 <span className="font-mono">₹{totalTax.toLocaleString("en-IN")}</span>
               </div>
+                </>
+              )}
               <div className="flex justify-between text-sm font-black text-[#031635] pt-2 border-t border-slate-200">
                 <span>Total Paid:</span>
                 <span className="font-mono">₹{order.amount.toLocaleString("en-IN")}</span>
               </div>
               {refundedAmount > 0 && (
                 <div className="flex justify-between text-xs font-bold text-rose-600 pt-1">
-                  <span>Total Refunded:</span>
+                  <span>Refund:</span>
                   <span className="font-mono">-₹{refundedAmount.toLocaleString("en-IN")}</span>
                 </div>
               )}
@@ -213,14 +240,14 @@ export default async function BatchOrderReceiptPage({ params }: { params: { orde
         {/* Footer Notes */}
         <div className="border-t border-slate-200 pt-6 text-[11px] text-slate-400 space-y-1">
           <p>
-            * This is a computer-generated invoice and receipt for educational course enrollment. No physical signature is required.
+            * This is a computer-generated receipt for educational course enrollment. No physical signature is required.
           </p>
           <p>
             For any billing inquiries, email{" "}
             <a href={CONTACT_LINKS.payment} className="font-bold text-primary underline">
               {PUBLIC_CONTACT_EMAILS.support}
             </a>{" "}
-            quoting your invoice number.
+            quoting the number at the top.
           </p>
         </div>
       </div>

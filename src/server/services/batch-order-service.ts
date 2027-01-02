@@ -8,9 +8,12 @@ import {
   CommerceOrderError,
 } from "./commerce-order-service";
 import type { BatchOrder } from "@prisma/client";
-import type { GatewayProvider } from "@/lib/commerce/types";
 
-export class BatchOrderError extends Error {}
+export class BatchOrderError extends Error {
+  constructor(message: string, public code?: string) {
+    super(message);
+  }
+}
 
 /**
  * Backward-compatible wrapper around CommerceOrderService:
@@ -20,14 +23,14 @@ export async function createBatchCheckout(
   studentId: string,
   batchId: string,
   couponCode?: string,
-  gatewayProvider?: GatewayProvider
+  phone?: string
 ) {
   try {
     const result = await createBatchOrder({
       studentId,
       batchId,
       couponCode,
-      gatewayProvider,
+      phone,
     });
 
     return {
@@ -39,10 +42,12 @@ export async function createBatchCheckout(
       batchOrderId: result.orderId,
       orderNumber: result.orderNumber,
       isFree: result.isFree,
+      gatewayProvider: result.gatewayProvider,
+      clientPayload: result.clientPayload,
     };
   } catch (err: any) {
     if (err instanceof CommerceOrderError) {
-      throw new BatchOrderError(err.message);
+      throw new BatchOrderError(err.message, err.code);
     }
     throw err;
   }
@@ -79,7 +84,7 @@ export async function verifyAndActivateBatchOrder(
     };
   } catch (err: any) {
     if (err instanceof CommerceOrderError) {
-      throw new BatchOrderError(err.message);
+      throw new BatchOrderError(err.message, err.code);
     }
     throw err;
   }
@@ -124,7 +129,7 @@ export async function enrollInFreeBatch(studentId: string, batchIdentifier: stri
     return await enrollStudentInFreeBatch(studentId, batchIdentifier);
   } catch (err: any) {
     if (err instanceof CommerceOrderError) {
-      throw new BatchOrderError(err.message);
+      throw new BatchOrderError(err.message, err.code);
     }
     throw err;
   }

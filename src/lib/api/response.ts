@@ -65,7 +65,7 @@ export function handleApiError(error: unknown) {
   }
 
   if (error instanceof BatchOrderError) {
-    return apiError(error.message, 409);
+    return apiError(error.message, 409, { code: error.code });
   }
 
   if (error instanceof PaymentGatewayError) {

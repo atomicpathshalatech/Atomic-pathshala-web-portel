@@ -41,6 +41,7 @@ const SIDEBAR_ITEMS: StudentNavItem[] = [
   { href: "/book-session", label: "Book a Session", icon: "event_available" },
   { href: "/predictor", label: "Rank Predictor", icon: "insights" },
   { href: "/downloads", label: "Downloads", icon: "download_for_offline" },
+  { href: "/subscription/billing", label: "Payments & Receipts", icon: "receipt_long" },
 ];
 
 // Bottom dock — 5 tap targets total (4 links + the Menu trigger). Kept
